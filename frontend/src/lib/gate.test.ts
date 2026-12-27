@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Me } from './api/client.ts';
-import { gate } from './gate.ts';
+import { pullsToRefresh, gate } from './gate.ts';
 
 const me = (overrides: Partial<Me> = {}): Me => ({
 	id: '0190f5d4-0000-7000-8000-000000000000',
@@ -102,4 +102,16 @@ describe('gate', () => {
 		expect(gate('/admin/users', me({ is_admin: false }), null)).toBe('/');
 		expect(gate('/admin', null, { kind: 'unauthorized', code: 'unauthorized' })).toBe('/login');
 	});
+});
+
+describe('pullsToRefresh', () => {
+	it.each(['/', '/security', '/admin'])('pulls on %s', (path) => {
+		expect(pullsToRefresh(path)).toBe(true);
+	});
+	it.each(['/login', '/password', '/setup', '/second-factor', '/invite'])(
+		'does not on %s, a form',
+		(path) => {
+			expect(pullsToRefresh(path)).toBe(false);
+		}
+	);
 });

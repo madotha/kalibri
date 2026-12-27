@@ -9,7 +9,6 @@
 	let { data } = $props();
 
 	let message = $state('');
-	const loadFailure = $derived(data.failure ? failureMessage(data.failure) : '');
 	/** Few recovery codes left: time for new ones. */
 	const RECOVERY_LOW = 3;
 
@@ -42,7 +41,7 @@
 			{/if}
 			<Button variant="tinted" onclick={leave}>{m.sign_out()}</Button>
 		{/if}
-		{#if message || loadFailure}<p class="message" role="alert">{message || loadFailure}</p>{/if}
+		{#if message}<p class="message" role="alert">{message}</p>{/if}
 	</div>
 	<LanguageSwitch />
 </main>

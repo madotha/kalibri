@@ -138,6 +138,9 @@ Newest first. "F-n" and "O-n" are the question numbers of [open-questions.md](op
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-27 | M0.17: pull to refresh depends on the installed look (standalone), not on the service worker; over plain HTTP at a private address there is no worker and no update prompt, and the pull works only where the page opens without the browser's bars | The same rule as Gefuel; in a browser tab the browser reloads itself |
+| 2026-12-27 | M0.17 (O-11): name "Kalibri", the hummingbird tile as icon, no description in the manifest; no dark favicon, the tile reads on both | Nothing on the phone says "weapons" |
+| 2026-12-27 | M0.17: push messages, share target and offline copies of Gefuel's worker are not taken over | Not in this app |
 | 2026-12-27 | M0.15: encrypted backups. `init` makes a post-quantum age key pair once (`secrets/backup_identity`, readable by the app only; `secrets/backup_recipient`); the `backup` service pipes `pg_dump` straight into `age`, so no dump is ever on a disk in clear; restore and check are `kalibri-backup` commands of the backup image, with the private key on standard input; a restore goes only into an empty database, or with `--replace` after an encrypted copy of the state before (see [security-and-privacy.md](security-and-privacy.md) 5) | A stolen backup folder must open nothing (T1); only `init` may write to `secrets/`, and the backup container never needs the private key |
 | 2026-12-27 | M0.15: the backup key reaches the wizard with the one recovery kit of M1.1, not as a step of its own; until then the wiki shows it on the host | 3.3 asks for one file with both keys; real data arrives only after M1.1 |
 | 2026-12-27 | `kalibri admin list-users` added (replaces the "no list-users" of M0.13). The generated first password is still not replaced at a restart | The owner asked for it: an admin who renamed the account and forgot the name needs a way from the host |

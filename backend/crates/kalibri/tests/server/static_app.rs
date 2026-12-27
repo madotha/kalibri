@@ -181,6 +181,7 @@ async fn pwa_files_have_the_right_types_and_headers(pool: PgPool) {
         assert_eq!(header_str(&headers, "content-type"), kind, "{path}");
         assert_eq!(header_str(&headers, "cache-control"), "no-cache", "{path}");
         assert!(!headers.contains_key("service-worker-allowed"), "{path}");
+        assert!(!headers.contains_key(header::SET_COOKIE), "{path}");
     }
 }
 

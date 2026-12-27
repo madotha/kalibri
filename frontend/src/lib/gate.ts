@@ -8,6 +8,12 @@ const GATES: string[] = ['/login', '/password', '/setup', '/second-factor'];
 /** Pages for visitors without an account: the invitation page (M0.13). */
 const PUBLIC = new Set(['/invite']);
 
+/**
+ * Whether a pull reloads the page: not on the sign-in, first-run and invitation pages, which are a form each and have
+ * nothing to load again.
+ */
+export const pullsToRefresh = (path: string): boolean => !GATES.includes(path) && !PUBLIC.has(path);
+
 const adminPage = (path: string) => path === '/admin' || path.startsWith('/admin/');
 
 /**

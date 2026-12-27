@@ -17,6 +17,7 @@
 	import InsecureNotice from '#lib/InsecureNotice.svelte';
 	import { dayOf, formatDate } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { onPullRefresh } from '#lib/pwa/refresh.ts';
 	import { canCopy, canShare } from '#lib/secure-context.ts';
 	import { withStepUp } from '#lib/step-up.svelte.ts';
 	import { Button, TextField } from '#lib/ui/index.ts';
@@ -87,6 +88,11 @@
 			await fail(caught);
 		}
 	}
+
+	onPullRefresh(() => {
+		message = '';
+		return load();
+	});
 
 	onMount(async () => {
 		if (meId) note = readDraft(meId, DRAFT, { note: '' })?.note ?? '';

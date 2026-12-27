@@ -2,7 +2,7 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api, failureOf } from './api/client.ts';
 import { dropDrafts } from './draft.ts';
-import { lastLogin } from './session.svelte.ts';
+import { known, lastLogin } from './session.svelte.ts';
 
 /**
  * Signs out: ends the session, leaves no draft and no account in memory, and goes to the sign-in page. Without a
@@ -16,6 +16,7 @@ export async function signOut(): Promise<ReturnType<typeof failureOf> | null> {
 		if (failure.kind !== 'unauthorized') return failure;
 	}
 	dropDrafts();
+	known.me = null;
 	lastLogin.me = null;
 	lastLogin.failedCodeAttempts = 0;
 	lastLogin.recoveryCodesLeft = null;

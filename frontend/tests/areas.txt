@@ -9,6 +9,7 @@
 #   -     only when a line below selects it, or in the full check
 test first-run core
 test pages     -
+test pwa       core
 
 # when <changed files, * also matches /> : <test files, or none>
 #   The first line that matches a changed file counts. A file that no line matches (the API client,
@@ -19,6 +20,8 @@ test pages     -
 when frontend/src/*.test.ts : none
 when concept/* docs/* *.md : none
 when backend/crates/calc/* backend/crates/kalibri/tests/* : none
+# The installed app's own files (pwa runs anyway).
+when frontend/static/* frontend/scripts/* : none
 # The app's pages, their texts and their headers.
 when frontend/src/* frontend/messages/* backend/crates/kalibri/src/security.rs : pages
 # The rest of the server: the first run covers it here.

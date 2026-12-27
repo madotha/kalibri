@@ -449,7 +449,7 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 | Masking | Class A is masked until tapped (section 4.3) |
 | Discreet mode | A switch that hides counts, values and totals and shortens weapon names to their label or model; remembered per device |
 | Page titles | The browser tab and the task switcher show the section ("Inventar"), never an item |
-| Service worker | Caches the app's own files only; never a response of `/api`. There is no offline copy of any data |
+| Service worker | Caches the app's own files only (`index.html`, the build's files, icons, manifest; fetched when a version is installed); never a response of `/api`, none marked `no-store` or `private`, and it answers no request to `/api`. There is no offline copy of any data. Without a connection a page that is loaded again keeps the account in memory only, never stored |
 | Drafts | An unsaved form is kept in the browser's storage of that device: the fields as typed, without class A (a serial number or note typed into a new item is held in memory only and must be typed again after a reload). Deleted on save, discard, sign-out, an ended session and another account signing in |
 | Clipboard | The settlement text is copied only on a tap and contains a first name, shots and amounts; no weapon, no serial number |
 | Files | Exports name what they contain before they are made; "without sensitive fields" is offered first |

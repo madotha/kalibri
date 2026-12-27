@@ -23,6 +23,10 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Kalibri installs on the phone like an app (name "Kalibri", the hummingbird as icon). It opens without a connection
+  and says that the server cannot be reached; no data is kept on the device for that. A new version is offered with
+  "Reload". This needs HTTPS (or localhost).
+- In the installed app, pulling the page down loads it again; what is typed stays.
 - Browser tests (Playwright, in `./dev e2e`): the first run from the generated password to the home page on a
   360 px phone, sign-in and password change also with the keyboard alone, and accessibility, 44 px targets and width
   checks on every page so far; every test fails on a request to another server, a Content-Security-Policy violation

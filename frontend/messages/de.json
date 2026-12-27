@@ -230,5 +230,8 @@
 	"admin_one_time_title": "Einmalpasswort",
 	"admin_one_time_hint": "Wird nur jetzt angezeigt. Gib es der Person auf sicherem Weg; sie wählt bei der Anmeldung ein eigenes.",
 	"error_cross_site": "Kalibri ist nicht für diese Adresse eingerichtet. Öffne es unter seiner eigenen Adresse (Einstellung PUBLIC_URL; ohne diese Einstellung http://localhost:8080).",
-	"insecure_notice": "Diese Adresse hat kein HTTPS: Passwörter und alles andere gehen unverschlüsselt durchs Netz, und andere Apps auf derselben IP-Adresse können die Anmeldung übernehmen. Kalibri lässt sich hier nicht als App installieren, nicht offline nutzen, und Kopieren und Teilen gehen nicht. Single Sign-on ist aus. Für den Alltag gehört ein Reverse Proxy mit HTTPS davor."
+	"insecure_notice": "Diese Adresse hat kein HTTPS: Passwörter und alles andere gehen unverschlüsselt durchs Netz, und andere Apps auf derselben IP-Adresse können die Anmeldung übernehmen. Kalibri lässt sich hier nicht als App installieren, nicht offline nutzen, und Kopieren und Teilen gehen nicht. Single Sign-on ist aus. Für den Alltag gehört ein Reverse Proxy mit HTTPS davor.",
+	"refresh_busy": "Wird aktualisiert",
+	"update_available": "Neue Version verfügbar",
+	"update_reload": "Neu laden"
 }

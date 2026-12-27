@@ -11,3 +11,9 @@ export const lastLogin = $state<{
 	failedCodeAttempts: number;
 	recoveryCodesLeft: number | null;
 }>({ me: null, failedCodeAttempts: 0, recoveryCodesLeft: null });
+
+/**
+ * The account as the last answer of GET /me gave it. Without a connection the layout's load hands it on, so a page that
+ * is loaded again in place (pull to refresh) keeps what it shows and what is typed. Memory only, never stored.
+ */
+export const known: { me: Me | null } = { me: null };

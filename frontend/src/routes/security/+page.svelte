@@ -15,6 +15,7 @@
 	import { failureMessage, oidcErrorMessage } from '#lib/api/messages.ts';
 	import { dayOf, formatDate } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { onPullRefresh } from '#lib/pwa/refresh.ts';
 	import { withStepUp } from '#lib/step-up.svelte.ts';
 	import RecoveryCodeList from '#lib/totp/RecoveryCodeList.svelte';
 	import TotpEnrol from '#lib/totp/TotpEnrol.svelte';
@@ -56,19 +57,30 @@
 		message = failure.kind === 'step_up_required' ? '' : failureMessage(failure);
 	}
 
+	const onOff = (value: boolean) => (value ? 'on' : 'off');
+
 	async function load() {
 		try {
 			status = await api.totpStatus();
 			sso = await api.oidcStatus();
 			if (data.me?.is_admin) {
-				settings = await api.instanceSettings();
-				required = settings.require_second_factor ? 'on' : 'off';
-				passwordLogin = settings.password_login;
+				const fresh = await api.instanceSettings();
+				// A choice that is not saved yet stays (pull to refresh).
+				if (!settings || required === onOff(settings.require_second_factor))
+					required = onOff(fresh.require_second_factor);
+				if (!settings || passwordLogin === settings.password_login)
+					passwordLogin = fresh.password_login;
+				settings = fresh;
 			}
 		} catch (caught) {
 			await fail(caught);
 		}
 	}
+
+	onPullRefresh(() => {
+		message = '';
+		return load();
+	});
 
 	onMount(async () => {
 		const params = page.url.searchParams;

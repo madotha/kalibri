@@ -97,7 +97,7 @@ Scope: **MVP** = up to release 0.4.0 (M1 to M3); **Later** = M4 or after 1.0, wh
 | R-48 | Easy install and update on the user's own server: `docker compose up -d` with generated secrets, hardened containers, not reachable from outside by default | [architecture.md](architecture.md) 3 | MVP |
 | R-49 | Users see only their own inventory; an instance with several accounts is not blocked, and nothing is shared | [security-and-privacy.md](security-and-privacy.md) 4.2 | MVP |
 | R-50 | Accessible and tested: each behaviour tested once at the lowest level; security and data-loss tests never dropped | [repo-and-process.md](repo-and-process.md) 6 | MVP |
-| R-51 | Pull to refresh works in the installed PWA (owner, 2026-12-27, for all his projects) | Part of the PWA shell; Gefuel's tested implementation is taken over ([architecture.md](architecture.md) 7) | MVP |
+| R-51 | Pull to refresh works in the installed PWA (owner, 2026-12-27, for all his projects) | Built in M0.17 with the PWA shell, taken over from Gefuel ([architecture.md](architecture.md) 7) | MVP |
 
 ## 9. Added by the friend's answers
 

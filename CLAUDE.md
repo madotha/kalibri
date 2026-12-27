@@ -120,6 +120,9 @@ spelling (no ß).
 - Numbers, money and dates are shown and read only through `src/lib/number.ts`.
 - No `style` attributes and no inline scripts (the Content-Security-Policy forbids them), nothing loaded from another
   server.
+- A page or part that loads data of its own names it with `onPullRefresh()` (`src/lib/pwa/refresh.ts`); that load
+  never overwrites what is typed or chosen and not yet saved.
+- The service worker caches the app shell only; what may be cached is decided in `src/lib/pwa/cache-rules.ts`.
 
 ## Phone and desktop
 

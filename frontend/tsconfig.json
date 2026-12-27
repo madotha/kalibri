@@ -1,6 +1,8 @@
 {
 	"extends": "$app/tsconfig",
 	"include": ["src", "tests", "*.ts", "*.js"],
+	// The service worker has its own types (tsconfig.service-worker.json).
+	"exclude": ["src/service-worker", "src/service-worker.ts"],
 	"compilerOptions": {
 		"strict": true,
 		"allowJs": true,

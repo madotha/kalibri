@@ -19,7 +19,9 @@ export default defineConfig({
 				fallback: 'index.html',
 				strict: true,
 				precompress: true
-			})
+			}),
+			// The app registers its worker itself, and only where the browser allows one (src/lib/pwa/update.svelte.ts).
+			serviceWorker: { register: false }
 		})
 	],
 	test: {

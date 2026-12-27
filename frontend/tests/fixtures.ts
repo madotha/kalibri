@@ -227,3 +227,20 @@ export async function checkPage(page: Page): Promise<void> {
 	await expectInputText(page);
 	await expectNoOverflow(page);
 }
+
+/** A request of the app's own page, with its cookies and origin. */
+export async function call<T>(page: Page, method: string, path: string, body?: object): Promise<T> {
+	const answer = await page.evaluate(
+		async ({ method, path, body }) => {
+			const response = await fetch(path, {
+				method,
+				headers: body ? { 'content-type': 'application/json' } : {},
+				body: body ? JSON.stringify(body) : undefined
+			});
+			return { status: response.status, text: await response.text() };
+		},
+		{ method, path, body }
+	);
+	expect(answer.status, `${method} ${path}: ${answer.text}`).toBeLessThan(300);
+	return (answer.text ? JSON.parse(answer.text) : undefined) as T;
+}

@@ -343,6 +343,38 @@ mod tests {
         );
     }
 
+    /// What the installed app loads besides its page: the worker must be asked for again every time, so an update
+    /// arrives, and so must the manifest and the icons. No file gets a cookie.
+    #[test]
+    fn worker_and_manifest_headers_are_pinned() {
+        let policy = SecurityPolicy {
+            app_csp: Some(app_csp(INDEX)),
+            hsts: false,
+        };
+        for path in [
+            "/service-worker.js",
+            "/manifest.webmanifest",
+            "/icon-192.png",
+        ] {
+            let mut headers = HeaderMap::new();
+            apply(&policy, path, StatusCode::OK, &mut headers);
+            assert_eq!(headers[header::CACHE_CONTROL], "no-cache", "{path}");
+            assert_eq!(
+                headers[header::CONTENT_SECURITY_POLICY],
+                app_csp(INDEX).as_str()
+            );
+            assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff", "{path}");
+            assert!(!headers.contains_key(header::SET_COOKIE), "{path}");
+            assert_eq!(
+                headers
+                    .get("service-worker-allowed")
+                    .map(HeaderValue::as_bytes),
+                (path == "/service-worker.js").then_some(b"/".as_slice()),
+                "{path}"
+            );
+        }
+    }
+
     #[test]
     fn special_cases() {
         let policy = SecurityPolicy {

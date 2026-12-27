@@ -58,7 +58,8 @@ Open exactly that address. It works for private addresses only (`10.x.x.x`, `172
 - Other apps on the same IP address, on any port, get Kalibri's sign-in cookie from the browser and can also replace
   it. Use it only beside apps you trust.
 - Browsers allow no installed app and no offline use without HTTPS, and no copying or sharing from the page; copy
-  invitation links and recovery codes by hand.
+  invitation links and recovery codes by hand. An icon on the Home Screen is at most a shortcut: it neither opens
+  without a connection nor offers updates.
 - Single sign-on is not possible (the app does not start with `OIDC_*` set), and Kalibri believes no proxy:
   `TRUSTED_PROXIES` has no effect.
 
@@ -119,7 +120,9 @@ Kalibri speaks plain HTTP and does not handle certificates. Choose one of these:
 | VPN | As the home network; the phone reaches it through WireGuard or a similar VPN | The same, plus to whoever is in the VPN |
 | Internet | A reverse proxy with HTTPS, `PUBLIC_URL` set, the second factor required (the default) | The sign-in page, to everyone. Only if you really need it |
 
-The phone needs HTTPS to install Kalibri as an app.
+The phone needs HTTPS to install Kalibri as an app. With it: on an iPhone open the address in Safari, then Share and
+"Add to Home Screen"; on Android open it in Chrome, then "Install app" in the menu. In the installed app, pull the page
+down to load it again; after an update of the server it offers "Reload".
 
 The proxy must pass the client's address in `X-Forwarded-For`; Kalibri uses it for its limits on sign-in attempts and
 believes it only from the addresses in `TRUSTED_PROXIES`.

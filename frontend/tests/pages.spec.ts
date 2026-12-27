@@ -1,5 +1,4 @@
-import type { Page } from '@playwright/test';
-import { checkPage, expect, initialPassword, newDevice, test } from './fixtures.ts';
+import { call, checkPage, expect, initialPassword, newDevice, test } from './fixtures.ts';
 import { base32Decode, codeAt, nowStep } from './otp.ts';
 
 // The pages that the first run does not pass, each in the states that change its layout. Needs a database that was
@@ -10,23 +9,6 @@ import { base32Decode, codeAt, nowStep } from './otp.ts';
 const PASSWORD = 'demo: seven herons count the reeds';
 /** As long as a username may be, without a place to wrap. */
 const LONG_NAME = 'demo-' + 'x'.repeat(59);
-
-/** A request of the app's own page, with its cookies and origin. */
-async function call<T>(page: Page, method: string, path: string, body?: object): Promise<T> {
-	const answer = await page.evaluate(
-		async ({ method, path, body }) => {
-			const response = await fetch(path, {
-				method,
-				headers: body ? { 'content-type': 'application/json' } : {},
-				body: body ? JSON.stringify(body) : undefined
-			});
-			return { status: response.status, text: await response.text() };
-		},
-		{ method, path, body }
-	);
-	expect(answer.status, `${method} ${path}: ${answer.text}`).toBeLessThan(300);
-	return (answer.text ? JSON.parse(answer.text) : undefined) as T;
-}
 
 test('sign-in code, security, administration, invitation and second factor', async ({
 	page,
