@@ -103,6 +103,10 @@ second user.
   there, never as its own file under `tests/`.
 - API tests hash passwords with the cheap test hasher (`common::auth_app`, `create_user`; `Hasher::cheap_for_tests`
   exists only in debug builds). Only tests about the hash itself or the timing of answers use `Hashing::Real`.
+- Browser tests (`frontend/tests`, run by `./dev e2e`, one file with `E2E_ONLY='^<file>:' ./dev e2e`): import `test`
+  from `fixtures.ts` (the CSP, console and third-party guards), call `checkPage` once a new page or state is there, no
+  fixed sleeps. Each file gets a fresh database and needs its line in `frontend/tests/areas.txt` (`core`: every short
+  run); `desktop` runs in `./dev ci --full` only. See `concept/repo-and-process.md` 6.
 
 ## Languages
 

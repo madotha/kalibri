@@ -1,0 +1,27 @@
+# Which browser test files run when. Read by scripts/browser-tests.sh; `./dev check` fails when a
+# test file is missing here, so a new one cannot be forgotten. Ported from Gefuel.
+#
+# The full check (./dev ci --full, ./dev e2e) runs every file on every project of playwright.config.ts
+# (phone, desktop). The short check (./dev ci) runs on `phone` only: the core and what the change touches.
+#
+# test <file> <core | ->
+#   core  the short check runs it whatever changed (sign-in, access rights, data loss belong here)
+#   -     only when a line below selects it, or in the full check
+test first-run core
+test pages     -
+
+# when <changed files, * also matches /> : <test files, or none>
+#   The first line that matches a changed file counts. A file that no line matches (the API client,
+#   migrations, deploy/, dev, dependencies) selects those of the "else" line. A changed test file
+#   selects itself.
+
+# Not visible to a browser test, or checked by something else that always runs.
+when frontend/src/*.test.ts : none
+when concept/* docs/* *.md : none
+when backend/crates/calc/* backend/crates/kalibri/tests/* : none
+# The app's pages, their texts and their headers.
+when frontend/src/* frontend/messages/* backend/crates/kalibri/src/security.rs : pages
+# The rest of the server: the first run covers it here.
+when backend/* : first-run
+
+else first-run pages

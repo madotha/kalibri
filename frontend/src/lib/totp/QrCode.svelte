@@ -25,7 +25,7 @@
 		display: block;
 		width: min(100%, 15rem);
 		height: auto;
-		margin-inline: auto;
+		margin: var(--space-3) auto 0;
 		border-radius: var(--space-2);
 	}
 	.light {

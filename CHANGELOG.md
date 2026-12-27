@@ -23,6 +23,16 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Browser tests (Playwright, in `./dev e2e`): the first run from the generated password to the home page on a
+  360 px phone, sign-in and password change also with the keyboard alone, and accessibility, 44 px targets and width
+  checks on every page so far; every test fails on a request to another server, a Content-Security-Policy violation
+  or an error in the console. `./dev ci` runs those the change touches on the phone, `./dev ci --full` all of them
+  also on a desktop browser.
+
+### Fixed
+
+- An invitation link opened in a browser that was signed in to an account which still had to set up its second
+  factor (or its password, or the wizard) led to that page instead of the invitation.
 - Encrypted backups: a `backup` service in `compose.yaml` (the PostgreSQL image plus `age`, hardened like the
   others, only on the internal network) dumps the database at the start when no dump from the last 24 hours exists
   and every night at `BACKUP_HOUR` (03:00 UTC), and keeps 30 daily and 12 monthly dumps (`BACKUP_KEEP_DAILY`,

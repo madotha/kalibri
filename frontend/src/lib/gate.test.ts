@@ -88,6 +88,10 @@ describe('gate', () => {
 		expect(gate('/invite', null, { kind: 'password_change_required' })).toBeNull();
 		expect(gate('/invite', null, { kind: 'second_factor_required' })).toBeNull();
 		expect(gate('/invite', me({ is_admin: false }), null)).toBeNull();
+		// GET /me answers for a session that still has something to set up: it is not sent away either.
+		expect(gate('/invite', me({ second_factor_setup_required: true }), null)).toBeNull();
+		expect(gate('/invite', me({ must_change_password: true }), null)).toBeNull();
+		expect(gate('/invite', me({ setup_pending: true }), null)).toBeNull();
 		// Not a way around the sign-in for other pages.
 		expect(gate('/invite/x', null, signedOut)).toBe('/login');
 	});

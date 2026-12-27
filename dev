@@ -25,6 +25,10 @@ CURL_IMAGE=curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d
 # actionlint image for the workflow check (tag and digest, multi-arch).
 ACTIONLINT_IMAGE=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 
+# Playwright container (browsers included), pinned by tag and digest (multi-arch index).
+# The tag must match @playwright/test in frontend/package.json (scripts/browser-tests.sh check).
+PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+
 usage() {
   cat <<'USAGE'
 Usage: ./dev <command> [arguments]
@@ -77,7 +81,10 @@ Checks
                   read the private key), sign-in with the first password, restart and
                   update keep keys and data, then PUBLIC_URL=http:// at the app's
                   private address (plain cookie, no HSTS, warning in the log, other
-                  origins refused). Removes everything at the end, also on failure or Ctrl-C
+                  origins refused). Then the browser tests (Playwright, frontend/tests),
+                  each file and project on a fresh database: all of them.
+                  E2E_ONLY='<regex>' limits them to <file>:<project>, e.g. E2E_ONLY='^pages:'.
+                  Removes everything at the end, also on failure or Ctrl-C
   restore-check [app image] [backup image]
                   Do the backups work? An instance of this checkout's images with
                   made-up data (as upgrade-check: no network, no port), a key pair made
@@ -103,13 +110,14 @@ Checks
                   Builds kalibri:dev first unless an image is given; no network, no port;
                   removes its containers and data at the end, also on Ctrl-C
   ci              The gate before a squash merge: build, check, test, audit, production
-                  images, upgrade-check, e2e, restore-check, with the time of each step;
-                  it stops at the first failure. A successful run on a clean checkout
+                  images, upgrade-check, e2e (of the browser tests the core and what the
+                  changes since origin/main touch, on the phone: frontend/tests/areas.txt),
+                  restore-check, with the time of each step; it stops at the first failure. A successful run on a clean checkout
                   records the tree hash in <git-common-dir>/kalibri-ci-ok, which the
                   pre-push hook asks for.
                   --full        the full check, needed for a release: also runs the tests
-                                marked ignored (today the sign-in timing with real
-                                Argon2); the browser tests join with M0.16
+                                marked ignored (the sign-in timing with real Argon2)
+                                and every browser test on every project
                   --keep-going  run every step, also after a failure
 
 Repository
@@ -236,6 +244,8 @@ check_all() {
   run_tool node npm run --silent lint
   echo "==> check: i18n key parity"
   run_tool node npx vitest run i18n
+  echo "==> check: table of the browser tests"
+  scripts/browser-tests.sh check
   echo "==> check: repo checks"
   scripts/repo-check.sh
   if [[ -d .github/workflows ]]; then
@@ -322,6 +332,7 @@ install_remove() { # <install dir> <compose command...>
 e2e_cleanup() {
   trap - EXIT INT TERM
   [[ -n "${E2E_DIR:-}" ]] || return 0
+  [[ -z "${E2E_PLAYWRIGHT:-}" ]] || docker rm -f "$E2E_PLAYWRIGHT" >/dev/null 2>&1 || true
   install_remove "$E2E_DIR" "${E2E_COMPOSE[@]}"
   E2E_DIR=
 }
@@ -566,9 +577,61 @@ e2e_all() {
     bad "the app does not start with PUBLIC_URL=$plain"
   fi
 
+  # Set by ./dev ci: E2E_TESTS (which browser tests, see scripts/browser-tests.sh).
+  rm -f "$E2E_DIR/.env" "$E2E_DIR/compose.plain-http.yaml"
+  e2e_browser_tests "$project" || failed=1
+
   e2e_cleanup
   [[ $failed -eq 0 ]] || { echo "e2e: FAILED" >&2; return 1; }
   echo "e2e: passed"
+}
+
+# Browser tests: one Playwright container on the install's `web` network. The browser
+# reaches the app as http://localhost:8080 (frontend/tests/forwarder.ts), the default
+# PUBLIC_URL of the install. Every test file runs once per project, each time on a
+# database created just before, because the first-run flow only works once. The initial
+# admin password is the generated one, read from the app's log as the wiki says. The
+# packages are those of the dev stack (from the lock file, read-only), the browsers come
+# with the image: nothing is downloaded at test time.
+e2e_browser_tests() { # <project of the install>
+  local project="$1" failed=0 results="$ROOT/frontend/test-results"
+  local pair name browser password ran=0
+  echo "==> e2e: browser tests (Playwright container)"
+  ensure_node_modules
+  rm -rf -- "$results"
+  mkdir -p "$results"
+  E2E_PLAYWRIGHT="$project-playwright"
+  docker run -d --name "$E2E_PLAYWRIGHT" --init --network "${project}_web" --shm-size 1g \
+    --cpus "$(env_value DEV_PLAYWRIGHT_CPUS 2)" --memory "$(env_value DEV_PLAYWRIGHT_MEMORY 2g)" \
+    --user "$HOST_UID:$HOST_GID" -e HOME=/tmp/home -e CI=1 --tmpfs /tmp:mode=1777,exec \
+    -v "${COMPOSE_PROJECT_NAME}_node-modules:/work/node_modules:ro" \
+    -v "$ROOT/frontend/package.json:/work/package.json:ro" \
+    -v "$ROOT/frontend/playwright.config.ts:/work/playwright.config.ts:ro" \
+    -v "$ROOT/frontend/tests:/work/tests:ro" \
+    -v "$results:/work/test-results" \
+    -w /work "$PLAYWRIGHT_IMAGE" sleep infinity >/dev/null || return 1
+  for pair in ${E2E_TESTS:-$(scripts/browser-tests.sh full)}; do
+    name="${pair%%:*}" browser="${pair##*:}"
+    [[ -z "${E2E_ONLY:-}" || "$pair" =~ $E2E_ONLY ]] || continue
+    ran=$((ran + 1))
+    echo "==> e2e: $name on $browser (fresh database)"
+    "${E2E_COMPOSE[@]}" rm -sf app db backup >/dev/null 2>&1
+    install_wipe "$E2E_DIR" postgres
+    if ! "${E2E_COMPOSE[@]}" up -d --wait --wait-timeout 120 app; then
+      "${E2E_COMPOSE[@]}" logs --tail 50 >&2 || true
+      return 1
+    fi
+    password="$( { "${E2E_COMPOSE[@]}" logs app 2>&1 | grep "KALIBRI FIRST RUN" | grep -o 'with the password [A-Za-z0-9]*' || true; } | tail -n 1 | awk '{print $4}')"
+    [[ -n "$password" ]] || { echo "e2e: no generated admin password in the app log" >&2; return 1; }
+    # In the environment of the subshell only, so it is on no command line.
+    (export E2E_ADMIN_PASSWORD="$password"; docker exec -e E2E_ADMIN_PASSWORD "$E2E_PLAYWRIGHT" \
+      npx --no-install playwright test --project="$browser" --output "test-results/$name-$browser" "tests/$name.spec.ts") \
+      || failed=1
+  done
+  docker rm -f "$E2E_PLAYWRIGHT" >/dev/null 2>&1 || true
+  E2E_PLAYWRIGHT=
+  [[ $ran -gt 0 ]] || { echo "e2e: no browser test was selected" >&2; return 1; }
+  return "$failed"
 }
 
 # --- Update check (upgrade-check) -------------------------------------------------
@@ -1103,6 +1166,18 @@ ci_all() {
   trap 'exit 143' TERM
   local started began=$SECONDS
   started="$(git rev-parse 'HEAD^{tree}')"
+  if [[ -n "${E2E_ONLY:-}" ]]; then
+    echo "ci: E2E_ONLY is for ./dev e2e; the gate chooses its tests itself" >&2
+    exit 2
+  fi
+  local tests
+  if [[ "$CI_KIND" == full ]]; then
+    tests="$(scripts/browser-tests.sh full)"
+  else
+    echo "==> ci: browser tests for the changes since origin/main, and the core"
+    tests="$(scripts/browser-tests.sh short origin/main)"
+  fi
+  export E2E_TESTS="$tests"
 
   # Quick and likely failures first.
   ci_step "tool images" build build
@@ -1119,8 +1194,11 @@ ci_all() {
     ci_step "e2e" test e2e
     ci_step "restore-check" test restore-check "$DEV_IMAGE" "$DEV_BACKUP_IMAGE"
   fi
-  # Later steps of concept/build-plan.md join here, the slowest last:
-  #   M0.16  browser tests in e2e: a selection by change in the short run, all with --full
+  if [[ "$CI_KIND" == short ]]; then
+    echo
+    echo "==> ci: browser tests this short check left out"
+    scripts/browser-tests.sh left-out "$tests"
+  fi
 
   echo
   echo "==> ci: times"

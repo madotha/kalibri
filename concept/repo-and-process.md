@@ -191,8 +191,8 @@ The levels and what each tests: [architecture.md](architecture.md) 8.
 |---|---|---|
 | `./dev check` | While working | Formatting, linters, type checks, `sqlx prepare --check`, TypeScript types up to date with the committed OpenAPI document, i18n key parity, repo checks, `actionlint` |
 | `./dev test` | While working | Unit and API tests (one fails while the committed OpenAPI document is stale), frontend unit tests, frontend build |
-| `./dev ci` | Before every squash merge | `check` + `test` + dependency audit + image with smoke and hardening checks + `upgrade-check` + `restore-check` + the browser tests that matter for the change |
-| `./dev ci --full` | GitHub, after every push to `main`; required green for a release | The same with the tests marked ignored (real Argon2 timing), every browser test on every size and browser, amd64 and arm64 |
+| `./dev ci` | Before every squash merge | `check` + `test` + dependency audit + image with smoke and hardening checks + `upgrade-check` + `restore-check` + the browser tests that matter for the change (`frontend/tests/areas.txt`), on the phone |
+| `./dev ci --full` | GitHub, after every push to `main`; required green for a release | The same with the tests marked ignored (real Argon2 timing), every browser test on phone and desktop, amd64 and arm64 |
 | Nightly on GitHub | | Dependency audit, base image freshness |
 
 Each part of `ci` joins with the step that builds it. Since M0.7: tool images, `check`, `test` and `audit`;
@@ -225,7 +225,7 @@ database (same tables, row counts and contents by hash, valid constraints), the 
 settings, invitations through the API), and that a restore with another key, over a filled database or while the
 app is connected is refused, and `--replace` keeps the state before, encrypted. "Without data key" joins with M1.1.
 The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
-the browser tests from M0.16, the API document and types from M0.9 (the document as a unit test in `test`), `actionlint` once there are workflows (M0.19).
+the browser tests in `e2e` from M0.16, the API document and types from M0.9 (the document as a unit test in `test`), `actionlint` once there are workflows (M0.19).
 `./dev ci` stops at the first failure (`--keep-going` runs the rest), prints the time of each step, warns when the
 test time of a short run is above `DEV_CI_WARN_MIN` (15) and `DEV_CI_MOST_MIN` (20) minutes, and records the tree
 only from a clean working tree. `audit` runs `npm audit` over all packages: the app is a static build, so what
@@ -239,7 +239,23 @@ two `fmt` runs never write the same file, and it waits for the build lock after 
 
 Rules: the owner's global rules apply (lowest level, no dropped security or data-loss tests, no retries, watch the
 duration). CI runs on GitHub-hosted runners only: the repository is public, so no self-hosted runner ever touches
-it. A new browser test file needs its line in `frontend/tests/areas.txt`.
+it.
+
+Browser tests (M0.16, ported from Gefuel): the last part of `./dev e2e`. One Playwright container (the official image,
+pinned by tag and digest, version equal to `@playwright/test`; the packages come read-only from the dev stack's
+`node_modules`, so nothing is downloaded at test time) on the install's `web` network; `tests/forwarder.ts` lets the
+browser see the app as `http://localhost:8080`, the default `PUBLIC_URL`. Every test file runs once per project, each
+time on a database created just before, with the first password read from the log. Projects
+(`frontend/playwright.config.ts`): `phone` (360 x 640, WebKit) and `desktop` (Chromium, full check only). Every test
+runs under guards that fail it on a request to another origin, a CSP violation, a console error or an uncaught
+exception (the one exemption: the style attribute of SvelteKit's route announcer). The page checks (`checkPage`): axe
+without serious or critical findings, targets of at least 44 px, fields with 16 px text, nothing wider than the
+window.
+
+A new browser test is a file `frontend/tests/<name>.spec.ts` that imports `test` from `fixtures.ts`, plus its line in
+`frontend/tests/areas.txt`: `core` for what the short check always runs (sign-in, access rights, data loss), else `-`
+and the `when` lines that select it. `./dev check` fails on a file without a line. `./dev e2e` alone runs everything;
+`E2E_ONLY='^pages:' ./dev e2e` one part; screenshots and traces of failures are in `frontend/test-results/`.
 
 ## 7. Releases
 

@@ -7,6 +7,7 @@ export default ts.config(
 	{
 		ignores: [
 			'build/',
+			'test-results/',
 			'.svelte-kit/',
 			'src/lib/paraglide/',
 			'node_modules/',

@@ -1,5 +1,6 @@
 package-lock.json
 build/
+test-results/
 .svelte-kit/
 src/lib/paraglide/
 node_modules/

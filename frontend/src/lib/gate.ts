@@ -21,6 +21,9 @@ const adminPage = (path: string) => path === '/admin' || path.startsWith('/admin
  * who has not finished it, else on its own page), then the wizard, then home.
  */
 export function gate(path: string, me: Me | null, failure: Failure | null): Gate | null {
+	// The invitation page works without a session, and with any session: the new account replaces it, also one that
+	// must change its password or set up its second factor.
+	if (PUBLIC.has(path)) return null;
 	let target: Gate | null = null;
 	if (me) {
 		if (me.must_change_password) target = '/password';
@@ -29,9 +32,6 @@ export function gate(path: string, me: Me | null, failure: Failure | null): Gate
 		else if (me.setup_pending) target = '/setup';
 		else if (GATES.includes(path)) target = '/';
 		else if (adminPage(path) && !me.is_admin) target = '/';
-	} else if (PUBLIC.has(path)) {
-		// The invitation page works without a session (and with a session that must change its password or set up
-		// its second factor: the new account replaces it).
 	} else if (failure?.kind === 'unauthorized') {
 		target = '/login';
 	} else if (failure?.kind === 'password_change_required') {
