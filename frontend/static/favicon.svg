@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" role="img" aria-label="Kalibri icon">
+  <rect width="64" height="64" rx="14" fill="#0f6b57"/>
+  <path fill="#8fe0c4" d="M32 31C28 19 20 12 8 9C10 21 17 30 28 36Z"/>
+  <path fill="#ffffff" d="M45 18.5L58 15.5L46.8 23.5A7.5 7.5 0 0 1 46.8 27C45.5 37 37 44 26 47L12 56L16 45C19 35 25 26.5 33 21A7.5 7.5 0 0 1 45 18.5Z"/>
+  <path fill="#f0b94a" d="M34 29C38 31.5 42.5 31 46.3 28.8C45 34.5 41 39 35.5 42C36.6 37.6 36.2 33.2 34 29Z"/>
+</svg>

@@ -83,6 +83,14 @@ second user.
 Every text in `de.json` and `en.json`. German terms come from the glossary in `concept/README.md`; Swiss German
 spelling (no ß).
 
+## Frontend
+
+- Components use only the custom properties of `frontend/src/app.css`; a new colour pair is added to
+  `src/lib/theme.test.ts`.
+- Numbers, money and dates are shown and read only through `src/lib/number.ts`.
+- No `style` attributes and no inline scripts (the Content-Security-Policy forbids them), nothing loaded from another
+  server.
+
 ## Phone and desktop
 
 44 px touch targets, 16 px inputs, numeric keypads. A new form is tried at 360 px and with the keyboard alone. Forms

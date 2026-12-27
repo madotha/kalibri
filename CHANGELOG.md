@@ -19,3 +19,5 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   `GET /api/v1/health`, the `healthcheck` subcommand and `./dev serve`.
 - Database base: `DATABASE_URL`, migrations that run at start, the first tables (instance settings, users,
   sessions, audit log), a health check that answers `503` without a database, and `./dev prepare`.
+- Frontend skeleton: SvelteKit static app with a start page, light and dark design tokens, the first base
+  components, German and English texts, and Swiss number, money and date formats.

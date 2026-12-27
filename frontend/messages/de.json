@@ -1,0 +1,6 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"app_name": "Kalibri",
+	"home_intro": "Inventar, Munition und Schiesstage an einem Ort.",
+	"language_label": "Sprache"
+}

@@ -151,7 +151,7 @@ server is not reachable.
 | German | Swiss standard German: "ss" instead of "ß", neutral wording without "Sie/du" where possible, else "du" |
 | Server texts | The server sends codes, never sentences; the browser translates. The first-run log line and the CLI are English |
 | Seeded lists | Categories and common calibres are seeded in the language chosen in the wizard and are ordinary rows afterwards |
-| Numbers | `de-CH`: `1'234.50`; the keypad accepts comma and point; money always with two decimals, price per round with three |
+| Numbers | `de-CH` in both languages: `1'234.50`, grouped with the plain apostrophe whatever the browser's ICU writes; the keypad accepts comma and point, and a single one is always the decimal separator; money always with two decimals, price per round with three |
 | Dates | `26.12.2026` in German, `26 Dec 2026` in English; ISO in exports |
 | Currency | CHF only, written "CHF 12.50" |
 | Glossary | The terms of [README.md](README.md) are binding for the German interface (confirmed by the friend) |
@@ -162,7 +162,7 @@ server is not reachable.
 |---|---|
 | Build | SvelteKit with the static adapter; client-side routing; no server-side rendering |
 | Layout | Phone: bottom navigation, sheets for pickers. Desktop: side bar, tables with keyboard entry (session lines, settlement matrix, lists, import) |
-| Design | Tokens, colours, logo and icon from [design/](design/); light and dark; fonts shipped with the app |
+| Design | Tokens, colours, logo and icon from [design/](design/); light and dark, following the system; the system's font stack, no font files |
 | Components | Gefuel's set, plus: stepper with chips, picker with create and type-ahead, masked value, money field with the per-box/per-round toggle, box allocation list, editable table with keyboard navigation (session lines, participant matrix), draft store |
 | Calculation preview | The browser shows costs and splits live with a TypeScript copy of `calc`, held to the same test vectors; the server's result is what is stored |
 | PWA | Installable; opens without a connection to the shell; update prompt; no `/api` response in any cache |

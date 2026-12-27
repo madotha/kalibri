@@ -1,0 +1,78 @@
+import { getLocale } from './paraglide/runtime.js';
+
+/*
+ * Swiss formats (concept/architecture.md 6). Numbers and money look the same in both languages (`de-CH`: 1'234.50),
+ * dates follow the language. No floating point: decimals are strings, money is whole Rappen.
+ */
+const NUMBERS = 'de-CH';
+const DATES: Record<string, string> = { de: 'de-CH', en: 'en-GB' };
+
+/** Spaces of all kinds and apostrophes only group digits. */
+const GROUPING = /[\s'’]/g;
+
+/**
+ * A typed number as a decimal string ("1'234,50" is "1234.50"), or null when it is none. Comma and point both work, and
+ * a single one is always the decimal separator, whatever follows. Only one that occurs several times, or before the
+ * other one, groups thousands ("1.234,50").
+ */
+export function decimalText(typed: string): string | null {
+	const text = typed.replace(GROUPING, '');
+	// "42." is 42, so calculated values do not flicker while someone types.
+	const single = /^(\d*)(?:[.,](\d*))?$/.exec(text);
+	if (single) {
+		if (!/\d/.test(text)) return null;
+		return (single[1] || '0') + (single[2] ? `.${single[2]}` : '');
+	}
+	const grouped = /^[1-9]\d{0,2}(?:([.,])\d{3})(?:\1\d{3})*(?:(?!\1)[.,](\d+))?$/.exec(text);
+	if (!grouped) return null;
+	const [, separator, fraction] = grouped;
+	const whole = (fraction === undefined ? text : text.slice(0, -fraction.length - 1)).replaceAll(
+		separator,
+		''
+	);
+	return fraction === undefined ? whole : `${whole}.${fraction}`;
+}
+
+/** A typed amount of money in whole Rappen ("12,5" is 1250), or null when it is none or has more than two decimals. */
+export function rappenOf(typed: string): number | null {
+	const parts = /^(\d+)(?:\.(\d{1,2}))?$/.exec(decimalText(typed) ?? '');
+	if (!parts) return null;
+	const rappen = Number(parts[1] + (parts[2] ?? '').padEnd(2, '0'));
+	return Number.isSafeInteger(rappen) ? rappen : null;
+}
+
+/** Whether a text that is being typed has no decimal too many. */
+export function fitsDecimals(text: string, decimals: number): boolean {
+	return (/[.,](\d*)$/.exec(text)?.[1] ?? '').length <= decimals;
+}
+
+/**
+ * A decimal string for the screen. With `decimals` it has exactly that many, rounded half away from zero; without, those
+ * it is written with. Intl reads the string itself: no floating point on the way. Some ICU versions group with a
+ * typographic apostrophe; the app always shows the plain one.
+ */
+export function formatNumber(value: string, decimals?: number): string {
+	const digits = decimals ?? value.split('.')[1]?.length ?? 0;
+	return new Intl.NumberFormat(NUMBERS, {
+		minimumFractionDigits: digits,
+		maximumFractionDigits: digits
+	})
+		.format(value as `${number}`)
+		.replaceAll('’', "'");
+}
+
+/** Whole Rappen as "CHF 1'234.50", not broken between currency and amount. */
+export function formatMoney(rappen: number): string {
+	if (!Number.isSafeInteger(rappen)) throw new RangeError(`not whole Rappen: ${rappen}`);
+	const digits = String(Math.abs(rappen)).padStart(3, '0');
+	const sign = rappen < 0 ? '-' : '';
+	return `CHF\u00a0${formatNumber(`${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`, 2)}`;
+}
+
+/** An ISO date (`YYYY-MM-DD`) for the screen: "26.12.2026" in German, "26 Dec 2026" in English. */
+export function formatDate(value: string, language: string = getLocale()): string {
+	return new Intl.DateTimeFormat(DATES[language] ?? DATES.de, {
+		dateStyle: 'medium',
+		timeZone: 'UTC'
+	}).format(new Date(`${value}T00:00:00Z`));
+}
