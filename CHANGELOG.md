@@ -10,6 +10,12 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ## [Unreleased]
 
+### Changed
+
+- Development tooling: `./dev fmt` no longer waits for the build lock, and the sign-in timing test with real
+  Argon2 runs in `./dev ci --full` only; the short run still checks that every refused sign-in computes exactly
+  one hash.
+
 ### Added
 
 - Concept, licence and repository checks.

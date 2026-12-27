@@ -145,7 +145,7 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `CARGO_BUILD_JOBS`, `DEV_RUST_CPUS`, `DEV_RUST_MEMORY`, `DEV_NODE_CPUS`, `DEV_NODE_MEMORY` | `4`, `4`, `4g`, `2`, `2g` | Limits of the tool containers |
 | `DEV_MIN_FREE_GB` | `8` | Heavy commands refuse to start with less free space on Docker's disk |
 | `DEV_CI_WARN_MIN`, `DEV_CI_MOST_MIN` | `15`, `20` | Test time of `./dev ci` above which it warns (minutes) |
-| `DEV_QUEUE_WARN_MIN`, `KALIBRI_LOCK_DIR` | `30`, `~/.cache/kalibri-dev` | One heavy command at a time, first come, first served (`./dev queue`) |
+| `DEV_QUEUE_WARN_MIN`, `KALIBRI_LOCK_DIR` | `30`, `~/.cache/kalibri-dev` | One heavy command at a time, first come, first served (`./dev queue`); `fmt` does not wait (section 6) |
 | `PUBLIC_URL` | `http://localhost:8080` | The one public origin; `https://` except for localhost |
 | `BIND_ADDR` | `0.0.0.0:8080` | Inside the container |
 | `KALIBRI_BIND`, `KALIBRI_PORT` | `127.0.0.1`, `8080` | Where compose publishes the port |
@@ -185,16 +185,24 @@ The levels and what each tests: [architecture.md](architecture.md) 8.
 | `./dev check` | While working | Formatting, linters, type checks, `sqlx prepare --check`, OpenAPI and types up to date, i18n key parity, repo checks, `actionlint` |
 | `./dev test` | While working | Unit and API tests, frontend unit tests, frontend build |
 | `./dev ci` | Before every squash merge | `check` + `test` + dependency audit + image with smoke and hardening checks + `upgrade-check` + `restore-check` + the browser tests that matter for the change |
-| `./dev ci --full` | GitHub, after every push to `main`; required green for a release | The same with every browser test on every size and browser, amd64 and arm64 |
+| `./dev ci --full` | GitHub, after every push to `main`; required green for a release | The same with the tests marked ignored (real Argon2 timing), every browser test on every size and browser, amd64 and arm64 |
 | Nightly on GitHub | | Dependency audit, base image freshness |
 
-Each part of `ci` joins with the step that builds it. Since M0.7: tool images, `check`, `test` and `audit`, with
-`--full` the same as the short run; the image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
+Each part of `ci` joins with the step that builds it. Since M0.7: tool images, `check`, `test` and `audit`;
+`--full` adds `cargo test -- --include-ignored`: the sign-in timing with real Argon2, a wall-clock test that the
+short run and `./dev test` leave out (the short run checks that every refused sign-in computes exactly one hash).
+Until the workflows exist (M0.19), `./dev ci --full` is run by hand before a release. The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
 the browser tests from M0.16, `openapi` in `check` from M0.9, `actionlint` once there are workflows (M0.19).
 `./dev ci` stops at the first failure (`--keep-going` runs the rest), prints the time of each step, warns when the
 test time of a short run is above `DEV_CI_WARN_MIN` (15) and `DEV_CI_MOST_MIN` (20) minutes, and records the tree
 only from a clean working tree. `audit` runs `npm audit` over all packages: the app is a static build, so what
 reaches the browser is listed under `devDependencies`, which `--omit=dev` would skip.
+
+Build lock: the commands that compile, test or install run one at a time across checkouts. `fmt` does not wait: it
+compiles and installs nothing and writes a source file only when its text changes (a build running in the same
+checkout can at worst fail on a half-written file and is then run again). It takes a lock of its own checkout, so
+two `fmt` runs never write the same file, and it waits for the build lock after all when a tool image or
+`node_modules` is missing or out of date.
 
 Rules: the owner's global rules apply (lowest level, no dropped security or data-loss tests, no retries, watch the
 duration). CI runs on GitHub-hosted runners only: the repository is public, so no self-hosted runner ever touches

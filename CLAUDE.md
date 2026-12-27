@@ -50,8 +50,10 @@ Whole Rappen and integers; no floating point. Calculations only in `calc`, with 
 - Everything runs in Docker through `./dev` (`./dev help`); don't install or call Rust or Node.js on the host.
 - `./dev check` (fast) and `./dev test` while working, `./dev fmt` to format, `./dev ci` before a merge (tool images,
   check, test, dependency audit).
-- `cargo`, `npm`, `build`, `clean`, `fmt`, `check`, `test`, `audit` and `ci` wait for one build lock (first come, first served; `./dev queue`). Just run
-  them; don't write loops that wait for other processes. They refuse to start when Docker's disk is nearly full.
+- `cargo`, `npm`, `build`, `clean`, `prepare`, `openapi`, `check`, `test`, `audit` and `ci` wait for one build lock
+  (first come, first served; `./dev queue`). `fmt` does not, unless a tool image or `node_modules` is missing. Just
+  run them; don't write loops that wait for other processes. They refuse to start when Docker's disk is nearly full.
+- `./dev ci --full` also runs the ignored tests (the real-hash timing test); run it before a release.
 - Every Docker network has an explicit subnet, also in one-off commands; `repo-check.sh` checks the compose files.
   A git worktree gets its own compose project and range; `./dev down` it when the work is done.
 - Tool images are pinned by tag and digest. After changing a Dockerfile in `deploy/docker/`, run `./dev build`.

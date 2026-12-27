@@ -174,6 +174,40 @@ async fn unknown_user_and_wrong_password_get_the_same_answer(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn every_refused_sign_in_runs_exactly_one_hash(pool: PgPool) {
+    create_user(&pool, "alice", PASSWORD).await;
+    disabled_and_sso_users(&pool, Hashing::Cheap).await;
+    let (state, _clock) = auth_state(pool.clone(), &[], Hashing::Cheap);
+    let app = router(state.clone());
+    // The dummy hash is made on first use (at startup in the real server).
+    try_login(&app, "warm-up", "x", "198.51.100.1").await;
+
+    let cases = [
+        ("alice", "wrong password!"),
+        ("nobody", "wrong password!"),
+        ("dora", PASSWORD),
+        ("sso", PASSWORD),
+    ];
+    for (index, (username, password)) in cases.iter().enumerate() {
+        let ip = format!("198.51.100.{}", 10 + index);
+        let runs = state.auth.hasher.argon2_runs();
+        try_login(&app, username, password, &ip)
+            .await
+            .assert(StatusCode::UNAUTHORIZED);
+        // An unknown or SSO-only user is checked against the dummy hash: one
+        // Argon2id verification for every case, no more, no less.
+        assert_eq!(
+            state.auth.hasher.argon2_runs() - runs,
+            1,
+            "{username}: Argon2id verifications"
+        );
+    }
+}
+
+/// The clock's view of the test above, with real hashes. Slow and wall-clock
+/// based, so it runs in the full check only.
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+#[ignore = "real Argon2 wall-clock timing: runs in ./dev ci --full"]
 async fn unknown_disabled_and_sso_users_take_as_long_as_wrong_passwords(pool: PgPool) {
     // Real parameters: the point is the time a real hash takes.
     create_user_with(&pool, "alice", PASSWORD, Hashing::Real).await;
@@ -193,23 +227,14 @@ async fn unknown_disabled_and_sso_users_take_as_long_as_wrong_passwords(pool: Pg
     for round in 0..3 {
         for (index, (username, password)) in cases.iter().enumerate() {
             let ip = format!("198.51.100.{}", 10 + round * 10 + index);
-            let runs = state.auth.hasher.argon2_runs();
             let started = Instant::now();
             try_login(&app, username, password, &ip)
                 .await
                 .assert(StatusCode::UNAUTHORIZED);
             took[index] = took[index].min(started.elapsed());
-            // The exact check: every case runs one full Argon2id verification
-            // (an unknown or SSO-only user against the dummy hash), no more, no less.
-            assert_eq!(
-                state.auth.hasher.argon2_runs() - runs,
-                1,
-                "{username}: Argon2id verifications"
-            );
         }
     }
-    // And the clock agrees: without the dummy hash an unknown or SSO-only user
-    // would answer in a few milliseconds instead of a hash's tens to hundreds.
+    // Without the dummy hash an unknown or SSO-only user would answer in a few milliseconds instead of a hash's tens to hundreds.
     // The fastest of three rounds per case (load only ever slows a request down)
     // and a wide margin, so a busy machine cannot make this fail.
     let wrong = took[0];

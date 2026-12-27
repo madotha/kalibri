@@ -46,7 +46,8 @@ Tools (each runs in a fresh container, as your user)
                   routes in the code) and the TypeScript types for the frontend
                   (frontend/src/lib/api/schema.d.ts); commit both
   build           (Re)build the tool images; cargo and npm build a missing one
-  fmt             Format all code (cargo fmt, prettier --write)
+  fmt             Format all code (cargo fmt, prettier --write); does not wait for
+                  the build lock (it does when a tool image or node_modules is missing)
 
 Checks
   check           Fast: cargo fmt --check, clippy -D warnings, sqlx prepare --check,
@@ -63,8 +64,10 @@ Checks
                   of each step; it stops at the first failure. A successful run on a clean
                   checkout records the tree hash in <git-common-dir>/kalibri-ci-ok, which
                   the pre-push hook asks for.
-                  --full        the full check (today the same steps; the image and
-                                browser tests join with M0.14 and M0.16)
+                  --full        the full check, needed for a release: also runs the tests
+                                marked ignored (today the sign-in timing with real
+                                Argon2); the image and browser tests join with M0.14
+                                and M0.16
                   --keep-going  run every step, also after a failure
 
 Repository
@@ -254,7 +257,9 @@ ci_all() {
   ci_step "tool images" build build
   ci_step "check" test check
   ci_step "backend tests, compiling" build cargo test --workspace --no-run
-  ci_step "test" test test
+  local test_args=()
+  [[ "$CI_KIND" != full ]] || test_args=(-- --include-ignored)
+  ci_step "test" test test ${test_args[@]+"${test_args[@]}"}
   ci_step "audit" test audit
   # Later steps of concept/build-plan.md join here, the slowest last:
   #   M0.14  ci_step "production image" build image, then ci_step "e2e" test e2e (and
@@ -398,6 +403,20 @@ check_disk() {
   fi
 }
 
+# fmt is quick and only rewrites source files, so it need not wait for builds and tests:
+# rustfmt and prettier write a file only when its text changes. That holds only when it
+# has nothing to build or install first: tool images, node_modules, a moved network.
+fmt_ready() {
+  local image name have
+  for image in $("${COMPOSE[@]}" --profile tools config --images rust node); do
+    docker image inspect "$image" >/dev/null 2>&1 || return 1
+  done
+  name="${COMPOSE_PROJECT_NAME}_default"
+  have="$(docker network inspect "$name" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"
+  [[ -z "$have" || "$have" == "$DEV_SUBNET" ]] || return 1
+  run_tool node sh -c 'test node_modules/.package-lock.json -nt package-lock.json' >/dev/null 2>&1
+}
+
 # ./dev queue: who has the build lock, who waits and since when. Exit code 1 when a
 # command has waited longer than DEV_QUEUE_WARN_MIN (default 30) minutes.
 heavy_status() {
@@ -468,6 +487,11 @@ lock_paths
 case "$cmd" in
   build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|ci)
     if [[ -z "${KALIBRI_NO_LOCK:-}" && -z "${KALIBRI_HEAVY_LOCK_HELD:-}" ]]; then
+      if [[ "$cmd" == fmt ]] && fmt_ready; then
+        # A lock of this checkout only: two fmt runs must not rewrite the same files.
+        HEAVY_LOCK="${HEAVY_LOCK%/*}/fmt-$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)/heavy.lock"
+        HEAVY_QUEUE="${HEAVY_LOCK%/*}/queue"
+      fi
       heavy_lock "./dev $cmd${*:+ $*}"
       trap heavy_unlock EXIT
       trap 'heavy_unlock; exit 130' INT TERM
