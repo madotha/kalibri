@@ -36,6 +36,8 @@ Tools (each runs in a fresh container, as your user)
   cargo <args>    Run cargo in the Rust container, e.g. ./dev cargo --version
   npm <args>      Run npm in the Node.js container, e.g. ./dev npm --version
   psql [args]     PostgreSQL prompt in the dev database (stack must be up)
+  prepare         Refresh the compile-time query metadata in backend/.sqlx/ (after
+                  changing a query or a migration)
   build           (Re)build the tool images; cargo and npm build a missing one
 
 Repository
@@ -70,10 +72,10 @@ default_project() {
 }
 
 # Runs a tool container; -T when there is no terminal (scripts, CI). Leading `-p port`
-# pairs are passed to `compose run`.
+# and `-e NAME=value` pairs are passed to `compose run`.
 run_tool() {
   local flags=()
-  while [[ "$1" == -p ]]; do flags+=("$1" "$2"); shift 2; done
+  while [[ "$1" == -p || "$1" == -e ]]; do flags+=("$1" "$2"); shift 2; done
   local service="$1"; shift
   local tty=()
   [[ -t 0 && -t 1 ]] || tty=(-T)
@@ -238,7 +240,7 @@ lock_paths
 # Heavy commands run in a child process while this one holds the lock, so a command's
 # own traps cannot remove the lock's release.
 case "$cmd" in
-  build|cargo|npm|clean)
+  build|cargo|npm|clean|prepare)
     if [[ -z "${KALIBRI_NO_LOCK:-}" && -z "${KALIBRI_HEAVY_LOCK_HELD:-}" ]]; then
       heavy_lock "./dev $cmd${*:+ $*}"
       trap heavy_unlock EXIT
@@ -264,6 +266,13 @@ case "$cmd" in
     "${COMPOSE[@]}" exec ${tty[@]+"${tty[@]}"} db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql "$@"
     ;;
   build)  build_tools ;;
+  prepare)
+    check_network
+    "${COMPOSE[@]}" up -d --wait db
+    # SQLX_OFFLINE=false: ask the live database, not the old metadata.
+    run_tool -e SQLX_OFFLINE=false rust cargo sqlx migrate run --source migrations
+    run_tool -e SQLX_OFFLINE=false rust cargo sqlx prepare --workspace -- --all-targets
+    ;;
   hooks)  install_hooks ;;
   queue)  heavy_status ;;
   clean)

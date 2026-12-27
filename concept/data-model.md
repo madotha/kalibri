@@ -24,8 +24,10 @@ column lists are complete enough to write migrations from; types follow PostgreS
 
 ## 2. Accounts, inventory and master data
 
-Taken over from Gefuel unchanged: `users`, `sessions` (sign-in sessions), `totp`, `recovery_codes`,
-`oidc_identities`, `invitations`, `instance_settings`, `audit_log`.
+Taken over from Gefuel: `users`, `sessions` (sign-in sessions), `totp`, `recovery_codes`,
+`oidc_identities`, `invitations`, `instance_settings`, without what only Gefuel needs (currencies, default
+vehicle); a new instance speaks German (`instance_settings.default_language`). `audit_log` has the shape of
+section 8. A column that belongs to a later step is added by that step's migration.
 
 ```
 user 1 ── 1 inventory ──< items, ammo_types, ammo_boxes, purchases, range_sessions, events, lists …
@@ -318,7 +320,7 @@ which largest remainder avoids.
 | Table | Fields | Notes |
 |---|---|---|
 | `import_batches` | `kind`, `file_name`, `created_at`, `summary jsonb`, `undone_at` | Every imported row carries `import_batch_id`, so a batch can be undone |
-| `audit_log` | `at`, `user_id`, `action`, `target`, `ip`, `details jsonb` | Sign-ins, failed sign-ins, settings, exports, imports, revealing all serial numbers, key events. Never field contents |
+| `audit_log` | `at`, `user_id`, `action`, `target` (text, `kind:id`), `ip`, `details jsonb` | Sign-ins, failed sign-ins, settings, exports, imports, revealing all serial numbers, key events. Never field contents |
 | `key_slots` | `kind` (`file`, `recovery`), `wrapped_key`, `params` | The wrapped data key ([security-and-privacy.md](security-and-privacy.md) 3) |
 
 No table stores files: there are no attachments.

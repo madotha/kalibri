@@ -17,3 +17,5 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   needed), an explicit network range per checkout, resource limits and a build lock.
 - Backend skeleton: configuration that lists every problem at once, JSON or text logging, problem+json errors,
   `GET /api/v1/health`, the `healthcheck` subcommand and `./dev serve`.
+- Database base: `DATABASE_URL`, migrations that run at start, the first tables (instance settings, users,
+  sessions, audit log), a health check that answers `503` without a database, and `./dev prepare`.

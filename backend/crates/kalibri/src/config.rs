@@ -8,6 +8,8 @@ use std::{fmt, net::SocketAddr};
 use ipnet::IpNet;
 use tracing::level_filters::LevelFilter;
 
+use crate::secret::Secret;
+
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
 
 /// `PUBLIC_URL` when it is not set: the quick start on this machine.
@@ -25,6 +27,8 @@ pub struct Config {
     pub public_url: String,
     /// `PUBLIC_URL` was not set and [`DEFAULT_PUBLIC_URL`] is used.
     pub public_url_is_default: bool,
+    /// `postgres://...`, usually with the password.
+    pub database_url: Secret<String>,
     pub bind_addr: SocketAddr,
     /// Peers allowed to set `X-Forwarded-For`. Empty means the header is ignored.
     pub trusted_proxies: Vec<IpNet>,
@@ -82,6 +86,10 @@ impl Config {
                 .map_err(|message| fail("PUBLIC_URL", message))
                 .ok(),
         };
+
+        let database_url = parse_database_url(get("DATABASE_URL").as_deref())
+            .map_err(|message| fail("DATABASE_URL", message))
+            .ok();
 
         let bind_addr = match get("BIND_ADDR") {
             None => Some(DEFAULT_BIND_ADDR.parse().expect("valid default")),
@@ -143,6 +151,7 @@ impl Config {
 
         match (
             public_url,
+            database_url,
             bind_addr,
             trusted_proxies,
             log_level,
@@ -150,6 +159,7 @@ impl Config {
         ) {
             (
                 Some(public_url),
+                Some(database_url),
                 Some(bind_addr),
                 Some(trusted_proxies),
                 Some(log_level),
@@ -157,6 +167,7 @@ impl Config {
             ) => Ok(Self {
                 public_url,
                 public_url_is_default,
+                database_url,
                 bind_addr,
                 trusted_proxies,
                 log_level,
@@ -177,6 +188,17 @@ impl Config {
             );
         }
     }
+}
+
+/// Required. The value is never echoed: it usually holds the password.
+fn parse_database_url(value: Option<&str>) -> Result<Secret<String>, &'static str> {
+    let value = value
+        .ok_or("required, e.g. postgres://user:password@host:5432/dbname")?
+        .trim();
+    if !(value.starts_with("postgres://") || value.starts_with("postgresql://")) {
+        return Err("must start with postgres:// or postgresql://");
+    }
+    Ok(Secret::new(value.to_owned()))
 }
 
 /// `https://host[:port]` only; plain `http://` is accepted for localhost.
@@ -241,10 +263,25 @@ mod tests {
         move |name| map.get(name).cloned()
     }
 
+    const DB: (&str, &str) = ("DATABASE_URL", "postgres://kalibri@db:5432/kalibri");
+
+    #[test]
+    fn database_url_is_required_and_never_echoed() {
+        for bad in ["", "mysql://user:hunter2-hunter2@db/kalibri"] {
+            let error = Config::from_lookup(lookup(&[("DATABASE_URL", bad)])).unwrap_err();
+            assert_eq!(error.0[0].variable, "DATABASE_URL");
+            assert!(!error.to_string().contains("hunter2"), "{error}");
+        }
+        let url = "postgresql://kalibri:hunter2-hunter2@db/kalibri";
+        let config = Config::from_lookup(lookup(&[("DATABASE_URL", url)])).unwrap();
+        assert_eq!(config.database_url.expose(), url);
+        assert!(!format!("{config:?}").contains("hunter2"));
+    }
+
     #[test]
     fn defaults_apply() {
         // Empty values count as not set.
-        let config = Config::from_lookup(lookup(&[("PUBLIC_URL", "  ")])).unwrap();
+        let config = Config::from_lookup(lookup(&[("PUBLIC_URL", "  "), DB])).unwrap();
         assert_eq!(config.public_url, DEFAULT_PUBLIC_URL);
         assert!(config.public_url_is_default);
         assert_eq!(config.bind_addr.port(), 8080);
@@ -252,7 +289,8 @@ mod tests {
         assert_eq!(config.log_level, LevelFilter::INFO);
         assert_eq!(config.log_format, LogFormat::Json);
         let config =
-            Config::from_lookup(lookup(&[("PUBLIC_URL", "https://kalibri.example.org")])).unwrap();
+            Config::from_lookup(lookup(&[("PUBLIC_URL", "https://kalibri.example.org"), DB]))
+                .unwrap();
         assert_eq!(config.public_url, "https://kalibri.example.org");
         assert!(!config.public_url_is_default);
     }
@@ -261,6 +299,7 @@ mod tests {
     fn all_problems_are_reported_together() {
         let error = Config::from_lookup(lookup(&[
             ("PUBLIC_URL", "http://example.org"),
+            ("DATABASE_URL", "nope"),
             ("BIND_ADDR", "nope"),
             ("TRUSTED_PROXIES", "10.0.0.0/8, banana"), // repo-check: allow (test fixture)
             ("LOG_LEVEL", "loud"),
@@ -272,6 +311,7 @@ mod tests {
             variables,
             [
                 "PUBLIC_URL",
+                "DATABASE_URL",
                 "BIND_ADDR",
                 "TRUSTED_PROXIES",
                 "LOG_LEVEL",

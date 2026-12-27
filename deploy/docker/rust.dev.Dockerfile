@@ -11,6 +11,10 @@ RUN apt-get update \
 
 RUN rustup component add rustfmt clippy
 
+# Migration tool and offline query metadata (`cargo sqlx prepare`), pinned.
+RUN cargo install --locked sqlx-cli@0.9.1 --no-default-features --features rustls,postgres \
+    && rm -rf /usr/local/cargo/registry
+
 # The containers run as the host user (any UID), so the cache directories must be
 # writable for everyone. Named volumes mounted here copy these permissions.
 # Build output goes to a volume: fast on macOS and keeps target/ out of the repo.

@@ -54,6 +54,7 @@ Whole Rappen and integers; no floating point. Calculations only in `calc`, with 
 - Every Docker network has an explicit subnet, also in one-off commands; `repo-check.sh` checks the compose files.
   A git worktree gets its own compose project and range; `./dev down` it when the work is done.
 - Tool images are pinned by tag and digest. After changing a Dockerfile in `deploy/docker/`, run `./dev build`.
+- After changing a query or a migration, run `./dev prepare` and commit `backend/.sqlx/`.
 
 ## Branches
 
@@ -73,6 +74,9 @@ Whole Rappen and integers; no floating point. Calculations only in `calc`, with 
 Test each behaviour once, on the lowest level that can catch the bug; see `concept/architecture.md` 8. Never drop tests
 for security, data loss or updates, and no retries that hide flaky tests. Every new route gets its access test with a
 second user.
+
+- API tests are one program, `backend/crates/kalibri/tests/server/main.rs`: add a new test file as a `mod` line
+  there, never as its own file under `tests/`.
 
 ## Languages
 

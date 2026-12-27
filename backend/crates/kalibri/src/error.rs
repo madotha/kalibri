@@ -11,6 +11,8 @@ use axum::{
 };
 use serde::Serialize;
 
+use crate::db;
+
 tokio::task_local! {
     /// The ID of the request being handled, set by the web layer.
     pub static REQUEST_ID: String;
@@ -103,6 +105,14 @@ impl ApiError {
             Self::Unavailable => "unavailable",
             Self::Internal(_) => "internal",
         }
+    }
+}
+
+/// Only the code and the constraint reach the log: `PostgreSQL`'s message can quote
+/// values, and field contents never go into logs.
+impl From<sqlx::Error> for ApiError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Internal(db::error_for_log(&error).into())
     }
 }
 

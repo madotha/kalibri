@@ -180,6 +180,9 @@ Follows the owner's rule: each behaviour once, at the lowest level that can catc
 | Browser (Playwright) | Only what needs a browser: the phone flows (purchase, session) on a phone size, the desktop entry of a session and a settlement with the keyboard, targets of 44 px, axe, masked values and discreet mode, CSP and no third-party request, the wizard, a draft surviving reload and pull to refresh. Other sizes and browsers check only what differs there |
 | Image | Smoke test against the built image, hardening properties, install from an empty folder, backup and restore with and without the data key, upgrade and way back |
 
+The API tests of a crate are one test program, `tests/server/main.rs` with one `mod` line per test file next to it,
+not one program per file: much less compiling and linking, and the tests share the processor until the end.
+
 Runs: `./dev check` (seconds to a minute), `./dev test`, `./dev ci` (the short gate before a merge: all checks, of
 the browser tests the core and what the change touches), `./dev ci --full` on GitHub-hosted runners after every push
 to `main` and for a release. Security and data-loss tests are part of every gate. No retries: a test that fails

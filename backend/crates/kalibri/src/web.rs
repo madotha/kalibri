@@ -9,21 +9,24 @@ use axum::{
     middleware::{self, Next},
     response::Response,
 };
+use sqlx::PgPool;
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
-use crate::{api, config::Config, error::REQUEST_ID};
+use crate::{api, config::Config, db, error::REQUEST_ID};
 
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
+    pub pool: PgPool,
 }
 
 impl AppState {
     #[must_use]
-    pub fn new(config: Config) -> Self {
+    pub fn new(config: Config, pool: PgPool) -> Self {
         Self {
             config: Arc::new(config),
+            pool,
         }
     }
 }
@@ -71,12 +74,17 @@ async fn request_context(request: Request, next: Next) -> Response {
         .await
 }
 
-pub async fn serve(config: Config) -> Result<(), std::io::Error> {
+/// Connects, migrates, then listens: no request meets an old schema.
+pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let pool = db::connect(&config).await?;
+    db::migrate(&pool).await?;
+    tracing::info!("database ready, migrations applied");
     let listener = TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
-    axum::serve(listener, router(AppState::new(config)))
+    axum::serve(listener, router(AppState::new(config, pool)))
         .with_graceful_shutdown(shutdown_signal())
-        .await
+        .await?;
+    Ok(())
 }
 
 async fn shutdown_signal() {
