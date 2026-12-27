@@ -1,0 +1,83 @@
+# Development stack and tool containers. Use it through ./dev, not directly.
+# ./dev passes the host user's ids (HOST_UID, HOST_GID), the project name, the network
+# range and the settings from .env.
+# The database is never published: it is reachable only from the other containers
+# and through `./dev psql`.
+
+name: kalibri-dev
+
+x-host-user: &host-user
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+
+services:
+  db:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_DB: ${DEV_DB_NAME:-kalibri}
+      POSTGRES_USER: ${DEV_DB_USER:-kalibri}
+      POSTGRES_PASSWORD: ${DEV_DB_PASSWORD:?set DEV_DB_PASSWORD in .env}
+    volumes:
+      # PostgreSQL 18 images keep their data below /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Rust toolchain for one-off commands: ./dev cargo <args>
+  rust:
+    build:
+      context: .
+      dockerfile: docker/rust.dev.Dockerfile
+    image: kalibri-dev-rust:1.100.1
+    profiles: ["tools"]
+    <<: *host-user
+    # Limits keep builds from starving other services on the same machine
+    # (see DEV_RUST_CPUS, DEV_RUST_MEMORY and CARGO_BUILD_JOBS in .env.example).
+    cpus: ${DEV_RUST_CPUS:-4}
+    mem_limit: ${DEV_RUST_MEMORY:-4g}
+    volumes:
+      - ..:/work
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-target:/cargo-target
+    environment:
+      DATABASE_URL: postgres://${DEV_DB_USER:-kalibri}:${DEV_DB_PASSWORD:-}@db:5432/${DEV_DB_NAME:-kalibri}
+      CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
+      # Keep the build output small (it lives in a Docker volume on a shared disk):
+      # no incremental caches, and debug info only as line tables (backtraces keep
+      # file and line).
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
+  # Node.js toolchain for one-off commands: ./dev npm <args>
+  node:
+    build:
+      context: .
+      dockerfile: docker/node.dev.Dockerfile
+    image: kalibri-dev-node:26.15.0
+    profiles: ["tools"]
+    <<: *host-user
+    cpus: ${DEV_NODE_CPUS:-2}
+    mem_limit: ${DEV_NODE_MEMORY:-2g}
+    volumes:
+      - ..:/work
+      # node_modules in a volume: faster than the macOS file share, and Linux-only
+      # packages stay out of the host's repo folder.
+      - node-modules:/work/frontend/node_modules
+
+volumes:
+  db-data:
+  cargo-registry:
+  cargo-target:
+  node-modules:
+
+# An explicit range: with an automatic one Docker takes the next free private range, and
+# once its usual ones are used up that can be the local network of the machine, which cuts
+# every container off from it. ./dev picks one per COMPOSE_PROJECT_NAME.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DEV_SUBNET:-10.215.0.0/24} # repo-check: allow

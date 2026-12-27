@@ -1,13 +1,13 @@
 #!/bin/sh
-# Kalibri pre-push hook. Installed by `./dev hooks` (before step M0.2: copy it to .git/hooks/ by hand).
+# Kalibri pre-push hook. Installed by `./dev hooks` (copy of scripts/hooks/pre-push).
 #
 # Rule 1: only `main` and tags may be pushed; development branches stay local.
 # Rule 2: pushing `main` requires that the pushed commit's tree was checked by
 #         `./dev ci`, short or --full (both record the tree hash in
 #         <git-common-dir>/kalibri-ci-ok; GitHub runs the full check after the push).
 #
-# While the pushed commit has no `./dev` script yet (it comes with step M0.2), there is no
-# `./dev ci` to ask: then only `main` may be pushed (no tags), from a clean checkout of exactly
+# While the pushed commit has no `./dev ci` yet (it comes with step M0.7; it is there when
+# `dev` writes the record), there is nothing to ask: then only `main` may be pushed (no tags), from a clean checkout of exactly
 # that commit which passes scripts/repo-check.sh.
 #
 # Git feeds one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
@@ -32,7 +32,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       continue
       ;;
   esac
-  if git cat-file -e "$local_sha:dev" 2>/dev/null; then
+  if git show "$local_sha:dev" 2>/dev/null | grep -q 'kalibri-ci-ok'; then
     case "$remote_ref" in refs/tags/*) continue ;; esac
     tree="$(git rev-parse "$local_sha^{tree}" 2>/dev/null)" || {
       refuse "cannot resolve the tree of $local_sha."
@@ -44,7 +44,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     fi
   else
     if [ "$remote_ref" != refs/heads/main ]; then
-      refuse "refusing to push $remote_ref: without ./dev only main is pushed."
+      refuse "refusing to push $remote_ref: without ./dev ci only main is pushed."
     elif [ "$(git rev-parse HEAD)" != "$local_sha" ] || [ -n "$(git -C "$top" status --porcelain)" ]; then
       refuse "refusing to push main: check out exactly this commit with a clean working tree."
     elif ! sh "$top/scripts/repo-check.sh" </dev/null; then

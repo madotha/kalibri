@@ -1,0 +1,276 @@
+#!/usr/bin/env bash
+# The one helper script for development. Run ./dev help for the commands.
+# Everything runs in Docker: Rust and Node.js are not installed on the host.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
+
+# Settings come from .env (git-ignored); create it from the example on first run.
+if [[ ! -f .env ]]; then
+  cp .env.example .env
+  echo "Created .env from .env.example. Review it and change the values you want." >&2
+fi
+
+# Containers run as the host user, so files they create in the repo are not root-owned.
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
+export HOST_UID HOST_GID
+
+COMPOSE=(docker compose --progress quiet --env-file "$ROOT/.env" -f "$ROOT/deploy/compose.dev.yaml")
+
+# curl image, used to read the free space of Docker's disk (tag and digest, multi-arch).
+CURL_IMAGE=curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+
+usage() {
+  cat <<'USAGE'
+Usage: ./dev <command> [arguments]
+
+Stack
+  up              Start the development stack (database) in the background
+  down            Stop the stack (data is kept)
+  logs [service]  Follow the logs (all services, or one)
+
+Tools (each runs in a fresh container, as your user)
+  cargo <args>    Run cargo in the Rust container, e.g. ./dev cargo --version
+  npm <args>      Run npm in the Node.js container, e.g. ./dev npm --version
+  psql [args]     PostgreSQL prompt in the dev database (stack must be up)
+  build           (Re)build the tool images; cargo and npm build a missing one
+
+Repository
+  hooks           Install the pre-push hook (scripts/hooks/pre-push) into this
+                  repository; an existing different hook is saved as pre-push.bak
+
+Housekeeping
+  queue           Who has the build lock and who waits, since when (exit code 1: someone
+                  waits longer than DEV_QUEUE_WARN_MIN, default 30 minutes)
+  clean           Remove this checkout's Rust build cache (frees disk; the next build is slower)
+
+  help            Show this help
+
+Not there yet (concept/build-plan.md): serve (M0.3), check, test, audit, fmt and
+ci (M0.7), e2e (M0.14).
+USAGE
+}
+
+# A setting from the environment, else from .env, else the given default.
+env_value() {
+  local name="$1" default="$2" value="${!1:-}"
+  [[ -n "$value" ]] || value="$(sed -n "s/^${name}=//p" "$ROOT/.env" | tail -n 1)"
+  echo "${value:-$default}"
+}
+
+# The compose project: its containers, volumes and network. A linked worktree (.git is a
+# file there) gets its own, so parallel checkouts do not share a database or caches.
+default_project() {
+  local name=kalibri-dev
+  [[ ! -f "$ROOT/.git" ]] || name="$name-$(basename "$ROOT" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_\n-' '-')"
+  echo "$name"
+}
+
+# Runs a tool container; -T when there is no terminal (scripts, CI).
+run_tool() {
+  local service="$1"; shift
+  local tty=()
+  [[ -t 0 && -t 1 ]] || tty=(-T)
+  mkdir -p "$ROOT/backend" "$ROOT/frontend"
+  "${COMPOSE[@]}" run --rm --no-deps ${tty[@]+"${tty[@]}"} "$service" "$@"
+}
+
+# Builds the tool images (Docker's layer cache makes this quick when nothing changed).
+build_tools() {
+  "${COMPOSE[@]}" --profile tools build rust node
+}
+
+install_hooks() {
+  local hooks_dir target
+  if [[ -z "$(git config --local user.name || true)" || -z "$(git config --local user.email || true)" ]]; then
+    echo "hooks: set the identity of this repository first: git config user.name ... and user.email ..." >&2
+    return 1
+  fi
+  hooks_dir="$(git rev-parse --git-common-dir)/hooks"
+  target="$hooks_dir/pre-push"
+  mkdir -p "$hooks_dir"
+  if [[ -f "$target" ]] && ! cmp -s "$target" scripts/hooks/pre-push; then
+    cp "$target" "$target.bak"
+    echo "Existing different hook saved as $target.bak"
+  fi
+  cp scripts/hooks/pre-push "$target"
+  chmod +x "$target"
+  echo "Installed $target"
+}
+
+# Heavy commands (builds, tests, checks) wait for each other, across all checkouts
+# and worktrees of this machine, so two of them never compete for memory with each
+# other and with other services. The lock is a directory (mkdir is atomic) holding
+# the holder's process id; a lock whose process is gone is taken over.
+# KALIBRI_NO_LOCK=1 skips it (emergencies only). KALIBRI_LOCK_DIR (environment or .env)
+# moves it, e.g. to a directory that other projects with the same script use.
+lock_paths() {
+  HEAVY_LOCK="$(env_value KALIBRI_LOCK_DIR "${XDG_CACHE_HOME:-$HOME/.cache}/kalibri-dev")/heavy.lock"
+  HEAVY_QUEUE="${HEAVY_LOCK%/*}/queue"
+}
+
+# Is this the oldest ticket? Tickets of processes that are gone are thrown away.
+heavy_turn() {
+  local other pid
+  for other in "$HEAVY_QUEUE"/*; do
+    [[ "$other" != "$1" ]] || return 0
+    pid="$(head -n 1 "$other" 2>/dev/null || true)"
+    # No PID yet (just being written) or alive: it was here first.
+    if [[ -e "$other" ]] && { [[ -z "$pid" ]] || kill -0 "$pid" 2>/dev/null; }; then return 1; fi
+    rm -f "$other"
+  done
+  return 0
+}
+
+heavy_lock() {
+  mkdir -p "$(dirname "$HEAVY_LOCK")"
+  local waited=0 holder ticket
+  # First come, first served: a ticket per waiting command, named by its time.
+  mkdir -p "$HEAVY_QUEUE"
+  ticket="$HEAVY_QUEUE/$(printf '%011d-%08d' "$(date +%s)" "$$")"
+  printf '%s\n' "$$" "$1 ($ROOT)" >"$ticket"
+  until heavy_turn "$ticket" && mkdir "$HEAVY_LOCK" 2>/dev/null; do
+    holder="$(cat "$HEAVY_LOCK/pid" 2>/dev/null || true)"
+    if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null && heavy_turn "$ticket"; then
+      echo "==> lock: taking over a stale lock ($(cat "$HEAVY_LOCK/label" 2>/dev/null), process $holder is gone)" >&2
+      rm -rf "$HEAVY_LOCK"
+      continue
+    fi
+    if (( waited == 0 )); then
+      echo "==> lock: waiting for $(cat "$HEAVY_LOCK/label" 2>/dev/null || echo 'another heavy command') to finish" >&2
+    fi
+    sleep 2
+    waited=$((waited + 2))
+  done
+  rm -f "$ticket"
+  echo "$$" >"$HEAVY_LOCK/pid"
+  echo "$1 ($ROOT)" >"$HEAVY_LOCK/label"
+  (( waited == 0 )) || echo "==> lock: got it after ${waited}s" >&2
+  export KALIBRI_HEAVY_LOCK_HELD=1
+  # `clean` frees space, so it must run when the disk is short.
+  [[ "$1" == "./dev clean"* ]] || check_disk
+  check_network || { heavy_unlock; exit 1; }
+}
+
+# Docker's disk is shared with every other container on this machine; a full disk
+# breaks them all. Heavy commands refuse to start below DEV_MIN_FREE_GB (default 8).
+check_disk() {
+  local min free
+  min="$(env_value DEV_MIN_FREE_GB 8)"
+  free="$(docker run --rm --network none --entrypoint df "$CURL_IMAGE" -k / 2>/dev/null | awk 'NR == 2 {print int($4 / 1048576)}')"
+  [[ -n "$free" ]] || return 0
+  if (( free < min )); then
+    echo "==> disk: only ${free} GB free on Docker's disk (minimum ${min} GB, DEV_MIN_FREE_GB)." >&2
+    echo "    ./dev clean removes this checkout's build cache; docker system df shows the rest." >&2
+    heavy_unlock
+    exit 1
+  fi
+}
+
+# ./dev queue: who has the build lock, who waits and since when. Exit code 1 when a
+# command has waited longer than DEV_QUEUE_WARN_MIN (default 30) minutes.
+heavy_status() {
+  local now other pid since minutes late=0 max
+  max="$(env_value DEV_QUEUE_WARN_MIN 30)"
+  now="$(date +%s)"
+  if [[ -d "$HEAVY_LOCK" ]]; then
+    pid="$(cat "$HEAVY_LOCK/pid" 2>/dev/null || true)"
+    echo "running: $(cat "$HEAVY_LOCK/label" 2>/dev/null || echo '?'), for $(ps -o etime= -p "${pid:-0}" 2>/dev/null | tr -d ' ' || true) (including its wait)"
+  else
+    echo "running: nothing"
+  fi
+  for other in "$HEAVY_QUEUE"/*; do
+    pid="$(head -n 1 "$other" 2>/dev/null || true)"
+    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || continue
+    since="$(basename "$other")"
+    since="$((10#${since%%-*}))"
+    minutes=$(((now - since) / 60))
+    echo "waiting: $(sed -n 2p "$other"), ${minutes} min$( ((minutes < max)) || echo '  <-- TOO LONG')"
+    ((minutes < max)) || late=1
+  done
+  return "$late"
+}
+
+# A dev network from before (with another DEV_SUBNET) sits on another range: take the
+# stack down, volumes stay, and it comes back on the right one.
+check_network() {
+  local name have
+  name="${COMPOSE_PROJECT_NAME}_default"
+  have="$(docker network inspect "$name" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"
+  [[ -n "$have" && "$have" != "$DEV_SUBNET" ]] || return 0
+  echo "==> network: $name is on $have, moving it to $DEV_SUBNET" >&2
+  "${COMPOSE[@]}" down >/dev/null 2>&1 || true
+  if docker network inspect "$name" >/dev/null 2>&1; then
+    echo "==> network: $name is still in use on $have; stop what uses it, then try again." >&2
+    return 1
+  fi
+}
+
+heavy_unlock() {
+  [[ "$(cat "$HEAVY_LOCK/pid" 2>/dev/null)" == "$$" ]] && rm -rf "$HEAVY_LOCK"
+  return 0
+}
+
+cmd="${1:-help}"
+[[ $# -gt 0 ]] && shift
+
+COMPOSE_PROJECT_NAME="$(env_value COMPOSE_PROJECT_NAME "$(default_project)")"
+export COMPOSE_PROJECT_NAME
+
+# The dev network's range, the same for a project every time: DEV_SUBNET, else one of
+# 10.215.0 to 10.215.31 by the project's name, so parallel checkouts rarely overlap
+# (when two do, set DEV_SUBNET in the .env of one of them).
+DEV_SUBNET="$(env_value DEV_SUBNET "")"
+if [[ -z "$DEV_SUBNET" ]]; then
+  project_sum="$(printf '%s\n' "$COMPOSE_PROJECT_NAME" | cksum)"
+  DEV_SUBNET="10.215.$((${project_sum%% *} % 32)).0/24" # repo-check: allow
+fi
+export DEV_SUBNET
+
+lock_paths
+
+# Heavy commands run in a child process while this one holds the lock, so a command's
+# own traps cannot remove the lock's release.
+case "$cmd" in
+  build|cargo|npm|clean)
+    if [[ -z "${KALIBRI_NO_LOCK:-}" && -z "${KALIBRI_HEAVY_LOCK_HELD:-}" ]]; then
+      heavy_lock "./dev $cmd${*:+ $*}"
+      trap heavy_unlock EXIT
+      trap 'heavy_unlock; exit 130' INT TERM
+      status=0
+      "$ROOT/dev" "$cmd" "$@" || status=$?
+      exit "$status"
+    fi
+    ;;
+esac
+
+# Commands of later steps of concept/build-plan.md.
+later() { echo "./dev $cmd comes in $1 (concept/build-plan.md)." >&2; exit 1; }
+
+case "$cmd" in
+  up)     check_network; "${COMPOSE[@]}" up -d --wait db ;;
+  down)   "${COMPOSE[@]}" down ;;
+  logs)   "${COMPOSE[@]}" logs -f "$@" ;;
+  cargo)  run_tool rust cargo "$@" ;;
+  npm)    run_tool node npm "$@" ;;
+  psql)
+    tty=(); [[ -t 0 && -t 1 ]] || tty=(-T)
+    "${COMPOSE[@]}" exec ${tty[@]+"${tty[@]}"} db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql "$@"
+    ;;
+  build)  build_tools ;;
+  hooks)  install_hooks ;;
+  queue)  heavy_status ;;
+  clean)
+    # Only this checkout's build cache and stopped tool containers; the database stays.
+    "${COMPOSE[@]}" --profile tools rm -f -s rust node >/dev/null 2>&1 || true
+    volume="${COMPOSE_PROJECT_NAME}_cargo-target"
+    docker volume rm "$volume" >/dev/null 2>&1 && echo "Removed $volume" || echo "No build cache to remove ($volume)"
+    ;;
+  serve)  later M0.3 ;;
+  check|test|audit|fmt|ci) later M0.7 ;;
+  e2e)    later M0.14 ;;
+  help|-h|--help) usage ;;
+  *)      echo "Unknown command: $cmd" >&2; echo >&2; usage >&2; exit 1 ;;
+esac

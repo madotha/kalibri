@@ -45,6 +45,16 @@ is classified (A, B or C) in `concept/security-and-privacy.md` in the same chang
 
 Whole Rappen and integers; no floating point. Calculations only in `calc`, with a test vector for every rule.
 
+## Dev tooling
+
+- Everything runs in Docker through `./dev` (`./dev help`); don't install or call Rust or Node.js on the host.
+  `check`, `test` and `ci` come in step M0.7.
+- `cargo`, `npm`, `build` and `clean` wait for one build lock (first come, first served; `./dev queue`). Just run
+  them; don't write loops that wait for other processes. They refuse to start when Docker's disk is nearly full.
+- Every Docker network has an explicit subnet, also in one-off commands; `repo-check.sh` checks the compose files.
+  A git worktree gets its own compose project and range; `./dev down` it when the work is done.
+- Tool images are pinned by tag and digest. After changing a Dockerfile in `deploy/docker/`, run `./dev build`.
+
 ## Branches
 
 - `main` is the only branch on GitHub. Development happens on local branches that are never pushed.
@@ -52,8 +62,8 @@ Whole Rappen and integers; no floating point. Calculations only in `calc`, with 
   public, not the local history and its commit messages. The squash commit body is the description a pull request
   would have.
 - The `pre-push` hook (`scripts/hooks/pre-push`, installed into `.git/hooks/` by `./dev hooks`) refuses to push any
-  branch other than `main`, and a `main` whose tree has not passed `./dev ci`; tags are allowed. Until `./dev` exists
-  (step M0.2), copy the hook by hand; it then pushes only a `main` that passes `scripts/repo-check.sh`.
+  branch other than `main`, and a `main` whose tree has not passed `./dev ci`; tags are allowed. Until `./dev ci`
+  exists (step M0.7), it pushes only a `main` that passes `scripts/repo-check.sh`.
 - `./dev ci` before a squash merge. The full check runs on GitHub after the push, and a release needs it green for
   exactly the tagged commit: look at its result.
 - Never push without the user's OK: show what would be pushed first (`git log origin/main..main`, `git diff --stat`).

@@ -13,3 +13,5 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 ### Added
 
 - Concept, licence and repository checks.
+- Development tooling: the `./dev` script with pinned PostgreSQL, Rust and Node.js containers (only Docker is
+  needed), an explicit network range per checkout, resource limits and a build lock.
