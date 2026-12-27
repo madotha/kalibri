@@ -1,6 +1,6 @@
 #!/bin/sh
-# Repo checks, run by `./dev check` (and so by `./dev ci`) and, until that exists, by the pre-push
-# hook. Plain POSIX tools, git and unzip, no containers. Checks of parts that do not exist yet
+# Repo checks, run by `./dev check` (and so by `./dev ci`), and by the pre-push hook for a commit
+# that has no `./dev ci` yet. Plain POSIX tools, git and unzip, no containers. Checks of parts that do not exist yet
 # (workflows, migrations, compose files, versions) start to apply with those files.
 #
 #  1. No secrets (private keys, well-known token formats, `age` secret keys, passwords with

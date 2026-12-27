@@ -41,6 +41,7 @@ services:
       - ..:/work
       - cargo-registry:/usr/local/cargo/registry
       - cargo-target:/cargo-target
+      - cargo-advisory-db:/usr/local/cargo/advisory-dbs
     environment:
       DATABASE_URL: postgres://${DEV_DB_USER:-kalibri}:${DEV_DB_PASSWORD:-}@db:5432/${DEV_DB_NAME:-kalibri}
       # Build from the committed query metadata (backend/.sqlx) so cargo works
@@ -82,6 +83,7 @@ volumes:
   db-data:
   cargo-registry:
   cargo-target:
+  cargo-advisory-db:
   node-modules:
 
 # An explicit range: with an automatic one Docker takes the next free private range, and

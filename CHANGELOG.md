@@ -26,3 +26,5 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   allows only the app's own origin and the hash of the start script, the other security headers on every
   response, and cache rules (`no-store` for every API answer, `immutable` for hashed files). `./dev serve`
   serves `frontend/build`.
+- Gates: `./dev check`, `test`, `audit` (cargo-deny with `backend/deny.toml`, npm audit), `fmt` and `ci`, which
+  prints the time of each step and records the checked tree for the `pre-push` hook.

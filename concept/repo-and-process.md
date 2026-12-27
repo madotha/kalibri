@@ -144,6 +144,7 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `DEV_SUBNET` | unset: a `/24` per project name from the range in `dev` | Range of the dev network; every Docker network has an explicit one |
 | `CARGO_BUILD_JOBS`, `DEV_RUST_CPUS`, `DEV_RUST_MEMORY`, `DEV_NODE_CPUS`, `DEV_NODE_MEMORY` | `4`, `4`, `4g`, `2`, `2g` | Limits of the tool containers |
 | `DEV_MIN_FREE_GB` | `8` | Heavy commands refuse to start with less free space on Docker's disk |
+| `DEV_CI_WARN_MIN`, `DEV_CI_MOST_MIN` | `15`, `20` | Test time of `./dev ci` above which it warns (minutes) |
 | `DEV_QUEUE_WARN_MIN`, `KALIBRI_LOCK_DIR` | `30`, `~/.cache/kalibri-dev` | One heavy command at a time, first come, first served (`./dev queue`) |
 | `PUBLIC_URL` | `http://localhost:8080` | The one public origin; `https://` except for localhost |
 | `BIND_ADDR` | `0.0.0.0:8080` | Inside the container |
@@ -170,7 +171,7 @@ There is no key that turns on a third-party request.
 |---|---|
 | Local git identity | A fresh clone gets `git config user.name` and `user.email` set to the pseudonym before the first commit; `./dev hooks` refuses to install when the local identity is unset; `repo-check.sh` fails when the last commits carry another identity |
 | `scripts/repo-check.sh` | No secrets (private keys, token formats, real-looking passwords, `age` secret keys); no machine-specific strings (home paths, private IPv4 addresses, plus the ignored `.repo-check.local` with one regular expression per line for names, hosts, shops, ranges and real serial numbers); no spreadsheet anywhere in the checkout and no dump or PDF that could be committed, except in `testdata/`; in `testdata/` (spreadsheets unpacked) a serial number field or CSV column is empty or starts with `DEMO-`, and no value looks like a serial number (1 to 4 capitals followed by 4 or more digits); the last commits carry the local git identity; workflows pinned by SHA with top-level `permissions:` and no `pull_request_target`; released migrations unchanged; versions in `Cargo.toml`, `package.json` and `CHANGELOG.md` agree; no dead link in `README.md` and `docs/wiki/`. A line may carry `repo-check: allow` |
-| `scripts/hooks/pre-push` | Installed by `./dev hooks` (before M0.2: copied by hand). Only `main` and tags may be pushed; `main` only when its tree has passed `./dev ci` (recorded by tree hash). While there is no `./dev ci` (before M0.7; the hook looks for the name of the record file in `dev`): only `main`, from a clean checkout that passes `repo-check.sh` |
+| `scripts/hooks/pre-push` | Installed by `./dev hooks` (before M0.2: copied by hand). Only `main` and tags may be pushed; `main` only when its tree has passed `./dev ci` (recorded by tree hash). For a commit without `./dev ci` (before M0.7; the hook looks for the name of the record file in `dev`): only `main`, from a clean checkout that passes `repo-check.sh` |
 | Branches | `main` is the only branch on GitHub. Work happens on local branches that are never pushed, and reaches `main` by squash merge; the squash commit body is the description a pull request would have |
 | Pushing | Never without the owner's OK; first show `git log origin/main..main` and `git diff --stat` |
 | GitHub settings | Dependabot alerts and secret scanning with push protection on; issues on with a template that says "never post real serial numbers or inventories"; private vulnerability reporting on (`SECURITY.md`) |
@@ -186,6 +187,14 @@ The levels and what each tests: [architecture.md](architecture.md) 8.
 | `./dev ci` | Before every squash merge | `check` + `test` + dependency audit + image with smoke and hardening checks + `upgrade-check` + `restore-check` + the browser tests that matter for the change |
 | `./dev ci --full` | GitHub, after every push to `main`; required green for a release | The same with every browser test on every size and browser, amd64 and arm64 |
 | Nightly on GitHub | | Dependency audit, base image freshness |
+
+Each part of `ci` joins with the step that builds it. Since M0.7: tool images, `check`, `test` and `audit`, with
+`--full` the same as the short run; the image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
+the browser tests from M0.16, `openapi` in `check` from M0.9, `actionlint` once there are workflows (M0.19).
+`./dev ci` stops at the first failure (`--keep-going` runs the rest), prints the time of each step, warns when the
+test time of a short run is above `DEV_CI_WARN_MIN` (15) and `DEV_CI_MOST_MIN` (20) minutes, and records the tree
+only from a clean working tree. `audit` runs `npm audit` over all packages: the app is a static build, so what
+reaches the browser is listed under `devDependencies`, which `--omit=dev` would skip.
 
 Rules: the owner's global rules apply (lowest level, no dropped security or data-loss tests, no retries, watch the
 duration). CI runs on GitHub-hosted runners only: the repository is public, so no self-hosted runner ever touches

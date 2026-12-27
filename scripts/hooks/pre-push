@@ -6,9 +6,9 @@
 #         `./dev ci`, short or --full (both record the tree hash in
 #         <git-common-dir>/kalibri-ci-ok; GitHub runs the full check after the push).
 #
-# While the pushed commit has no `./dev ci` yet (it comes with step M0.7; it is there when
-# `dev` writes the record), there is nothing to ask: then only `main` may be pushed (no tags), from a clean checkout of exactly
-# that commit which passes scripts/repo-check.sh.
+# While the pushed commit has no `./dev ci` yet (commits before step M0.7; it is there when `dev`
+# writes the record), there is nothing to ask: then only `main` may be pushed (no tags), from a clean
+# checkout of exactly that commit which passes scripts/repo-check.sh.
 #
 # Git feeds one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
 zero=0000000000000000000000000000000000000000
