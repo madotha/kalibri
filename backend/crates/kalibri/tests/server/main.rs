@@ -5,3 +5,4 @@ mod common;
 mod config_exit;
 mod database;
 mod health;
+mod static_app;

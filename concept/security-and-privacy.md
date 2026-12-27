@@ -173,6 +173,18 @@ blocked). Only switches with the careful default:
   cells and decompressed size, never written to disk. The app stores no files.
 - Security headers on every response as in Gefuel (strict CSP with the hash of the one start script, HSTS,
   `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'none'`, `Permissions-Policy` with everything off).
+  Decided in M0.6:
+  - The CSP of the app allows `'self'` only, also for pictures (no `data:` or `blob:`), and no inline script
+    except the SvelteKit start script. Its `sha256` hash is computed when the server starts, from the
+    `index.html` it serves, so a new frontend build needs no change in the code (the server is restarted after
+    a rebuild, as an update does anyway). API answers get `default-src 'none'; frame-ancestors 'none'`.
+  - Also sent: `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy`
+    `same-origin`; HSTS only when `PUBLIC_URL` is `https://`. The invitation page sends no referrer at all.
+  - Caching: every `/api` answer, errors included, is `no-store`; the hashed files under `/_app/immutable/`
+    are `immutable` for a year; everything else, `index.html` too, is `no-cache` (always revalidated, as in
+    Gefuel: it holds no data, and the service worker of M0.17 needs it fresh, not absent).
+  - Unknown app paths get `index.html` (client-side routing); unknown `/api` paths, missing files and path
+    traversal get a `404`. Precompressed `.br` and `.gz` files of the build are sent to browsers that take them.
 - Containers: read-only root file system, all capabilities dropped, `no-new-privileges`, non-root, memory and PID
   limits, the database on an internal network without a route out; the app's network also has no route out unless
   OIDC is configured.

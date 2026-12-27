@@ -3,7 +3,7 @@
 //! Every problem is collected and reported together, so an operator fixes the
 //! whole file in one go instead of one error per restart.
 
-use std::{fmt, net::SocketAddr};
+use std::{fmt, net::SocketAddr, path::PathBuf};
 
 use ipnet::IpNet;
 use tracing::level_filters::LevelFilter;
@@ -34,6 +34,9 @@ pub struct Config {
     pub trusted_proxies: Vec<IpNet>,
     pub log_level: LevelFilter,
     pub log_format: LogFormat,
+    /// The built web app (`SvelteKit` static build with `index.html`). `None`:
+    /// the server answers the API only.
+    pub static_dir: Option<PathBuf>,
 }
 
 /// One invalid or missing setting.
@@ -69,6 +72,7 @@ impl Config {
 
     /// Reads settings through `lookup`; tests pass a map instead of the environment.
     /// An empty value counts as not set (compose files often pass empty strings).
+    #[allow(clippy::too_many_lines)] // one flat list of settings reads best
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let get = |name: &str| lookup(name).filter(|value| !value.trim().is_empty());
         let mut problems = Vec::new();
@@ -149,6 +153,10 @@ impl Config {
             },
         };
 
+        let static_dir = parse_static_dir(get("STATIC_DIR").as_deref())
+            .map_err(|message| fail("STATIC_DIR", message))
+            .ok();
+
         match (
             public_url,
             database_url,
@@ -156,6 +164,7 @@ impl Config {
             trusted_proxies,
             log_level,
             log_format,
+            static_dir,
         ) {
             (
                 Some(public_url),
@@ -164,6 +173,7 @@ impl Config {
                 Some(trusted_proxies),
                 Some(log_level),
                 Some(log_format),
+                Some(static_dir),
             ) => Ok(Self {
                 public_url,
                 public_url_is_default,
@@ -172,6 +182,7 @@ impl Config {
                 trusted_proxies,
                 log_level,
                 log_format,
+                static_dir,
             }),
             _ => Err(ConfigError(problems)),
         }
@@ -199,6 +210,19 @@ fn parse_database_url(value: Option<&str>) -> Result<Secret<String>, &'static st
         return Err("must start with postgres:// or postgresql://");
     }
     Ok(Secret::new(value.to_owned()))
+}
+
+/// Optional; when set it must hold the built web app.
+fn parse_static_dir(value: Option<&str>) -> Result<Option<PathBuf>, &'static str> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let dir = PathBuf::from(value.trim());
+    if dir.join("index.html").is_file() {
+        Ok(Some(dir))
+    } else {
+        Err("must be a directory that contains index.html (the built web app)")
+    }
 }
 
 /// `https://host[:port]` only; plain `http://` is accepted for localhost.
@@ -288,6 +312,7 @@ mod tests {
         assert_eq!(config.trusted_proxies.len(), 0);
         assert_eq!(config.log_level, LevelFilter::INFO);
         assert_eq!(config.log_format, LogFormat::Json);
+        assert_eq!(config.static_dir, None);
         let config =
             Config::from_lookup(lookup(&[("PUBLIC_URL", "https://kalibri.example.org"), DB]))
                 .unwrap();
@@ -304,6 +329,7 @@ mod tests {
             ("TRUSTED_PROXIES", "10.0.0.0/8, banana"), // repo-check: allow (test fixture)
             ("LOG_LEVEL", "loud"),
             ("LOG_FORMAT", "xml"),
+            ("STATIC_DIR", "/nonexistent-kalibri-build"),
         ]))
         .unwrap_err();
         let variables: Vec<_> = error.0.iter().map(|p| p.variable).collect();
@@ -315,7 +341,8 @@ mod tests {
                 "BIND_ADDR",
                 "TRUSTED_PROXIES",
                 "LOG_LEVEL",
-                "LOG_FORMAT"
+                "LOG_FORMAT",
+                "STATIC_DIR"
             ]
         );
     }

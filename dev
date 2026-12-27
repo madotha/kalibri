@@ -30,7 +30,8 @@ Stack
   up              Start the development stack (database) in the background
   down            Stop the stack (data is kept)
   logs [service]  Follow the logs (all services, or one)
-  serve           Run the backend in the foreground on 127.0.0.1:DEV_PORT
+  serve           Run the backend in the foreground on 127.0.0.1:DEV_PORT; it serves
+                  the built frontend (./dev npm run build first; restart after a rebuild)
 
 Tools (each runs in a fresh container, as your user)
   cargo <args>    Run cargo in the Rust container, e.g. ./dev cargo --version
@@ -282,6 +283,10 @@ case "$cmd" in
     docker volume rm "$volume" >/dev/null 2>&1 && echo "Removed $volume" || echo "No build cache to remove ($volume)"
     ;;
   serve)
+    if [[ ! -f frontend/build/index.html ]]; then
+      echo "No built frontend in frontend/build: run ./dev npm run build first." >&2
+      exit 1
+    fi
     check_network
     run_tool -p "127.0.0.1:$(env_value DEV_PORT 8080):8080" rust cargo run -p kalibri -- serve
     ;;

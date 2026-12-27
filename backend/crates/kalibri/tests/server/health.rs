@@ -12,6 +12,7 @@ async fn health_is_ok(pool: PgPool) {
     assert_eq!(reply.status, StatusCode::OK);
     assert_eq!(reply.json, serde_json::json!({"status": "ok"}));
     assert!(reply.headers.contains_key("x-request-id"));
+    assert_eq!(reply.headers[header::CACHE_CONTROL], "no-store");
 }
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
@@ -25,6 +26,8 @@ async fn health_reports_an_unreachable_database_as_503(pool: PgPool) {
         "application/problem+json"
     );
     assert_eq!(reply.json["code"], "unavailable");
+    // Errors are API answers too: never kept in a cache.
+    assert_eq!(reply.headers[header::CACHE_CONTROL], "no-store");
 }
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]

@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Instant};
 
 use axum::{
-    Router,
+    Extension, Router,
     extract::{MatchedPath, Request},
     http::HeaderValue,
     middleware::{self, Next},
@@ -13,7 +13,14 @@ use sqlx::PgPool;
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
-use crate::{api, config::Config, db, error::REQUEST_ID};
+use crate::{
+    api,
+    config::Config,
+    db,
+    error::REQUEST_ID,
+    security::{self, SecurityPolicy},
+    static_app::{self, StaticApp},
+};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -31,13 +38,31 @@ impl AppState {
     }
 }
 
-/// The whole app: `/api/v1`, everything else is not found.
+/// Like [`try_router`]; panics when `STATIC_DIR` cannot be read (tests, where
+/// the configuration is known good).
 pub fn router(state: AppState) -> Router {
-    Router::new()
-        .nest("/api/v1", api::router())
-        .fallback(api::not_found)
+    try_router(state).expect("STATIC_DIR must hold a readable index.html")
+}
+
+/// The whole app: `/api/v1`, the static web app (when `STATIC_DIR` is set),
+/// security and cache headers on every response.
+pub fn try_router(state: AppState) -> std::io::Result<Router> {
+    let mut policy = SecurityPolicy {
+        app_csp: None,
+        hsts: state.config.public_url.starts_with("https://"),
+    };
+    let mut app = Router::new().nest("/api/v1", api::router());
+    app = if let Some(dir) = &state.config.static_dir {
+        let files = StaticApp::load(dir)?;
+        policy.app_csp = Some(security::app_csp(&files.index_html));
+        app.fallback(static_app::handler).layer(Extension(files))
+    } else {
+        app.fallback(api::not_found)
+    };
+    Ok(app
         .layer(middleware::from_fn(request_context))
-        .with_state(state)
+        .layer(middleware::from_fn_with_state(policy, security::middleware))
+        .with_state(state))
 }
 
 /// Gives every request an ID (never taken from the client), returns it in
@@ -77,11 +102,13 @@ async fn request_context(request: Request, next: Next) -> Response {
 /// Connects, migrates, then listens: no request meets an old schema.
 pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let pool = db::connect(&config).await?;
+    let bind_addr = config.bind_addr;
     db::migrate(&pool).await?;
     tracing::info!("database ready, migrations applied");
-    let listener = TcpListener::bind(config.bind_addr).await?;
+    let app = try_router(AppState::new(config, pool))?;
+    let listener = TcpListener::bind(bind_addr).await?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
-    axum::serve(listener, router(AppState::new(config, pool)))
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())

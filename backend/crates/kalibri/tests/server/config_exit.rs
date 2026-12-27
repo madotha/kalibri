@@ -12,6 +12,7 @@ fn bad_config_lists_all_problems_and_fails() {
         .env("TRUSTED_PROXIES", "banana")
         .env("LOG_LEVEL", "loud")
         .env("LOG_FORMAT", "xml")
+        .env("STATIC_DIR", "/nonexistent-kalibri-build")
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -23,6 +24,7 @@ fn bad_config_lists_all_problems_and_fails() {
         "TRUSTED_PROXIES",
         "LOG_LEVEL",
         "LOG_FORMAT",
+        "STATIC_DIR",
     ] {
         assert!(stderr.contains(variable), "{variable} missing in: {stderr}");
     }

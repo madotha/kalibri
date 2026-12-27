@@ -21,3 +21,8 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   sessions, audit log), a health check that answers `503` without a database, and `./dev prepare`.
 - Frontend skeleton: SvelteKit static app with a start page, light and dark design tokens, the first base
   components, German and English texts, and Swiss number, money and date formats.
+- Serving and headers: the backend serves the built web app from `STATIC_DIR` (client-side routes get
+  `index.html`, precompressed files when the browser takes them), with a strict Content-Security-Policy that
+  allows only the app's own origin and the hash of the start script, the other security headers on every
+  response, and cache rules (`no-store` for every API answer, `immutable` for hashed files). `./dev serve`
+  serves `frontend/build`.
