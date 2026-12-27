@@ -102,7 +102,8 @@ services:
         condition: service_healthy
     environment:
       # Unset: http://localhost:8080 (trying it on this machine). Behind a reverse proxy
-      # set it to the https:// address users open.
+      # set it to the https:// address users open. http:// only with a private IP address
+      # (unencrypted, to try it at home; KALIBRI_BIND on the same address).
       PUBLIC_URL: ${PUBLIC_URL:-}
       # The password comes from DB_PASSWORD, else from secrets/db_password.
       DATABASE_URL: postgres://kalibri@db:5432/kalibri

@@ -33,7 +33,7 @@ are the same.
 | T5 | Another account on the same instance | Their own account | Not expected (one user), but not left open: every query is bound to the user's inventory; unknown and foreign IDs answer the same `404`; a test tries every route with a second user | Nothing |
 | T6 | Someone else operating the server | Root on the host | Does not apply to the friend's instance. For anyone who lets another person host: the operator can read everything; the "about this instance" page and the wiki say so | Trust in the operator |
 | T7 | Shoulder-surfing at the range, a phone handed to someone | A look at the screen | Masked serial numbers, discreet mode, no values in the page title or notifications, a neutral name and icon are possible (design) | What the user opens on purpose |
-| T8 | Network attacker | Traffic | Not reachable from the internet by default; HTTPS required for anything but localhost; HSTS; cookies `Secure`, `HttpOnly`, `SameSite=Strict` | |
+| T8 | Network attacker | Traffic | Not reachable from the internet by default; HTTPS required for anything but localhost and, set on purpose, a private IP address ("Without HTTPS" in 4.1); HSTS; cookies `Secure`, `HttpOnly`, `SameSite=Strict` | |
 | T9 | Malicious content (import file, pasted text, a link in "Kaufort") | Input | Strict CSP without inline scripts; output escaping by the framework; links only `http(s)`, opened with `noopener noreferrer`; import limits; formula neutralising in exports | |
 | T10 | Supply chain | A dependency or an action | Lock files, `cargo deny`, `npm audit`, actions pinned by SHA, image by digest, weekly rebuild, no script from a CDN | |
 | T11 | Data loss (disk failure, wrong update, lost key) | | Nightly backups with retention, a restore that is tested in CI, the recovery kit, updates that can be taken back | A lost recovery kit together with a lost server means class A is gone; said in the wizard |
@@ -118,7 +118,7 @@ Decided in M0.8 (password sign-in, ported from Gefuel):
   `http://` at a loopback address: `localhost`, `127.0.0.0/8`, `[::1]`) uses `kalibri_session` without `Secure`,
   because browsers refuse `__Host-` without it. Anything laxer than production depends on that loopback test in
   one place (`origin.rs`), never on "the URL starts with `http://`"; `PUBLIC_URL` refuses `http://` anywhere
-  else. A later "plain HTTP at a private address" mode hooks in there. Every sign-in creates a new
+  else but at a private address (M0.14b, "Without HTTPS" below), which hooks in at the same place. Every sign-in creates a new
   session and ends the one the browser sent (no planted session is adopted); two cookies with the name count
   as none; a cookie that leads to no live session is removed. Use extends the 7 days (written at most once a
   minute), never past the 30. The session list shows only the user's own sessions (device, sign-in, last
@@ -319,6 +319,34 @@ Decided in M0.13 (invitations and users, ported from Gefuel 0.13.2, without anyt
   (`invitation_id`, `signup_username`, `signup_display_name`) and `users.last_active_at` are **C**. The one-time
   password is never stored in clear (only its Argon2id hash, like every password).
 
+#### Without HTTPS (M0.14b, ported from Gefuel 0.13.2)
+
+To try Kalibri at home, `PUBLIC_URL` may be `http://` with an IP address of a private network, together with
+`KALIBRI_BIND` on that address. Accepted only when set on purpose (the default stays `http://localhost:8080`), only
+for RFC 1918 IPv4 (`10/8`, `172.16/12`, `192.168/16`) and `fc00::/7` IPv6 in brackets; never for a
+name (where it leads is decided elsewhere), a public, shared (`100.64/10`) or link-local address, nor for
+another spelling of an address (leading zeros, hex, a missing bracket, a zone). The origin is written anew from the
+parsed address, scheme and port, as browsers write it, because over plain HTTP they send no `Sec-Fetch-Site` and the
+`Origin` alone decides; another spelling would refuse every sign-in.
+
+What it gives up, said in the install guide before the setting, in the log at every start, on the administration
+and in the setup wizard:
+
+- Passwords, codes and everything else cross the network unencrypted; whoever listens can take over a session.
+- The session cookie is `kalibri_session` without `Secure` and `__Host-` (browsers drop such cookies over HTTP).
+  Browsers do not tell ports apart for cookies: other apps on the same IP address, on any port, get it and can
+  replace it.
+- No HSTS. No secure context: no installed app, no service worker, no clipboard, no share sheet; the page offers
+  only what the browser has (`src/lib/secure-context.ts`).
+- `X-Forwarded-For` is never believed (`TRUSTED_PROXIES` has no effect): browsers talk to the app directly, and
+  Docker may show them all with an address of its `web` network, which `TRUSTED_PROXIES` covers by default.
+- Single sign-on is refused at the start: its codes and the session would cross the network unencrypted.
+
+Unchanged: the cross-site check (against the rebuilt origin), `SameSite=Strict`, the sign-in limits and pauses, the
+second factor and the step-up. Everything laxer for development stays on loopback: the public `SECRET_KEY` and an
+identity provider over `http://` are refused at a private address. A request at another address, port or scheme
+gets `403 cross_site`, which the page shows as "Kalibri is not set up for this address" with the setting to change.
+
 ### 4.2 Authorisation
 
 - Deny by default: a route without a guard fails a test. Every route is in one of three routers: public (a short,
@@ -415,7 +443,8 @@ blocked). Only switches with the careful default:
   the app makes no outgoing request except to the OIDC provider when one is configured (no other code path opens a
   connection), and the browser test guard of M0.16 checks the browser side.
 - The port is published on `127.0.0.1` only by default. Reaching the app from a phone is the installer's decision:
-  the home network, a VPN, or a reverse proxy with HTTPS. The guide describes the three and what each exposes.
+  the home network, a VPN, or a reverse proxy with HTTPS. The guide describes the three and what each exposes, and
+  how to try it at a private IP address without HTTPS (4.1 "Without HTTPS").
 
 ## 9. Audit log
 

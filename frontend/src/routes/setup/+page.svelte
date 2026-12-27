@@ -5,6 +5,7 @@
 	import { api, failureOf, fieldErrors, redirectFor, type Failure } from '#lib/api/client.ts';
 	import { failureMessage, fieldMessage } from '#lib/api/messages.ts';
 	import { dropDraft, readDraft, writeDraft } from '#lib/draft.ts';
+	import InsecureNotice from '#lib/InsecureNotice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { signOut } from '#lib/sign-out.ts';
 	import TotpEnrol from '#lib/totp/TotpEnrol.svelte';
@@ -130,6 +131,7 @@
 		<p class="step">
 			{m.setup_step({ current: String(index + 2), total: String(steps.length + 1) })}
 		</p>
+		<InsecureNotice />
 	{/if}
 
 	{#if !ready}

@@ -97,7 +97,9 @@ A PWA needs HTTPS to be installable and to run its service worker, also inside t
 therefore not "just open the port", and the wiki page shows the shortest way to a certificate for a local name.
 
 `PUBLIC_URL` must be `https://` except for localhost; the app never trusts the `Host` header; `X-Forwarded-For` only
-from `TRUSTED_PROXIES`. All as in Gefuel.
+from `TRUSTED_PROXIES`. All as in Gefuel. To try it at home without HTTPS, `PUBLIC_URL` may also be `http://` at a
+private IP address (M0.14b, as Gefuel 0.13.2): unencrypted, no installed app, `X-Forwarded-For` ignored, no single
+sign-on ([security-and-privacy.md](security-and-privacy.md) 4.1 "Without HTTPS").
 
 ### Hardening
 

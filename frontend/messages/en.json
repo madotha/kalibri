@@ -228,5 +228,7 @@
 	"admin_password_reset_notice": "Password reset; all sessions have ended.",
 	"admin_totp_reset_notice": "Two-factor sign-in reset; all sessions have ended.",
 	"admin_one_time_title": "One-time password",
-	"admin_one_time_hint": "Shown only now. Give it to the person safely; they choose their own when they sign in."
+	"admin_one_time_hint": "Shown only now. Give it to the person safely; they choose their own when they sign in.",
+	"error_cross_site": "Kalibri is not set up for this address. Open it at its own address (the setting PUBLIC_URL; without that setting, http://localhost:8080).",
+	"insecure_notice": "This address has no HTTPS: passwords and everything else cross the network unencrypted, and other apps on the same IP address can take over the sign-in. Here Kalibri cannot be installed as an app or used offline, and copying and sharing do not work. Single sign-on is off. For everyday use, put a reverse proxy with HTTPS in front."
 }

@@ -112,3 +112,10 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   seen from outside, generated secrets, sign-in, restart and update) and `./dev upgrade-check` (the previous
   release, or before the first release the schema of the first migration, updated to this checkout with every
   row, constraint and session kept); `./dev ci` runs all three.
+- Try it at a private IP address without HTTPS (M0.14b, ported from Gefuel 0.13.2):
+  `PUBLIC_URL=http://192.168.10.20:8080` together with `KALIBRI_BIND`. Only when set, only for private addresses
+  (RFC 1918, `fc00::/7`), never for names; with a warning in the log, on the administration and in the setup
+  wizard: nothing is encrypted, the session cookie has no `Secure`, there is no installed app, `X-Forwarded-For`
+  is ignored and single sign-on is refused. Copy and share buttons appear only where the browser has them.
+- Signing in at an address Kalibri is not set up for says so and names `PUBLIC_URL`, instead of "Something went
+  wrong".

@@ -5,6 +5,7 @@
 	import { api, failureOf, fieldErrors, redirectFor, type TotpSetup } from '#lib/api/client.ts';
 	import { failureMessage, fieldMessage } from '#lib/api/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { canCopy } from '#lib/secure-context.ts';
 	import { withStepUp } from '#lib/step-up.svelte.ts';
 	import { Button } from '#lib/ui/index.ts';
 	import CodeField from './CodeField.svelte';
@@ -104,10 +105,13 @@
 	<QrCode rows={setup.qr_rows} label={m.totp_qr_label()} />
 	<p class="key-label">{m.totp_secret_label()}</p>
 	<code class="secret">{groupKey(setup.secret)}</code>
-	<div class="copy">
-		<Button variant="tinted" onclick={copySecret}>{m.totp_copy_secret()}</Button>
-		<span role="status">{copied}</span>
-	</div>
+	<!-- Without a clipboard (plain http:// at a private address) the key is copied by hand. -->
+	{#if canCopy()}
+		<div class="copy">
+			<Button variant="tinted" onclick={copySecret}>{m.totp_copy_secret()}</Button>
+			<span role="status">{copied}</span>
+		</div>
+	{/if}
 	<form onsubmit={confirm}>
 		<CodeField bind:value={code} allowRecovery={false} error={error('code')} />
 		{#if message}<p class="message" role="alert">{message}</p>{/if}

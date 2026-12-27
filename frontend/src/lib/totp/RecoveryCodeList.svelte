@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { canCopy } from '#lib/secure-context.ts';
 	import { Button } from '#lib/ui/index.ts';
 
 	interface Props {
@@ -28,10 +29,13 @@
 <ol class="codes card" aria-label={m.totp_codes_title()}>
 	{#each codes as recovery (recovery)}<li><code>{recovery}</code></li>{/each}
 </ol>
-<div class="copy">
-	<Button variant="tinted" onclick={copy}>{m.totp_codes_copy()}</Button>
-	<span role="status">{copied}</span>
-</div>
+<!-- Without a clipboard (plain http:// at a private address) the codes are copied by hand. -->
+{#if canCopy()}
+	<div class="copy">
+		<Button variant="tinted" onclick={copy}>{m.totp_codes_copy()}</Button>
+		<span role="status">{copied}</span>
+	</div>
+{/if}
 <Button size="large" onclick={ondone}>{m.totp_codes_done()}</Button>
 
 <style>

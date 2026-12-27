@@ -35,6 +35,34 @@ No settings file is needed: the database password and `SECRET_KEY` are generated
 `127.0.0.1:8080` only, so nothing is reachable from other machines until you decide otherwise (see
 [Reach it from other devices](#reach-it-from-other-devices)).
 
+### Try it at an IP address, without HTTPS
+
+In a private network Kalibri also works at the server's IP address. Create a file `.env` next to `compose.yaml` with
+the address of your server (here `192.168.10.20`), then run `docker compose up -d`:
+
+```
+PUBLIC_URL=http://192.168.10.20:8080
+KALIBRI_BIND=192.168.10.20
+```
+
+Open exactly that address. It works for private addresses only (`10.x.x.x`, `172.16.x.x` to `172.31.x.x`,
+`192.168.x.x`, IPv6 `fd..` in brackets such as `http://[fd12:3456::20]:8080`), not for names. Know what you give up:
+
+- Passwords, codes and everything else cross the network unencrypted. Do not open the port to the internet, and do
+  not use a password you have elsewhere.
+- Other apps on the same IP address, on any port, get Kalibri's sign-in cookie from the browser and can also replace
+  it. Use it only beside apps you trust.
+- Browsers allow no installed app and no offline use without HTTPS, and no copying or sharing from the page; copy
+  invitation links and recovery codes by hand.
+- Single sign-on is not possible (the app does not start with `OIDC_*` set), and Kalibri believes no proxy:
+  `TRUSTED_PROXIES` has no effect.
+
+The log says so at every start, and the administration shows it too. When you move to HTTPS later, change
+`PUBLIC_URL` (and `KALIBRI_BIND`, see below); the data stays and everybody signs in once more.
+
+If the sign-in page says "Kalibri is not set up for this address", the address in the browser is not exactly
+`PUBLIC_URL` (another name, port or IP address, or `https://` instead of `http://`).
+
 ## What is stored where
 
 Everything the install keeps is in two folders next to `compose.yaml`:
@@ -59,7 +87,7 @@ curl -fsSL -o .env https://github.com/madotha/kalibri/releases/latest/download/e
 docker compose up -d
 ```
 
-`PUBLIC_URL` must be exactly the address people type: `https://`, the host, the port if it is not 443, no path.
+`PUBLIC_URL` must be exactly the address people type: here `https://`, the host, the port if it is not 443, no path.
 Kalibri cannot run below a path such as `https://example.com/kalibri`.
 
 ## Reach it from other devices
@@ -69,6 +97,7 @@ Kalibri speaks plain HTTP and does not handle certificates. Choose one of these:
 | Shape | How | What it exposes |
 |---|---|---|
 | Local only (default) | Nothing to do: the port is on `127.0.0.1` | Nothing; only this machine |
+| Try it at home, without HTTPS | `PUBLIC_URL` and `KALIBRI_BIND` with the server's private IP address, see [above](#try-it-at-an-ip-address-without-https) | The sign-in page, unencrypted, to every device at home |
 | Home network | A reverse proxy with HTTPS and a certificate for a name in your network, `PUBLIC_URL` set to that address | The sign-in page, to every device at home |
 | VPN | As the home network; the phone reaches it through WireGuard or a similar VPN | The same, plus to whoever is in the VPN |
 | Internet | A reverse proxy with HTTPS, `PUBLIC_URL` set, the second factor required (the default) | The sign-in page, to everyone. Only if you really need it |

@@ -35,6 +35,18 @@ generated at the first start; everything the install keeps is in folders next to
 release (0.1.0) is published, build the image from a clone first:
 [Installation](docs/wiki/Installation.md#build-the-image-yourself).
 
+**On a server?** Without settings, signing in works only at exactly `http://localhost:8080`, not at the server's
+name or IP address. To try it at a private IP address, put these two lines with the server's own address into a
+file `.env` next to `compose.yaml` and run `docker compose up -d` again:
+
+```
+PUBLIC_URL=http://192.168.10.20:8080
+KALIBRI_BIND=192.168.10.20
+```
+
+That is for trying it at home: nothing is encrypted, and there is no installed app.
+[What else to know](docs/wiki/Installation.md#try-it-at-an-ip-address-without-https).
+
 - **Update:** `docker compose pull && docker compose up -d`, see [Updates](docs/wiki/Updates.md).
 - **Other devices, HTTPS, settings:** [Installation](docs/wiki/Installation.md).
 

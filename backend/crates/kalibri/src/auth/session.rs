@@ -82,13 +82,15 @@ pub struct SessionCookie {
 impl SessionCookie {
     /// `__Host-kalibri_session` with `Secure` (the prefix makes the browser
     /// insist on `Secure`, `Path=/` and no `Domain`, so a sibling subdomain
-    /// cannot set or overwrite it). Only for development on this machine
-    /// (`http://` at a loopback address, see [`Origin::is_local_development`]):
-    /// `kalibri_session` without `Secure`, because browsers refuse `__Host-`
-    /// cookies without it.
+    /// cannot set or overwrite it). Only over plain HTTP, that is development on
+    /// this machine (`http://` at a loopback address, see
+    /// [`Origin::is_local_development`]) or a private address set on purpose
+    /// ([`Origin::is_private_network`]): `kalibri_session` without `Secure`,
+    /// because browsers drop `Secure` and refuse `__Host-` cookies there. Other
+    /// apps on the same host, on any port, then see and can replace it.
     #[must_use]
     pub fn for_origin(origin: &Origin) -> Self {
-        if origin.is_local_development() {
+        if plain_http(origin) {
             Self {
                 name: "kalibri_session",
                 secure: false,
@@ -107,10 +109,12 @@ impl SessionCookie {
     /// binds the provider's redirect back to the browser that started the
     /// flow. `SameSite=Lax`, because that redirect is a top-level navigation
     /// from another site, which `Strict` cookies do not come along with. It
-    /// opens no session by itself. Development: as for the session cookie.
+    /// opens no session by itself. Plain HTTP: as for the session cookie
+    /// (single sign-on is refused at a private address, so only development
+    /// gets there).
     #[must_use]
     pub fn flow_for_origin(origin: &Origin) -> Self {
-        if origin.is_local_development() {
+        if plain_http(origin) {
             Self {
                 name: "kalibri_oidc",
                 secure: false,
@@ -180,6 +184,13 @@ impl SessionCookie {
             .filter(|(name, _)| *name == self.name)
             .map(|(_, value)| value.trim())
     }
+}
+
+/// Whether browsers reach `origin` without TLS: the two plain-HTTP origins
+/// `PUBLIC_URL` accepts. Anything else keeps the `Secure` cookie, which only
+/// fails safe.
+fn plain_http(origin: &Origin) -> bool {
+    origin.is_local_development() || origin.is_private_network()
 }
 
 /// The `User-Agent` as shown in the session list: printable ASCII only, at most
@@ -258,6 +269,34 @@ mod tests {
             dev_flow.clear().to_str().unwrap(),
             "kalibri_oidc=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
         );
+        // Plain HTTP at a private address: no `Secure`, no `__Host-` (browsers would drop it).
+        let home = Origin::parse("http://192.168.10.20:8080")
+            .unwrap()
+            .private_network()
+            .unwrap();
+        assert_eq!(
+            SessionCookie::for_origin(&home)
+                .set(&token, ABSOLUTE_LIFETIME)
+                .to_str()
+                .unwrap(),
+            format!(
+                "kalibri_session={}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict",
+                token.expose()
+            )
+        );
+        assert_eq!(
+            SessionCookie::flow_for_origin(&home)
+                .clear()
+                .to_str()
+                .unwrap(),
+            "kalibri_oidc=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+        );
+        // Any other http:// origin (config refuses it) keeps the strict cookie.
+        for other in ["http://kalibri.example.org", "http://8.8.8.8"] {
+            let cookie = SessionCookie::for_origin(&Origin::parse(other).unwrap());
+            assert_eq!(cookie.name, "__Host-kalibri_session", "{other}");
+            assert!(cookie.secure, "{other}");
+        }
     }
 
     #[test]

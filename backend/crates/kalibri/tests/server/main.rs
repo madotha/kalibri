@@ -13,6 +13,7 @@ mod health;
 mod invitations;
 mod oidc;
 mod password_change;
+mod plain_http;
 mod second_factor;
 mod sessions;
 mod sign_in;

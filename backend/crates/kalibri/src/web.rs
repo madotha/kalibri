@@ -20,6 +20,7 @@ use crate::{
     db,
     error::REQUEST_ID,
     first_run,
+    origin::Scheme,
     security::{self, SecurityPolicy},
     static_app::{self, StaticApp},
 };
@@ -67,7 +68,8 @@ pub fn router(state: AppState) -> Router {
 pub fn try_router(state: AppState) -> std::io::Result<Router> {
     let mut policy = SecurityPolicy {
         app_csp: None,
-        hsts: state.config.public_url.starts_with("https://"),
+        // Never over plain HTTP (development, a private address): HSTS is for https:// only.
+        hsts: state.config.public_origin.scheme == Scheme::Https,
     };
     let mut app = Router::new().nest("/api/v1", api::router(&state));
     app = if let Some(dir) = &state.config.static_dir {

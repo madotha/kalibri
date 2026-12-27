@@ -38,7 +38,8 @@ pub const SECRET_KEY_BYTES: usize = 32;
 /// The public development key (`kalibri-dev-only-not-a-secret-01` as bytes;
 /// base64 `a2FsaWJyaS1kZXYtb25seS1ub3QtYS1zZWNyZXQtMDE=`). Used when
 /// `SECRET_KEY` is unset, there is no `SECRETS_DIR` folder and `PUBLIC_URL` is
-/// on this machine; refused, however it is encoded, for any other `PUBLIC_URL`.
+/// on this machine (loopback); refused, however it is encoded, for any other
+/// `PUBLIC_URL`, plain HTTP at a private address included.
 pub const DEV_SECRET_KEY: &[u8; SECRET_KEY_BYTES] = b"kalibri-dev-only-not-a-secret-01";
 
 /// Longest `OIDC_NAME`, in characters.
@@ -77,7 +78,8 @@ pub struct Config {
     /// whatever the instance setting says (an instance reachable only at home).
     pub second_factor_off: bool,
     pub bind_addr: SocketAddr,
-    /// Peers allowed to set `X-Forwarded-For`. Empty means the header is ignored.
+    /// Peers allowed to set `X-Forwarded-For`. Empty means the header is ignored;
+    /// always empty for plain HTTP at a private address.
     pub trusted_proxies: Vec<IpNet>,
     pub log_level: LevelFilter,
     pub log_format: LogFormat,
@@ -287,6 +289,16 @@ impl Config {
         };
 
         let oidc = read_oidc(&get, public_url.as_ref(), &mut fail).ok();
+        // Without HTTPS browsers talk to the app directly, and Docker may show them all with
+        // an address of its `web` network, which `TRUSTED_PROXIES` covers by default: then
+        // anybody could name any address in `X-Forwarded-For` and get around the sign-in limits.
+        let trusted_proxies = trusted_proxies.map(|networks| {
+            if public_url.as_ref().is_some_and(Origin::is_unencrypted) {
+                Vec::new()
+            } else {
+                networks
+            }
+        });
 
         match (
             public_url,
@@ -337,14 +349,24 @@ impl Config {
         }
     }
 
-    /// Logs the hints for settings left at their defaults. Call once logging is
-    /// set up.
+    /// Logs the hints for settings left at their defaults, and the warning for
+    /// plain HTTP at a private address. Call once logging is set up.
     pub fn log_hints(&self) {
         if self.public_url_is_default {
             tracing::warn!(
                 public_url = DEFAULT_PUBLIC_URL,
                 "PUBLIC_URL is not set, so the app works only when opened as {DEFAULT_PUBLIC_URL}; \
                  set PUBLIC_URL to the https:// address users open"
+            );
+        }
+        if self.public_origin.is_unencrypted() {
+            tracing::warn!(
+                public_url = self.public_url,
+                "PUBLIC_URL is http:// at a private address: passwords and everything else cross the \
+                 network unencrypted, other apps on the same IP address can read and replace the \
+                 session cookie, and browsers allow no installed app and no offline use. \
+                 X-Forwarded-For is ignored (TRUSTED_PROXIES has no effect) and single sign-on is \
+                 off. For everyday use put a reverse proxy with HTTPS in front"
             );
         }
         match &self.secret_key_source {
@@ -579,12 +601,19 @@ fn read_oidc(
     }
 }
 
-/// An issuer URL: `https://`, without query, fragment or credentials. Plain
+/// An issuer URL: `https://`, without query, fragment or credentials; none at
+/// all while `PUBLIC_URL` is plain HTTP at a private address. Plain
 /// `http://` only for a provider at a loopback address or while `PUBLIC_URL` is
 /// itself local development (both decided in [`crate::origin`]). Kept as typed:
 /// a trailing slash matters, the provider's own `issuer` must be the same.
 fn parse_issuer(value: &str, public_url: Option<&Origin>) -> Result<String, &'static str> {
     const FORM: &str = "must be the provider's https:// address, e.g. https://id.example.org";
+    if public_url.is_some_and(Origin::is_unencrypted) {
+        return Err(
+            "single sign-on needs a PUBLIC_URL with https://: its codes and the session would \
+             cross the network unencrypted",
+        );
+    }
     let url = openidconnect::url::Url::parse(value).map_err(|_| FORM)?;
     if url.query().is_some()
         || url.fragment().is_some()
@@ -625,12 +654,13 @@ fn parse_static_dir(value: Option<&str>) -> Result<Option<PathBuf>, &'static str
     }
 }
 
-/// `https://host[:port]` only; plain `http://` is accepted only for a loopback
-/// origin (see [`Origin::is_local_development`]).
+/// `https://host[:port]`; plain `http://` only for a loopback origin (see
+/// [`Origin::is_local_development`]) and, unencrypted, at an IP address of a
+/// private network, rebuilt from the parsed address ([`Origin::private_network`]).
 fn parse_public_url(value: &str) -> Result<Origin, &'static str> {
     let origin = Origin::parse(value)?;
     if origin.scheme == Scheme::Http && !origin.is_local_development() {
-        return Err("must be https:// (http:// is allowed only for a loopback address)");
+        return origin.private_network();
     }
     Ok(origin)
 }
@@ -951,12 +981,128 @@ mod tests {
         );
         assert_eq!(url("http://[::1]"), Ok("http://[::1]".to_owned()));
         assert!(parse_public_url("http://a.example").is_err());
-        // Plain HTTP at a private address is not development on this machine.
-        assert!(parse_public_url("http://192.168.1.5").is_err()); // repo-check: allow (test fixture)
         assert!(parse_public_url("http://localhost.example.org").is_err());
         assert!(parse_public_url("https://a.example/app").is_err());
         assert!(parse_public_url("https://user@a.example").is_err());
         assert!(parse_public_url("a.example").is_err());
+    }
+
+    /// Plain HTTP at a private address (M0.14b): RFC 1918 and `fc00::/7` only,
+    /// written as browsers write it, whatever was typed.
+    #[test]
+    fn plain_http_only_at_an_ip_address_of_a_private_network() {
+        let url = |value| parse_public_url(value).map(|origin| origin.to_string());
+        for private in [
+            "http://192.168.10.20:8080",
+            "http://192.168.0.0",          // repo-check: allow (example)
+            "http://192.168.255.255:8080", // repo-check: allow (example)
+            "http://10.0.0.5",             // repo-check: allow (example)
+            "http://10.255.255.254",       // repo-check: allow (example)
+            "http://172.16.0.1:8080",      // repo-check: allow (example)
+            "http://172.31.255.254",       // repo-check: allow (example)
+            "http://[fd12:3456::20]:8080",
+            "http://[fc00::1]",
+            "http://[fdff:ffff::1]",
+        ] {
+            assert_eq!(url(private), Ok(private.to_owned()), "{private}");
+            assert!(parse_public_url(private).unwrap().is_private_network());
+        }
+        for (typed, origin) in [
+            ("HTTP://192.168.10.20:80/", "http://192.168.10.20"),
+            ("http://192.168.10.20:08080", "http://192.168.10.20:8080"),
+            ("http://[FD12:0:0:0:0:0:0:1]:8080", "http://[fd12::1]:8080"),
+            ("http://[fd12::0001]", "http://[fd12::1]"),
+            ("http://[fd12::1.2.3.4]", "http://[fd12::102:304]"),
+        ] {
+            assert_eq!(url(typed), Ok(origin.to_owned()), "{typed}");
+        }
+        // Not public, not shared or link-local, not a name, no other way to write an address,
+        // and nothing but scheme, host and port.
+        for refused in [
+            "http://8.8.8.8:8080",
+            "http://203.0.113.20",
+            "http://172.15.255.254", // repo-check: allow (example)
+            "http://172.32.0.1",
+            "http://100.64.0.1", // repo-check: allow (example)
+            "http://169.254.1.1",
+            "http://0.0.0.0:8080",
+            "http://255.255.255.255",
+            "http://192.168.10.20.example.org",
+            "http://192.168.10",
+            "http://0xc0a80a14",
+            "http://3232238100",
+            "http://192.168.010.020", // repo-check: allow (example)
+            "http://192.168.10.20.",
+            "http://kalibri.local",
+            "http://kalibri.home.arpa:8080",
+            "http://[2001:db8::1]",
+            "http://[fe80::1]",
+            "http://[fe80::1%25eth0]:8080",
+            "http://[fd12::1%25eth0]:8080",
+            "http://[::ffff:192.168.10.20]",
+            "http://[::]",
+            "http://[fd12::1",
+            "http://[fd12::1:8080",
+            "http://fd12::1",
+            "http://fd12::1]:8080",
+            "http://[fd12::1]x:8080",
+            "http://[",
+            "http://[]:8080",
+            "http://192.168.10.20:80x",
+            "http://192.168.10.20:8080:1",
+            "http://192.168.10.20:",
+            "http://192.168.10.20:0",
+            "http://192.168.10.20:+8080",
+            "http://192.168.10.20:65536",
+            "http://user@192.168.10.20:8080",
+            "http://user:pw@192.168.10.20",
+            "http://192.168.10.20:8080/kalibri",
+            "http://192.168.10.20/?x=1",
+            "http://192.168.10.20#x",
+            "http://192.168.10.20\\x",
+            "http://192.168.10.20 :8080",
+            "ws://192.168.10.20",
+        ] {
+            assert!(parse_public_url(refused).is_err(), "{refused}");
+        }
+        // A name or public address gets the reason, not a bare "invalid".
+        assert_eq!(
+            parse_public_url("http://kalibri.local"),
+            Err(origin::NEEDS_HTTPS)
+        );
+    }
+
+    #[test]
+    fn without_https_no_proxy_is_believed_no_single_sign_on_and_no_development_key() {
+        let home = ("PUBLIC_URL", "http://192.168.10.20:8080");
+        let proxies = ("TRUSTED_PROXIES", "203.0.113.0/24");
+        let config = Config::from_lookup(lookup(&with(&[proxies]))).unwrap();
+        assert_eq!(config.trusted_proxies.len(), 1);
+        let config = Config::from_lookup(lookup(&[home, DB, KEY, proxies])).unwrap();
+        assert_eq!(config.public_url, "http://192.168.10.20:8080");
+        assert!(config.public_origin.is_unencrypted());
+        assert_eq!(config.trusted_proxies, Vec::<IpNet>::new());
+
+        let mut pairs = vec![home, DB, KEY];
+        pairs.extend_from_slice(&OIDC);
+        let error = Config::from_lookup(lookup(&pairs)).unwrap_err();
+        assert_eq!(error.0.len(), 1, "{error}");
+        assert_eq!(error.0[0].variable, "OIDC_ISSUER");
+        assert!(error.to_string().contains("https://"), "{error}");
+        // Not even a provider on this machine.
+        pairs.retain(|(name, _)| *name != "OIDC_ISSUER");
+        pairs.push(("OIDC_ISSUER", "http://localhost:9000"));
+        assert_eq!(
+            Config::from_lookup(lookup(&pairs)).unwrap_err().0[0].variable,
+            "OIDC_ISSUER"
+        );
+
+        // The public development key stays on loopback, set or as the fallback.
+        let dev = ("SECRET_KEY", "a2FsaWJyaS1kZXYtb25seS1ub3QtYS1zZWNyZXQtMDE=");
+        let error = Config::from_lookup(lookup(&[home, DB, dev])).unwrap_err();
+        assert!(error.to_string().contains("development key"), "{error}");
+        let error = Config::from_lookup(lookup(&[home, DB, NO_DIR])).unwrap_err();
+        assert_eq!(error.0[0].variable, "SECRET_KEY");
     }
 
     #[test]
@@ -1036,6 +1182,9 @@ mod tests {
         assert!(parse_issuer("http://oidc:9090", Some(&local)).is_ok());
         assert!(parse_issuer("http://oidc:9090", Some(&https)).is_err());
         assert!(parse_issuer("http://192.168.1.5", Some(&https)).is_err()); // repo-check: allow (test fixture)
+        // Plain HTTP at a private address is no development: its provider needs https://.
+        let home = parse_public_url("http://192.168.10.20:8080").unwrap();
+        assert!(parse_issuer("http://oidc:9090", Some(&home)).is_err());
         for bad in [
             "id.example.org",
             "ftp://id.example.org",

@@ -14,8 +14,10 @@
 	} from '#lib/api/client.ts';
 	import { failureMessage, fieldMessage, oidcErrorMessage } from '#lib/api/messages.ts';
 	import { dropDraft, readDraft, writeDraft } from '#lib/draft.ts';
+	import InsecureNotice from '#lib/InsecureNotice.svelte';
 	import { dayOf, formatDate } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { canCopy, canShare } from '#lib/secure-context.ts';
 	import { withStepUp } from '#lib/step-up.svelte.ts';
 	import { Button, TextField } from '#lib/ui/index.ts';
 
@@ -51,7 +53,9 @@
 	let notice = $state('');
 	let errors = $state<Record<string, string>>({});
 
-	const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+	// Neither exists over plain http:// at a private address: the link is on screen to copy by hand.
+	const copyable = canCopy();
+	const shareable = canShare();
 
 	$effect(() => {
 		if (meId && draftRead) writeDraft(meId, DRAFT, { note });
@@ -256,6 +260,7 @@
 <main class="page">
 	<p><a href={resolve('/')}>{m.action_back()}</a></p>
 	<h1 class="page-title">{m.admin_title()}</h1>
+	<InsecureNotice />
 
 	<section aria-labelledby="invitations-title">
 		<h2 id="invitations-title">{m.invitations_section()}</h2>
@@ -281,12 +286,16 @@
 					readonly
 					hint={m.invitations_link_hint({ date: formatDate(dayOf(created.expires_at)) })}
 				/>
-				<div class="actions">
-					<Button variant="tinted" onclick={copy}>{m.invitations_copy()}</Button>
-					{#if canShare}
-						<Button variant="tinted" onclick={share}>{m.invitations_share()}</Button>
-					{/if}
-				</div>
+				{#if copyable || shareable}
+					<div class="actions">
+						{#if copyable}
+							<Button variant="tinted" onclick={copy}>{m.invitations_copy()}</Button>
+						{/if}
+						{#if shareable}
+							<Button variant="tinted" onclick={share}>{m.invitations_share()}</Button>
+						{/if}
+					</div>
+				{/if}
 				{#if copied}<p class="notice" role="status">{m.totp_copied()}</p>{/if}
 			</div>
 		{/if}

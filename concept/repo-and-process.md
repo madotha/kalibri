@@ -148,10 +148,10 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `DEV_MIN_FREE_GB` | `8` | Heavy commands refuse to start with less free space on Docker's disk |
 | `DEV_CI_WARN_MIN`, `DEV_CI_MOST_MIN` | `15`, `20` | Test time of `./dev ci` above which it warns (minutes) |
 | `DEV_QUEUE_WARN_MIN`, `KALIBRI_LOCK_DIR` | `30`, `~/.cache/kalibri-dev` | One heavy command at a time, first come, first served (`./dev queue`); `fmt` does not wait (section 6) |
-| `PUBLIC_URL` | `http://localhost:8080` | The one public origin; `https://` except for localhost |
+| `PUBLIC_URL` | `http://localhost:8080` | The one public origin; `https://` except for localhost and, unencrypted, an IP address of a private network (RFC 1918, `fc00::/7`; no single sign-on, `TRUSTED_PROXIES` ignored) |
 | `BIND_ADDR` | `0.0.0.0:8080` | Inside the container |
 | `KALIBRI_BIND`, `KALIBRI_PORT` | `127.0.0.1`, `8080` | Where compose publishes the port |
-| `TRUSTED_PROXIES` | empty; in `compose.yaml` the `web` network (`KALIBRI_SUBNET`) | CIDR ranges whose `X-Forwarded-For` is trusted |
+| `TRUSTED_PROXIES` | empty; in `compose.yaml` the `web` network (`KALIBRI_SUBNET`) | CIDR ranges whose `X-Forwarded-For` is trusted; no effect while `PUBLIC_URL` is `http://` at a private address |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | `error` to `trace`; `json` or `text` |
 | `SECRET_KEY` | public development key, accepted on localhost only | Protects second factors; else read from or generated into `secrets/secret_key` |
 | `DATA_KEY` | unset | Wraps the data key; else `secrets/data_key`, generated at the first start |
@@ -203,7 +203,9 @@ and a release. `e2e` installs `deploy/compose.yaml` alone in an empty directory 
 `compose.e2e.yaml` only takes the port away) and checks: the port on `127.0.0.1:8080` by default, the smoke checks
 (`scripts/smoke.sh`), user, read-only root, capabilities, `no-new-privileges`, limits, core dumps and networks of the
 running containers seen with `docker inspect` and `/proc`, the generated secrets (owners, modes, not in the log),
-sign-in with the first password, a restart and an update that keep key and data. `upgrade-check` starts the previous
+sign-in with the first password, a restart and an update that keep key and data, and last (M0.14b) a `.env` with
+`PUBLIC_URL=http://` at the app's own address on the install's private `web` network: the warning in the log,
+sign-in with a cookie without `Secure` and `__Host-`, no HSTS, another origin refused. `upgrade-check` starts the previous
 release (the newest `vX.Y.Z` tag, image from GHCR or `UPGRADE_FROM_IMAGE`), fills it through its API
 (`scripts/upgrade-api.sh`), updates to this checkout and goes back again, as in Gefuel; until `0.1.0` exists it starts
 instead from the schema of the first migration (applied with `sqlx-cli`) filled by SQL, updates it and checks rows,

@@ -33,6 +33,8 @@ export function failureMessage(failure: Failure): string {
 			switch (failure.code) {
 				case 'invalid_credentials':
 					return m.login_failed();
+				case 'cross_site':
+					return m.error_cross_site();
 				case 'totp_already_enabled':
 					return m.error_totp_already_enabled();
 				case 'totp_not_enabled':

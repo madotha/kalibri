@@ -162,7 +162,11 @@ pub struct GuardState {
 /// Puts the [`Principal`] and the [`ClientIp`] into the request.
 pub async fn guard(State(guard): State<GuardState>, mut request: Request, next: Next) -> Response {
     let state = &guard.app;
-    let client = ClientIp::resolve(&request, &state.config.trusted_proxies);
+    let client = ClientIp::resolve(
+        &request,
+        &state.config.trusted_proxies,
+        state.config.public_origin.is_unencrypted(),
+    );
     request.extensions_mut().insert(client);
     let route = request
         .extensions()

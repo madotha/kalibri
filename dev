@@ -70,7 +70,9 @@ Checks
                   (scripts/smoke.sh: health, sign-in page, headers), hardening of the
                   running containers (user, read-only, capabilities, no-new-privileges,
                   limits, networks), generated secrets (modes, owners, not in the log),
-                  sign-in with the first password, restart and update keep key and data.
+                  sign-in with the first password, restart and update keep key and data,
+                  then PUBLIC_URL=http:// at the app's private address (plain cookie, no
+                  HSTS, warning in the log, other origins refused).
                   Removes everything at the end, also on failure or Ctrl-C
   upgrade-check [version] [image]
                   Is the update from the previous release safe? Starts the image of that
@@ -300,8 +302,8 @@ e2e_cleanup() {
 # environment, and compose.e2e.yaml publishes no port (the checks reach the app over
 # the install's network). Then: smoke checks, the hardening of the running containers
 # seen from outside, the generated secrets, sign-in with the first password, a restart
-# and an update (every container recreated) that keep key and data. Everything is
-# removed at the end, also on failure or Ctrl-C.
+# and an update (every container recreated) that keep key and data, and plain HTTP at a
+# private address. Everything is removed at the end, also on failure or Ctrl-C.
 e2e_all() {
   echo "==> e2e: production image"
   image_build
@@ -426,6 +428,40 @@ e2e_all() {
   "${e2e[@]}" down >/dev/null 2>&1 || bad "down"
   "${e2e[@]}" up -d --wait --wait-timeout 120 app || bad "update"
   [[ -z "$password" ]] || sign_in "after the update: account and database password kept"
+
+  # Plain HTTP at a private address, as the install guide says (a `.env` with PUBLIC_URL), at the app's
+  # own address on the `web` network (private, the last of E2E_SUBNET). compose.yaml's default
+  # TRUSTED_PROXIES (that network) is in force, which this mode must ignore.
+  echo "==> e2e: plain HTTP at a private address (PUBLIC_URL in .env)"
+  local plain_ip="${E2E_SUBNET%.*}.190" answer
+  local plain="http://$plain_ip:8080"
+  printf 'PUBLIC_URL=%s\n' "$plain" >"$E2E_DIR/.env"
+  printf 'services:\n  app:\n    networks:\n      web:\n        ipv4_address: %s\n' "$plain_ip" \
+    >"$E2E_DIR/compose.plain-http.yaml"
+  if "${e2e[@]}" -f "$E2E_DIR/compose.plain-http.yaml" up -d --wait --wait-timeout 120 app; then
+    log="$("${e2e[@]}" logs app 2>&1)"
+    grep -q 'PUBLIC_URL is http:// at a private address' <<<"$log" && ok "the log warns about plain HTTP" || bad "no warning about plain HTTP in the log"
+    # sign_in_at <origin>: the answer's status line and headers (the password only in the subshell's environment).
+    sign_in_at() {
+      (export INITIAL_ADMIN_PASSWORD="$password"; on_web -e INITIAL_ADMIN_PASSWORD -e ORIGIN="$1" -e PLAIN="$plain" \
+        --entrypoint sh "$CURL_IMAGE" -c \
+        'curl -sS --max-time 30 -D - -o /dev/null -H "Origin: $ORIGIN" -H "Content-Type: application/json" \
+          --data "{\"username\":\"admin\",\"password\":\"$INITIAL_ADMIN_PASSWORD\"}" "$PLAIN/api/v1/auth/login"' 2>&1 || true)
+    }
+    answer="$(sign_in_at "$plain")"
+    grep -q '^HTTP/[0-9.]* 200' <<<"$answer" && ok "admin signs in at $plain" || bad "no sign-in at $plain: $(head -n 1 <<<"$answer")"
+    if grep -qi '^set-cookie: kalibri_session=' <<<"$answer" && ! grep -i '^set-cookie:' <<<"$answer" | grep -qi '; *secure'; then
+      ok "the session cookie is kalibri_session, without Secure and __Host-"
+    else
+      bad "unexpected session cookie: $(grep -i '^set-cookie:' <<<"$answer" | cut -d= -f1)"
+    fi
+    grep -qi '^strict-transport-security:' <<<"$answer" && bad "HSTS over plain HTTP" || ok "no HSTS"
+    answer="$(sign_in_at "http://localhost:8080")"
+    grep -q '^HTTP/[0-9.]* 403' <<<"$answer" && ok "another origin is refused" || bad "another origin: $(head -n 1 <<<"$answer")"
+  else
+    "${e2e[@]}" logs --tail 20 app >&2 || true
+    bad "the app does not start with PUBLIC_URL=$plain"
+  fi
 
   e2e_cleanup
   [[ $failed -eq 0 ]] || { echo "e2e: FAILED" >&2; return 1; }

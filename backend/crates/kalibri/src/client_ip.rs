@@ -25,12 +25,16 @@ impl ClientIp {
     /// Determines the client address of `request`. Without connection info (only
     /// in tests that call the router directly) the unspecified address is used, so
     /// such requests share one bucket instead of escaping the limits.
-    pub fn resolve(request: &Request, trusted_proxies: &[IpNet]) -> Self {
+    ///
+    /// `direct`: plain HTTP at a private address, where browsers talk to the app
+    /// directly (`trusted_proxies` is empty then): an `X-Forwarded-For` there is
+    /// no forgotten proxy, so no hint to set `TRUSTED_PROXIES`, which has no effect.
+    pub fn resolve(request: &Request, trusted_proxies: &[IpNet], direct: bool) -> Self {
         let peer = request
             .extensions()
             .get::<ConnectInfo<SocketAddr>>()
             .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |info| info.0.ip());
-        if probably_misconfigured(peer, request.headers(), trusted_proxies) {
+        if !direct && probably_misconfigured(peer, request.headers(), trusted_proxies) {
             warn_once();
         }
         Self(client_ip(peer, request.headers(), trusted_proxies))

@@ -77,6 +77,18 @@ describe('messages', () => {
 		for (const [code, sentence] of pairs) expect(oidcErrorMessage(code), code).toBe(sentence);
 	});
 
+	it('an address Kalibri is not set up for names the setting, not "something went wrong"', () => {
+		const sentence = failureMessage({
+			kind: 'problem',
+			status: 403,
+			code: 'cross_site',
+			requestId: null
+		});
+		expect(sentence).toBe(m.error_cross_site());
+		expect(sentence).toContain('PUBLIC_URL');
+		expect(sentence).not.toBe(m.error_unknown());
+	});
+
 	it('invitations and the user administration have their sentences', () => {
 		const problem = (code: string) =>
 			failureMessage({ kind: 'problem', status: 409, code, requestId: null });
