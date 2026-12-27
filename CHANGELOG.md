@@ -23,6 +23,21 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Encrypted backups: a `backup` service in `compose.yaml` (the PostgreSQL image plus `age`, hardened like the
+  others, only on the internal network) dumps the database at the start when no dump from the last 24 hours exists
+  and every night at `BACKUP_HOUR` (03:00 UTC), and keeps 30 daily and 12 monthly dumps (`BACKUP_KEEP_DAILY`,
+  `BACKUP_KEEP_MONTHLY`) in `backup/` (`BACKUP_PATH`). Each dump is piped straight from `pg_dump` into `age`: it is
+  never written in clear, and a failed one leaves nothing behind. The dumps are encrypted to
+  `KALIBRI_BACKUP_RECIPIENTS`, or to a post-quantum key pair that `init` makes once in `secrets/` (the private key
+  `backup_identity` is readable by the app only, never by the backup container; store it away from the server and
+  delete the file). `kalibri-backup check` and `restore [--replace]` read the private key from standard input; a
+  restore goes only into an empty database, or with `--replace` after keeping the state before, encrypted. New wiki
+  page "Backups".
+- Development tooling: `./dev image` also builds the backup image (`kalibri-backup:dev`); `./dev e2e` checks the
+  backup service, the key pair and the first dump; `./dev restore-check` (part of `./dev ci`) proves that a dump is
+  not readable without the key, that no plain or partial dump is ever in the backup folder, the retention, and a
+  restore into an empty database with the same tables, rows and contents, on which the app starts and its accounts
+  and sessions work.
 - `kalibri admin list-users`: the accounts with display name, admin, disabled, sign-in methods and last active
   day, for an operator who forgot a username. No secrets or e-mail addresses.
 - Concept, licence and repository checks.

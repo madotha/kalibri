@@ -1,4 +1,4 @@
-# Kalibri: the app and PostgreSQL.
+# Kalibri: the app, PostgreSQL and encrypted nightly backups.
 #
 # Install (nothing else needed; open http://localhost:8080 afterwards):
 #   docker compose up -d
@@ -13,36 +13,45 @@
 #
 # Everything the install keeps lives in folders next to this file:
 #   postgres/   the database (or POSTGRES_PATH)
-#   secrets/    the database password and SECRET_KEY, generated at the first start
-#               (unless set in .env), or SECRETS_PATH; keep it private and back it up
-#               WITH the database: without secrets/secret_key no TOTP code and no
-#               recovery code works
-# The folders belong to the containers' users (postgres: 70, app: 65532); read them
-# with sudo on the host. Put them on an encrypted disk: the inventory is in there.
+#   secrets/    the database password, SECRET_KEY and the backup key pair, generated at
+#               the first start (unless set in .env), or SECRETS_PATH; keep it private.
+#               Keep secrets/secret_key WITH the backups (without it no TOTP code and no
+#               recovery code works), but the backup key secrets/backup_identity AWAY
+#               from them: it is what opens the dumps (docs/wiki/Backups.md)
+#   backup/     the nightly dumps, encrypted with age (or BACKUP_PATH); copy them to
+#               another machine
+# The folders belong to the containers' users (postgres and backup: 70, app: 65532);
+# read them with sudo on the host. Put them on an encrypted disk: the inventory is in there.
 #
 # Kalibri does not terminate TLS: put your own reverse proxy in front of it and set
 # PUBLIC_URL (see docs/wiki/Installation.md in the repository).
 #
-# Instead of pulling the image you can build it from a clone of the repository:
-#   docker build -f deploy/docker/Dockerfile -t kalibri:local .   (from the clone's top folder)
-#   and set KALIBRI_IMAGE=kalibri:local in .env.
+# Instead of pulling the images you can build them from a clone of the repository
+# (from the clone's top folder):
+#   docker build -f deploy/docker/Dockerfile -t kalibri:local .
+#   docker build -f deploy/docker/backup.Dockerfile -t kalibri-backup:local deploy/docker
+#   and set KALIBRI_IMAGE=kalibri:local and KALIBRI_BACKUP_IMAGE=kalibri-backup:local in .env.
 
 name: kalibri
 
 services:
-  # One-shot preparation before the database starts: gives postgres/ and secrets/ their
-  # owners and writes a database password to secrets/db_password unless the file exists
-  # (DB_PASSWORD from .env if set, else 32 random letters and digits). Runs at every
-  # `up` and exits; it changes nothing once everything is in place.
+  # One-shot preparation before the database starts: gives postgres/, secrets/ and
+  # backup/ their owners, writes a database password to secrets/db_password unless the
+  # file exists (DB_PASSWORD from .env if set, else 32 random letters and digits), and,
+  # unless KALIBRI_BACKUP_RECIPIENTS is set, makes the backup key pair once. Runs at
+  # every `up` and exits; it changes nothing once everything is in place. It uses the
+  # backup image: the PostgreSQL image plus age.
   init:
-    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    image: &backup-image ${KALIBRI_BACKUP_IMAGE:-ghcr.io/madotha/kalibri-backup:${KALIBRI_VERSION:-0}}
     restart: "no"
     network_mode: none
     environment:
       DB_PASSWORD: ${DB_PASSWORD:-}
+      KALIBRI_BACKUP_RECIPIENTS: ${KALIBRI_BACKUP_RECIPIENTS:-}
     volumes:
       - ${POSTGRES_PATH:-./postgres}:/srv/postgres
       - ${SECRETS_PATH:-./secrets}:/srv/secrets
+      - ${BACKUP_PATH:-./backup}:/srv/backup
     entrypoint: ["sh", "-euc"]
     command:
       - |
@@ -76,9 +85,38 @@ services:
           echo "init: secrets/db_password is empty: restore it from a backup (or delete it on a new install)" >&2
           exit 1
         fi
-        # Read by postgres (owner 70) and by the app (group 65532).
+        # Read by postgres and the backup (owner 70) and by the app (group 65532).
         own 70:65532 "$$f"
         mode 440 "$$f"
+        # The backup folder: only the backup (70) writes and reads it. Some network
+        # shares refuse a chown; the backup then says that it cannot write there.
+        own 70:70 /srv/backup || echo "init: backup/ keeps its owner; it must be writable by uid 70" >&2
+        mode 700 /srv/backup || true
+        # The backup key pair, unless KALIBRI_BACKUP_RECIPIENTS names your own public keys.
+        # Made once: backup_recipient (the public key; the backup reads it) is never
+        # replaced, so removing backup_identity (the private key, once it is stored in the
+        # recovery kit) is safe. Only the app can read the private key; the backup cannot.
+        id=/srv/secrets/backup_identity
+        pub=/srv/secrets/backup_recipient
+        if [ -z "$$KALIBRI_BACKUP_RECIPIENTS" ] && [ ! -e "$$pub" ]; then
+          umask 077
+          if [ ! -e "$$id" ]; then
+            rm -f "$$id.new"
+            age-keygen -o "$$id.new" 2>/dev/null
+            mv "$$id.new" "$$id"
+            echo "init: made the backup key pair: secrets/backup_identity (the private key: store it away from this server, see docs/wiki/Backups.md) and secrets/backup_recipient"
+          fi
+          age-keygen -y "$$id" > "$$pub.new"
+          mv "$$pub.new" "$$pub"
+        fi
+        if [ -e "$$id" ]; then
+          own 65532:65532 "$$id"
+          mode 400 "$$id"
+        fi
+        if [ -e "$$pub" ]; then
+          own 65532:65532 "$$pub"
+          mode 444 "$$pub"
+        fi
     # Root, but only with the capabilities to set owners and modes.
     user: "0:0"
     read_only: true
@@ -189,6 +227,63 @@ services:
     mem_limit: 512m
     pids_limit: 200
 
+  # Nightly dumps, encrypted with age (docs/wiki/Backups.md). At the start when the
+  # newest dump is older than a day, then every day at BACKUP_HOUR:00 UTC; keeps
+  # BACKUP_KEEP_DAILY daily and BACKUP_KEEP_MONTHLY monthly dumps in backup/.
+  # pg_dump is piped straight into age: no dump is ever written in clear, not even for a
+  # moment. Encrypted to KALIBRI_BACKUP_RECIPIENTS, else to secrets/backup_recipient.
+  #   A dump right now:  docker compose exec backup kalibri-backup now
+  #   Restore:           docker compose stop app, then
+  #                      docker compose run --rm -T backup restore --replace <file> < <private key file>
+  backup:
+    image: *backup-image
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: kalibri
+      PGDATABASE: kalibri
+      # The password comes from DB_PASSWORD, else from secrets/db_password.
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      # age public keys (age1...), comma-separated. Unset: secrets/backup_recipient.
+      KALIBRI_BACKUP_RECIPIENTS: ${KALIBRI_BACKUP_RECIPIENTS:-}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-30}
+      BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-12}
+    volumes:
+      - ${BACKUP_PATH:-./backup}:/backup
+      # Read-only. Of its files this container can read db_password and
+      # backup_recipient only: secret_key and backup_identity belong to the app.
+      - ${SECRETS_PATH:-./secrets}:/secrets:ro
+    healthcheck:
+      # Unhealthy when the last dump failed or the newest is older than 26 hours.
+      test: ["CMD", "kalibri-backup", "health"]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 10m
+    networks: [internal]
+    # Hardening as the others: its own user (70, as PostgreSQL), nothing writable but
+    # backup/ and /tmp in memory, no capabilities, no port, no way out.
+    user: "70:70"
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+      # The PostgreSQL image declares this as a volume; a small tmpfs keeps Docker from
+      # making an anonymous volume for it. Nothing is written there.
+      - /var/lib/postgresql:size=1m,uid=70,gid=70,mode=0700
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      core: 0
+    mem_limit: 256m
+    pids_limit: 64
+
 networks:
   # Where the reverse proxy reaches the app. The subnet is set explicitly (default from
   # a private range) so TRUSTED_PROXIES can name it; change KALIBRI_SUBNET in .env when it
@@ -199,9 +294,9 @@ networks:
     ipam:
       config:
         - subnet: ${KALIBRI_SUBNET:-10.215.80.0/24} # repo-check: allow
-  # The database network: no route to the outside, only the app joins it. Its subnet is
-  # set explicitly too, so Docker never picks one that overlaps your LAN when its own
-  # address pool is used up; change KALIBRI_INTERNAL_SUBNET when it clashes.
+  # The database network: no route to the outside, only the app and the backup join it.
+  # Its subnet is set explicitly too, so Docker never picks one that overlaps your LAN
+  # when its own address pool is used up; change KALIBRI_INTERNAL_SUBNET when it clashes.
   internal:
     internal: true
     ipam:

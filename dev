@@ -61,8 +61,9 @@ Checks
                   frontend production build. Arguments go to cargo test
   audit           Dependency audit: cargo-deny (licences, advisories, sources;
                   backend/deny.toml) and npm audit (all npm packages). Needs network access
-  image           Build the production image for this machine's architecture
-                  (deploy/docker/Dockerfile), tagged kalibri:dev
+  image           Build the production images for this machine's architecture: the app
+                  (deploy/docker/Dockerfile), tagged kalibri:dev, and the backup
+                  (deploy/docker/backup.Dockerfile), tagged kalibri-backup:dev
   e2e             Builds the production image and installs it as the wiki says:
                   deploy/compose.yaml alone in an empty directory (under .e2e/),
                   `docker compose up -d` without settings (deploy/compose.e2e.yaml only
@@ -70,11 +71,25 @@ Checks
                   second half of DEV_SUBNET). Checks: port on 127.0.0.1 by default, smoke
                   (scripts/smoke.sh: health, sign-in page, headers), hardening of the
                   running containers (user, read-only, capabilities, no-new-privileges,
-                  limits, networks), generated secrets (modes, owners, not in the log),
-                  sign-in with the first password, restart and update keep key and data,
-                  then PUBLIC_URL=http:// at the app's private address (plain cookie, no
-                  HSTS, warning in the log, other origins refused).
-                  Removes everything at the end, also on failure or Ctrl-C
+                  limits, networks; app, db and backup), generated secrets and the
+                  backup key pair (modes, owners, not in the log), the first encrypted
+                  dump (mode, owner, opened with the generated key; the backup cannot
+                  read the private key), sign-in with the first password, restart and
+                  update keep keys and data, then PUBLIC_URL=http:// at the app's
+                  private address (plain cookie, no HSTS, warning in the log, other
+                  origins refused). Removes everything at the end, also on failure or Ctrl-C
+  restore-check [app image] [backup image]
+                  Do the backups work? An instance of this checkout's images with
+                  made-up data (as upgrade-check: no network, no port), a key pair made
+                  for the run (in memory only), the backup container hardened as in
+                  compose.yaml. Checks: the dump is not readable without the key (age
+                  header, nothing of the data in clear, a wrong key and no key fail),
+                  no plain or partial file in the backup folder after good and failed
+                  dumps, retention, restore into an empty database (same tables, rows
+                  and contents), the app starts on it and its accounts, sessions and
+                  settings work, a filled or used database is refused, --replace keeps
+                  the state before (encrypted). Builds the images first unless given;
+                  removes everything at the end, also on Ctrl-C
   upgrade-check [version] [image]
                   Is the update from the previous release safe? Starts the image of that
                   release (default: the newest vX.Y.Z tag in this history that is not the
@@ -88,9 +103,10 @@ Checks
                   Builds kalibri:dev first unless an image is given; no network, no port;
                   removes its containers and data at the end, also on Ctrl-C
   ci              The gate before a squash merge: build, check, test, audit, production
-                  image, upgrade-check, e2e, with the time of each step; it stops at the
-                  first failure. A successful run on a clean checkout records the tree
-                  hash in <git-common-dir>/kalibri-ci-ok, which the pre-push hook asks for.
+                  images, upgrade-check, e2e, restore-check, with the time of each step;
+                  it stops at the first failure. A successful run on a clean checkout
+                  records the tree hash in <git-common-dir>/kalibri-ci-ok, which the
+                  pre-push hook asks for.
                   --full        the full check, needed for a release: also runs the tests
                                 marked ignored (today the sign-in timing with real
                                 Argon2); the browser tests join with M0.16
@@ -107,8 +123,6 @@ Housekeeping
                   slower) and test installs that an interrupted ./dev e2e left in .e2e/
 
   help            Show this help
-
-Not there yet (concept/build-plan.md): restore-check (M0.15).
 USAGE
 }
 
@@ -254,18 +268,23 @@ audit_all() {
 
 # --- Production image, test install (e2e) and update check ----------------------------
 
-# The production image built from this checkout. One tag for every checkout: the build
-# lock lets only one of them build and use it at a time.
+# The production images built from this checkout. One tag each for every checkout: the
+# build lock lets only one of them build and use them at a time.
 DEV_IMAGE=kalibri:dev
+DEV_BACKUP_IMAGE=kalibri-backup:dev
 
 # Where releases are published (the image of deploy/compose.yaml).
 RELEASE_IMAGE=ghcr.io/madotha/kalibri
 
-# Builds the production image for the host architecture (BuildKit).
+image_size() { docker image inspect "$1" --format '{{.Size}}' | awk '{printf "%.1f MB", $1 / 1000000}'; }
+
+# Builds the production images for the host architecture (BuildKit): the app, and the
+# backup (the database image plus age; its context is deploy/docker alone).
 image_build() {
   docker build --quiet --build-arg "BUILD_JOBS=$(env_value CARGO_BUILD_JOBS 4)" \
     -f deploy/docker/Dockerfile -t "$DEV_IMAGE" . >/dev/null
-  echo "Built $DEV_IMAGE ($(docker image inspect "$DEV_IMAGE" --format '{{.Size}}' | awk '{printf "%.1f MB", $1 / 1000000}'))"
+  docker build --quiet -f deploy/docker/backup.Dockerfile -t "$DEV_BACKUP_IMAGE" deploy/docker >/dev/null
+  echo "Built $DEV_IMAGE ($(image_size "$DEV_IMAGE")) and $DEV_BACKUP_IMAGE ($(image_size "$DEV_BACKUP_IMAGE"))"
 }
 
 # A new, empty directory for a test install, inside this checkout (.e2e/, ignored by
@@ -296,7 +315,7 @@ install_remove() { # <install dir> <compose command...>
   local dir="$1"
   shift
   "$@" down --volumes --remove-orphans >/dev/null 2>&1 || true
-  install_wipe "$dir" postgres secrets >/dev/null 2>&1 || true
+  install_wipe "$dir" postgres secrets backup >/dev/null 2>&1 || true
   rm -rf -- "$dir"
 }
 
@@ -321,7 +340,7 @@ e2e_all() {
   local failed=0 project="${COMPOSE_PROJECT_NAME}-e2e"
   E2E_DIR="$(install_dir)"
   cp deploy/compose.yaml "$E2E_DIR/compose.yaml"
-  E2E_COMPOSE=(env "KALIBRI_IMAGE=$DEV_IMAGE" "KALIBRI_SUBNET=$E2E_SUBNET" "KALIBRI_INTERNAL_SUBNET=$E2E_INTERNAL_SUBNET"
+  E2E_COMPOSE=(env "KALIBRI_IMAGE=$DEV_IMAGE" "KALIBRI_BACKUP_IMAGE=$DEV_BACKUP_IMAGE" "KALIBRI_SUBNET=$E2E_SUBNET" "KALIBRI_INTERNAL_SUBNET=$E2E_INTERNAL_SUBNET"
     docker compose --progress quiet -p "$project" --project-directory "$E2E_DIR"
     -f "$E2E_DIR/compose.yaml" -f "$ROOT/deploy/compose.e2e.yaml")
   local e2e=("${E2E_COMPOSE[@]}")
@@ -330,10 +349,11 @@ e2e_all() {
   trap 'exit 143' TERM
   ok() { echo "  ok   $*"; }
   bad() { echo "  FAIL $*" >&2; failed=1; }
-  # Runs a command on the install's secrets as root (they belong to the containers' users).
+  # Runs a command on the install's secrets and backups as root (they belong to the
+  # containers' users).
   peek() {
     docker run --rm --network none -u 0 -v "$E2E_DIR/secrets:/install/secrets:ro" \
-      --entrypoint sh "$CURL_IMAGE" -c "$1"
+      -v "$E2E_DIR/backup:/install/backup:ro" --entrypoint sh "$CURL_IMAGE" -c "$1"
   }
   # Runs scripts/smoke.sh, or curl, in a container on the install's `web` network.
   on_web() { docker run --rm --network "${project}_web" -v "$ROOT/scripts:/scripts:ro" "$@"; }
@@ -347,8 +367,8 @@ e2e_all() {
     bad "the port is not published on 127.0.0.1:8080 by default"
   fi
 
-  echo "==> e2e: docker compose up -d in an empty directory ($DEV_IMAGE)"
-  if ! "${e2e[@]}" up -d --wait --wait-timeout 180 app; then
+  echo "==> e2e: docker compose up -d in an empty directory ($DEV_IMAGE, $DEV_BACKUP_IMAGE)"
+  if ! "${e2e[@]}" up -d --wait --wait-timeout 180; then
     "${e2e[@]}" logs --tail 50 >&2 || true
     return 1
   fi
@@ -362,7 +382,7 @@ e2e_all() {
     got="$(docker inspect "$id" --format "$2")"
     if [[ "$got" == "$3" ]]; then ok "$service: $1 ($got)"; else bad "$service: $1: expected $3, got $got"; fi
   }
-  for service in app db; do
+  for service in app db backup; do
     id="$("${e2e[@]}" ps -q "$service")"
     e2e_expect "read-only root filesystem" '{{.HostConfig.ReadonlyRootfs}}' true
     e2e_expect "all capabilities dropped" '{{.HostConfig.CapDrop}}' '[ALL]'
@@ -372,6 +392,7 @@ e2e_all() {
     case "$service" in
       app) e2e_expect "memory and process limits" '{{.HostConfig.Memory}} {{.HostConfig.PidsLimit}}' '268435456 128' ;;
       db) e2e_expect "memory and process limits" '{{.HostConfig.Memory}} {{.HostConfig.PidsLimit}}' '536870912 200' ;;
+      backup) e2e_expect "memory and process limits" '{{.HostConfig.Memory}} {{.HostConfig.PidsLimit}}' '268435456 64' ;;
     esac
     e2e_expect "health check status" '{{.State.Health.Status}}' healthy
   done
@@ -387,6 +408,12 @@ e2e_all() {
   e2e_expect "runs as postgres, not root" '{{.Config.User}}' 70:70
   e2e_expect "publishes no port" '{{len .HostConfig.PortBindings}}' 0
   e2e_expect "only on the internal network" '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "${project}_internal "
+  service=backup id="$("${e2e[@]}" ps -q backup)"
+  e2e_expect "runs as uid 70, not root" '{{.Config.User}}' 70:70
+  e2e_expect "no core dumps" '{{range .HostConfig.Ulimits}}{{.Name}}={{.Soft}}/{{.Hard}}{{end}}' core=0/0
+  e2e_expect "publishes no port" '{{len .HostConfig.PortBindings}}' 0
+  e2e_expect "only on the internal network" '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "${project}_internal "
+  e2e_expect "no anonymous volume (a tmpfs instead)" '{{range .Mounts}}{{if eq .Type "volume"}}{{.Destination}} {{end}}{{end}}' ''
   [[ "$(docker network inspect "${project}_internal" --format '{{.Internal}}')" == true ]] \
     && ok "the database network has no way out" || bad "the database network is not internal"
   [[ "$(docker network inspect "${project}_web" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}')" == "$E2E_SUBNET" ]] \
@@ -417,6 +444,57 @@ e2e_all() {
   password="$( { grep -o 'with the password [A-Za-z0-9]*' <<<"$log" || true; } | tail -n 1 | awk '{print $4}')"
   [[ -n "$password" ]] && ok "the first admin password is in the log (KALIBRI FIRST RUN)" || bad "no generated admin password in the log"
 
+  echo "==> e2e: backups (the key pair made by init, the first dump)"
+  local recipient dump desktop=0
+  [[ "$(docker info --format '{{.OperatingSystem}}')" != *"Docker Desktop"* ]] || desktop=1
+  modes="$(peek 'stat -c "%n %a %u:%g" /install/secrets/backup_identity /install/secrets/backup_recipient /install/backup' 2>&1 || true)"
+  grep -qx '/install/secrets/backup_identity 400 65532:65532' <<<"$modes" && ok "backup_identity (private key): mode 400, owned by the app" || bad "backup_identity: $modes"
+  grep -qx '/install/secrets/backup_recipient 444 65532:65532' <<<"$modes" && ok "backup_recipient (public key): mode 444" || bad "backup_recipient: $modes"
+  grep -qx '/install/backup 700 70:70' <<<"$modes" && ok "backup/: mode 700, owned by the backup (70)" || bad "backup/: $modes"
+  recipient="$(peek 'cat /install/secrets/backup_recipient')"
+  [[ "$recipient" == age1pq1* ]] && ok "the public key is a post-quantum age key" || bad "backup_recipient holds no age1pq1 key"
+  dump="$(peek 'ls /install/backup/daily' 2>/dev/null | grep -x 'kalibri-[0-9-]*\.dump\.age' | tail -n 1 || true)"
+  if [[ -n "$dump" ]]; then
+    ok "the first dump was made at the start (daily/$dump)"
+    modes="$(peek "stat -c '%a %u:%g' /install/backup/daily/$dump; ls -A /install/backup/daily /install/backup/monthly | grep -c partial; head -c 21 /install/backup/daily/$dump; echo" 2>&1 || true)"
+    if [[ "$(sed -n 1p <<<"$modes")" == "600 70:70" ]]; then
+      ok "the dump: mode 600, owned by the backup"
+    elif [[ "$(sed -n 1p <<<"$modes")" == "600 0:0" && "$desktop" == 1 ]]; then
+      ok "the dump: mode 600 (owner as Docker Desktop's file share reports it: 0:0)"
+    else
+      bad "the dump: $(sed -n 1p <<<"$modes")"
+    fi
+    [[ "$(sed -n 2p <<<"$modes")" == 0 ]] && ok "no partial file left" || bad "a partial file is left"
+    [[ "$(sed -n 3p <<<"$modes")" == age-encryption.org/v1 ]] && ok "the dump is age-encrypted" || bad "the dump has no age header"
+    # A dump now, as the wiki says (the first one may predate the app's tables); the generated
+    # private key opens it (as root, without network, in the backup image).
+    "${e2e[@]}" exec -T backup kalibri-backup now >/dev/null && ok "a dump right now (docker compose exec backup kalibri-backup now)" || bad "kalibri-backup now failed"
+    if docker run --rm --network none -u 0 -v "$E2E_DIR/secrets:/s:ro" -v "$E2E_DIR/backup:/b:ro" --entrypoint sh \
+      "$DEV_BACKUP_IMAGE" -c "age -d -i /s/backup_identity /b/daily/$dump | pg_restore --list | grep -q 'TABLE DATA public users'"; then
+      ok "the generated private key opens the dump (pg_restore lists the users table)"
+    else
+      bad "the generated private key does not open the dump"
+    fi
+  else
+    bad "no dump in backup/daily after the start"
+  fi
+  id="$("${e2e[@]}" ps -q backup)"
+  for f in backup_identity secret_key; do
+    if ! docker exec "$id" cat "/secrets/$f" >/dev/null 2>&1; then
+      ok "the backup container cannot read secrets/$f"
+    elif [[ "$desktop" == 1 ]]; then
+      # Its file share keeps owners and modes but does not enforce them; a Linux host does.
+      echo "  note the backup container can read secrets/$f here: Docker Desktop's file share does not enforce owners (checked on Linux)"
+    else
+      bad "the backup container can read secrets/$f"
+    fi
+  done
+  log="$("${e2e[@]}" logs init backup 2>&1)"
+  grep -q 'made the backup key pair' <<<"$log" && ok "init says it made the key pair" || bad "no log line about the backup key pair"
+  grep -q 'AGE-SECRET-KEY' <<<"$log" && bad "a private key is in the log" || ok "no private key in the log"
+  # The key through a pipe, so it is on no command line.
+  grep -qF -f <(peek 'tail -n 1 /install/secrets/backup_identity') <<<"$log" && bad "the private key is in the log" || ok "the private key is not in the log"
+
   # sign_in <label>: the first admin signs in with the generated password (passed in the
   # environment of the subshell only, so it is on no command line and not in the install).
   sign_in() {
@@ -428,6 +506,19 @@ e2e_all() {
   }
   [[ -z "$password" ]] || sign_in "first start"
 
+  # The restore exactly as docs/wiki/Backups.md says, with the generated key on standard input.
+  echo "==> e2e: restore as the wiki says (docker compose run --rm -T backup restore --replace ...)"
+  if [[ -n "$dump" ]]; then
+    "${e2e[@]}" stop app >/dev/null 2>&1 || bad "stop app"
+    if peek 'cat /install/secrets/backup_identity' | "${e2e[@]}" run --rm -T backup restore --replace "daily/$dump" >/dev/null 2>&1; then
+      ok "restored daily/$dump over the running install"
+    else
+      bad "the restore of daily/$dump failed"
+    fi
+    "${e2e[@]}" up -d --wait --wait-timeout 120 || bad "start after the restore"
+    [[ -z "$password" ]] || sign_in "after the restore"
+  fi
+
   echo "==> e2e: restart keeps the key"
   "${e2e[@]}" up -d --wait --wait-timeout 120 --force-recreate app || bad "restart"
   [[ "$(peek 'cat /install/secrets/secret_key')" == "$key" ]] && ok "same secret_key after a restart" || bad "secret_key changed"
@@ -437,8 +528,9 @@ e2e_all() {
 
   echo "==> e2e: update (every container removed and created again; the folders stay)"
   "${e2e[@]}" down >/dev/null 2>&1 || bad "down"
-  "${e2e[@]}" up -d --wait --wait-timeout 120 app || bad "update"
+  "${e2e[@]}" up -d --wait --wait-timeout 120 || bad "update"
   [[ -z "$password" ]] || sign_in "after the update: account and database password kept"
+  [[ "$(peek 'cat /install/secrets/backup_recipient')" == "$recipient" ]] && ok "same backup key pair after the update" || bad "the backup key pair changed"
 
   # Plain HTTP at a private address, as the install guide says (a `.env` with PUBLIC_URL), at the app's
   # own address on the `web` network (private, the last of E2E_SUBNET). compose.yaml's default
@@ -523,12 +615,14 @@ throwaway_start() {
 throwaway_remove() {
   trap - EXIT INT TERM
   [[ -n "${THROWAWAY:-}" ]] || return 0
-  docker rm -fv "$THROWAWAY-app" "$THROWAWAY-curl" "$THROWAWAY-db" >/dev/null 2>&1 || true
+  docker rm -fv "$THROWAWAY-app" "$THROWAWAY-curl" "$THROWAWAY-backup" "$THROWAWAY-db2" "$THROWAWAY-db" >/dev/null 2>&1 || true
   THROWAWAY=
 }
 
-throwaway_sql() { # <query>
-  docker exec "$THROWAWAY-db" psql -X -q -A -t -v ON_ERROR_STOP=1 -U kalibri -d kalibri -c "$1"
+throwaway_sql() { # <query>; THROWAWAY_PORT=5433: restore-check's second database
+  local container="$THROWAWAY-db"
+  [[ "${THROWAWAY_PORT:-5432}" == 5432 ]] || container="$THROWAWAY-db2"
+  docker exec "$container" psql -X -q -A -t -v ON_ERROR_STOP=1 -U kalibri -d kalibri -p "${THROWAWAY_PORT:-5432}" -c "$1"
 }
 
 # Cuts what could quote a value of a row out of error messages.
@@ -537,8 +631,9 @@ hide_values() {
     -e 's/(invalid input|out of range|too long|malformed)([^:]*): .*/\1\2: (value hidden)/' -e 's/^/       /'
 }
 
-# throwaway_app <image>: (re)starts the app with this image on the database and waits
-# until it is healthy (at most 120 s). On failure its errors are in APP_ERROR.
+# throwaway_app <image> [database port]: (re)starts the app with this image on the
+# database (5432; restore-check's second one is 5433) and waits until it is healthy (at
+# most 120 s). On failure its errors are in APP_ERROR.
 # REQUIRE_SECOND_FACTOR=off: the check is about the data; the second factor has its own tests.
 throwaway_app() {
   local state="" i log
@@ -551,7 +646,7 @@ throwaway_app() {
   docker run -d --name "$THROWAWAY-app" --network "container:$THROWAWAY-db" \
     --memory 256m --cpus 2 --pids-limit 128 --read-only --tmpfs /tmp:size=16m --cap-drop ALL \
     --security-opt no-new-privileges:true --ulimit core=0 --health-interval 2s \
-    -e DATABASE_URL=postgres://kalibri@127.0.0.1:5432/kalibri -e DATABASE_PASSWORD -e SECRET_KEY \
+    -e "DATABASE_URL=postgres://kalibri@127.0.0.1:${2:-5432}/kalibri" -e DATABASE_PASSWORD -e SECRET_KEY \
     -e INITIAL_ADMIN_PASSWORD -e PUBLIC_URL=http://localhost:8080 -e LOG_FORMAT=json \
     -e REQUIRE_SECOND_FACTOR=off \
     "$1" >/dev/null || { APP_ERROR="       docker could not start $1"; return 1; }
@@ -766,6 +861,211 @@ upgrade_check_baseline() { # <new image>
   return "$failed"
 }
 
+# --- Restore check (restore-check) --------------------------------------------------
+# The throwaway instance of upgrade-check (one network namespace, no network, no port),
+# plus the backup container, hardened as in compose.yaml, with its backup folder in
+# memory, and a second, empty database on port 5433 of the same namespace. The key pairs
+# are made for the run and live only in this script's memory; they reach a container
+# through a pipe, never on a command line or a disk.
+
+# One line "<table> <rows> <md5 of the rows in text form, sorted>" per table of public,
+# _sqlx_migrations included. Hashes and counts only: no value leaves the database.
+TABLE_DIGESTS_SQL="SELECT c.relname || ' ' || (xpath('/row/n/text()', query_to_xml(format(
+    'SELECT count(*) || '' '' || md5(coalesce(string_agg(t::text, E''\n'' ORDER BY t::text), '''')) AS n FROM %I.%I t',
+    n.nspname, c.relname), false, true, '')))[1]::text
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relkind = 'r' AND n.nspname = 'public' ORDER BY c.relname"
+
+table_digests() { # <database container> <port>
+  docker exec "$1" psql -X -q -A -t -v ON_ERROR_STOP=1 -U kalibri -d kalibri -p "$2" -c "$TABLE_DIGESTS_SQL"
+}
+
+# ./dev restore-check [app image] [backup image]: see the help.
+restore_check() {
+  local app_image="${1:-}" backup_image="${2:-}" failed=0 started=$SECONDS
+  if [[ -z "$app_image" ]]; then
+    image_build || return 1
+    app_image="$DEV_IMAGE"
+  fi
+  backup_image="${backup_image:-$DEV_BACKUP_IMAGE}"
+  restore_check_run "$app_image" "$backup_image" || failed=1
+  throwaway_remove
+  [[ $failed -eq 0 ]] || { echo "restore-check: FAILED ($((SECONDS - started)) s)" >&2; return 1; }
+  echo "restore-check: passed ($((SECONDS - started)) s)"
+}
+
+restore_check_run() { # <app image> <backup image>
+  local failed=0 url=http://localhost:8080 i out dump digests_before identity wrong_identity db_image
+  ok() { echo "  ok   $*"; }
+  bad() { echo "  FAIL $*" >&2; failed=1; }
+  # in_backup [docker exec flags...] -- <command...>: runs a command in the backup container.
+  in_backup() {
+    local flags=()
+    while [[ "$1" != -- ]]; do flags+=("$1"); shift; done
+    shift
+    docker exec ${flags[@]+"${flags[@]}"} "$THROWAWAY-backup" "$@"
+  }
+  # with_key <identity> [docker exec flags...] <command...>: in the backup container, with
+  # the private key on its standard input (a pipe: on no command line and no disk).
+  with_key() {
+    local key="$1"
+    shift
+    printf '%s\n' "$key" | docker exec -i "$@"
+  }
+  # restore_into_2 <identity> [restore arguments...]: kalibri-backup restore into the second database.
+  restore_into_2() {
+    local key="$1"
+    shift
+    with_key "$key" -e PGPORT=5433 "$THROWAWAY-backup" kalibri-backup restore "$@"
+  }
+
+  echo "==> restore-check: an instance with made-up data ($1)"
+  throwaway_start restore-check || return 1
+  if ! throwaway_app "$1"; then
+    printf '%s\n' "  FAIL the app does not start:" "$APP_ERROR" >&2
+    return 1
+  fi
+  throwaway_check upgrade-api.sh setup "$url" /state || return 1
+  # The app stops, so nothing changes between the dump and the comparison.
+  docker stop --time 10 "$THROWAWAY-app" >/dev/null
+  digests_before="$(table_digests "$THROWAWAY-db" 5432)" || return 1
+
+  echo "==> restore-check: the backup container ($2), a key pair made for this run"
+  identity="$(docker run --rm --network none --entrypoint age-keygen "$2" 2>/dev/null)" || return 1
+  wrong_identity="$(docker run --rm --network none --entrypoint age-keygen "$2" 2>/dev/null)" || return 1
+  export KALIBRI_BACKUP_RECIPIENTS DB_PASSWORD="$POSTGRES_PASSWORD"
+  KALIBRI_BACKUP_RECIPIENTS="$(printf '%s\n' "$identity" | docker run --rm -i --network none --entrypoint age-keygen "$2" -y)" || return 1
+  # As compose.yaml runs it: its user, read-only, no capabilities, limits; the backup
+  # folder is in memory here. Its own scheduler (`run`) makes the first dump.
+  docker run -d --name "$THROWAWAY-backup" --network "container:$THROWAWAY-db" \
+    --user 70:70 --read-only --cap-drop ALL --security-opt no-new-privileges:true --ulimit core=0 \
+    --memory 256m --pids-limit 64 --tmpfs /tmp:size=8m,mode=1777 \
+    --tmpfs /var/lib/postgresql:size=1m,uid=70,gid=70,mode=0700 --tmpfs /backup:size=64m,uid=70,gid=70,mode=0700 \
+    -e PGHOST=127.0.0.1 -e PGUSER=kalibri -e PGDATABASE=kalibri -e DB_PASSWORD \
+    -e KALIBRI_BACKUP_RECIPIENTS -e BACKUP_KEEP_DAILY=2 -e BACKUP_KEEP_MONTHLY=1 \
+    "$2" run >/dev/null || return 1
+  for (( i = 0; i < 60; i++ )); do
+    dump="$(in_backup -- sh -c 'ls daily 2>/dev/null' | grep -x 'kalibri-[0-9-]*\.dump\.age' | tail -n 1 || true)"
+    [[ -z "$dump" ]] || break
+    sleep 1
+  done
+  if [[ -z "$dump" ]]; then
+    bad "the backup made no dump at its start:"
+    docker logs --tail 10 "$THROWAWAY-backup" 2>&1 | hide_values >&2
+    return 1
+  fi
+  dump="daily/$dump"
+  ok "the backup's start made $dump"
+
+  echo "==> restore-check: the dump is not readable without the key"
+  [[ "$(in_backup -- head -c 21 "$dump")" == age-encryption.org/v1 ]] && ok "it starts with the age header" || bad "no age header"
+  # The archive's magic, SQL, and made-up values the instance holds: none of them in clear.
+  out="$(in_backup -- sh -c "grep -c -a -e PGDMP -e 'CREATE TABLE' -e 'COPY public' -e 'Upgrade check' -e upgrade-user -e 'Upgrade User' '$dump' || true")"
+  [[ "$out" == 0 ]] && ok "no PostgreSQL archive header, SQL or stored value in clear" || bad "$out lines with clear text"
+  out="$(in_backup -- stat -c '%a %u:%g' "$dump" /backup)"
+  [[ "$out" == $'600 70:70\n700 70:70' ]] && ok "the dump is mode 600 and the folder 700, both the backup's (70)" || bad "modes: ${out//$'\n'/, }"
+  in_backup -- age -d "$dump" >/dev/null 2>&1 && bad "age decrypts it without a key" || ok "no key: age refuses"
+  out="$(with_key "$wrong_identity" "$THROWAWAY-backup" kalibri-backup check "$dump" 2>&1)" \
+    && bad "another key opens it" || ok "another key: refused ($(tail -n 1 <<<"$out" | sed 's/^backup: //'))"
+  out="$(with_key "$identity" "$THROWAWAY-backup" kalibri-backup check "$dump" 2>&1)" \
+    && ok "the right key opens it: $(tail -n 1 <<<"$out" | sed 's/^backup: //')" || bad "the right key does not open it: $out"
+
+  echo "==> restore-check: never a plain or partial dump in the backup folder"
+  # (127.0.0.1 is trusted by the image's pg_hba.conf, so a wrong password would not fail here.)
+  in_backup -e PGDATABASE=no_such_database -- kalibri-backup now >/dev/null 2>&1 \
+    && bad "a dump of a missing database succeeded" || ok "a failing pg_dump (no such database) fails the dump"
+  in_backup -e KALIBRI_BACKUP_RECIPIENTS=age1notakey -- kalibri-backup now >/dev/null 2>&1 \
+    && bad "a dump to an invalid key succeeded" || ok "an invalid public key is refused"
+  # (A here-string could be a temporary file: the key goes through printf and a pipe.)
+  out="$(KALIBRI_BACKUP_RECIPIENTS="$(printf '%s\n' "$identity" | tail -n 1)" in_backup -e KALIBRI_BACKUP_RECIPIENTS -- kalibri-backup now 2>&1)" \
+    && bad "a private key given as recipient was accepted" || ok "a private key given as recipient is refused"
+  printf '%s\n' "$out" | grep -qF -f <(printf '%s\n' "$identity" | tail -n 1) \
+    && bad "the refusal shows the private key" || ok "the refusal does not show the key"
+  # Old dumps (encrypted made-up bytes) for the retention: 2 daily and 1 monthly are kept.
+  in_backup -- sh -c 'for d in 2020-01-01 2020-01-02 2020-01-03; do echo x | age -r "$KALIBRI_BACKUP_RECIPIENTS" -o daily/kalibri-$d.dump.age; done
+    for m in 2020-01 2020-02; do echo x | age -r "$KALIBRI_BACKUP_RECIPIENTS" -o monthly/kalibri-$m.dump.age; done' || bad "could not add old dumps"
+  in_backup -- kalibri-backup now >/dev/null 2>&1 && ok "a second dump (kalibri-backup now)" || bad "kalibri-backup now failed"
+  out="$(in_backup -- sh -c 'ls daily monthly' | grep -c 'kalibri-' || true)"
+  if [[ "$(in_backup -- sh -c 'ls daily | head -n 1; ls monthly | wc -l')" == $'kalibri-2020-01-03.dump.age\n1' && "$out" == 3 ]]; then
+    ok "retention: the newest 2 daily and 1 monthly dump kept, older ones removed"
+  else
+    bad "retention: $(in_backup -- sh -c 'ls daily monthly' | tr '\n' ' ')"
+  fi
+  out="$(in_backup -- sh -c 'find /backup -type f | while read -r f; do [ "$(head -c 21 "$f")" = age-encryption.org/v1 ] || echo "$f"; done; find /backup -name "*.partial"')"
+  [[ -z "$out" ]] && ok "every file in the backup folder is age-encrypted; no partial file" || bad "not encrypted or partial: ${out//$'\n'/ }"
+  out="$(in_backup -- find /tmp -type f | sort | tr '\n' ' ')"
+  [[ "$out" == "/tmp/backup-status /tmp/recipients " ]] && ok "/tmp (memory) holds only the public keys and the status" || bad "/tmp holds: $out"
+  in_backup -- kalibri-backup health >/dev/null && ok "the health check says ok" || bad "the health check fails after a good dump"
+
+  echo "==> restore-check: restore into an empty database"
+  # A second PostgreSQL (the install's image) in the same namespace, on port 5433.
+  db_image="$(sed -n 's/^ *image: \(postgres:.*\)$/\1/p' deploy/compose.yaml | sed -n 1p)"
+  docker run -d --name "$THROWAWAY-db2" --network "container:$THROWAWAY-db" --log-driver none \
+    --memory 512m --cpus 2 --pids-limit 200 --shm-size 128m \
+    -e POSTGRES_USER=kalibri -e POSTGRES_DB=kalibri -e POSTGRES_PASSWORD "$db_image" -c port=5433 >/dev/null || return 1
+  for (( i = 0; i < 60; i++ )); do
+    docker exec "$THROWAWAY-db2" pg_isready -q -h 127.0.0.1 -p 5433 -U kalibri -d kalibri 2>/dev/null && break
+    sleep 1
+  done
+  restore_into_2 "$wrong_identity" "$dump" >/dev/null 2>&1 \
+    && bad "a restore with another key succeeded" || ok "a restore with another key is refused"
+  [[ -z "$(table_digests "$THROWAWAY-db2" 5433)" ]] && ok "... and the database stays empty" || bad "the refused restore changed the database"
+  if out="$(restore_into_2 "$identity" "$dump" 2>&1)"; then
+    ok "$(tail -n 1 <<<"$out" | sed 's/^backup: //; s/\. Start.*//')"
+  else
+    bad "the restore failed:"
+    hide_values <<<"$out" >&2
+    return 1
+  fi
+  restore_compare "$digests_before" "$(table_digests "$THROWAWAY-db2" 5433)" || failed=1
+  THROWAWAY_PORT=5433 check_constraints || failed=1
+  restore_into_2 "$identity" "$dump" >/dev/null 2>&1 \
+    && bad "a restore over a filled database succeeded" || ok "a restore over a filled database is refused without --replace"
+
+  echo "==> restore-check: the app on the restored database"
+  if throwaway_app "$1" 5433; then
+    ok "healthy"
+    throwaway_check upgrade-api.sh verify "$url" /state || failed=1
+  else
+    printf '%s\n' "  FAIL the app does not start on the restored database:" "$APP_ERROR" >&2
+    failed=1
+  fi
+  restore_into_2 "$identity" --replace "$dump" >/dev/null 2>&1 \
+    && bad "a restore while the app runs succeeded" || ok "a restore while the app uses the database is refused"
+  docker stop --time 10 "$THROWAWAY-app" >/dev/null 2>&1 || true
+  if out="$(restore_into_2 "$identity" --replace "$dump" 2>&1)"; then
+    ok "restore --replace over the used database"
+    [[ "$(table_digests "$THROWAWAY-db2" 5433)" == "$digests_before" ]] && ok "... gives the dumped state again" || bad "--replace did not give the dumped state"
+    out="$(in_backup -- sh -c 'ls before-restore' 2>&1)"
+    if [[ "$out" == kalibri-*.dump.age ]] && [[ "$(in_backup -- head -c 21 "before-restore/$out")" == age-encryption.org/v1 ]]; then
+      ok "the state before was kept, encrypted (before-restore/$out)"
+    else
+      bad "no encrypted copy of the state before: $out"
+    fi
+  else
+    bad "restore --replace failed:"
+    hide_values <<<"$out" >&2
+  fi
+  return "$failed"
+}
+
+# restore_compare <digests before> <digests after>: the same tables with the same rows.
+restore_compare() {
+  local table before after bad=0 rows=0
+  [[ -n "$1" ]] || { echo "  FAIL no table in the dumped database" >&2; return 1; }
+  while read -r table before; do
+    after="$(awk -v t="$table" '$1 == t {print $2, $3}' <<<"$2")"
+    if [[ "$after" != "$before" ]]; then
+      echo "  FAIL $table: ${before%% *} rows before, ${after:-no table} after (or other contents)" >&2
+      bad=1
+    fi
+    rows=$((rows + ${before%% *}))
+  done <<<"$1"
+  [[ "$(count_lines "$1")" == "$(count_lines "$2")" ]] || { echo "  FAIL the restored database has other tables" >&2; bad=1; }
+  (( bad == 1 )) || echo "  ok   the same $(count_lines "$1") tables, $rows rows, the same contents (compared by hash)"
+  return "$bad"
+}
+
 # ./dev ci: the gate, short or full (see the help). Every step is a ./dev command of its
 # own, so its errors end it whatever this function does with the result.
 CI_KIND=short CI_KEEP=0 CI_FAILED="" CI_TIMES="" CI_TEST_S=0
@@ -817,9 +1117,9 @@ ci_all() {
   if [[ "$CI_FAILED" != *"production image"* ]]; then
     ci_step "upgrade-check" test upgrade-check "" "$DEV_IMAGE"
     ci_step "e2e" test e2e
+    ci_step "restore-check" test restore-check "$DEV_IMAGE" "$DEV_BACKUP_IMAGE"
   fi
   # Later steps of concept/build-plan.md join here, the slowest last:
-  #   M0.15  ci_step "restore-check" test restore-check
   #   M0.16  browser tests in e2e: a selection by change in the short run, all with --full
 
   echo
@@ -1050,7 +1350,7 @@ lock_paths
 # Heavy commands run in a child process while this one holds the lock, so a command's
 # own traps cannot remove the lock's release.
 case "$cmd" in
-  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|image|e2e|upgrade-check|ci)
+  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|image|e2e|upgrade-check|restore-check|ci)
     if [[ -z "${KALIBRI_NO_LOCK:-}" && -z "${KALIBRI_HEAVY_LOCK_HELD:-}" ]]; then
       if [[ "$cmd" == fmt ]] && fmt_ready; then
         # A lock of this checkout only: two fmt runs must not rewrite the same files.
@@ -1120,7 +1420,7 @@ case "$cmd" in
   image)  image_build ;;
   e2e)    e2e_all ;;
   upgrade-check) upgrade_check "$@" ;;
-  restore-check) later M0.15 ;;
+  restore-check) restore_check "$@" ;;
   help|-h|--help) usage ;;
   *)      echo "Unknown command: $cmd" >&2; echo >&2; usage >&2; exit 1 ;;
 esac

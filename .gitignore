@@ -19,6 +19,7 @@ local/
 *.age
 secrets/
 recovery-kit*
+kalibri-backup-key*
 
 # Runtime data of an install next to its compose.yaml
 /deploy/postgres/

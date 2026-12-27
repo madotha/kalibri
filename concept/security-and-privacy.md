@@ -395,9 +395,52 @@ blocked). Only switches with the careful default:
 | Why asymmetric | The server only needs the public key. A thief with the server's backup folder cannot read the dumps (T1), and backups can be copied to a place that is not trusted |
 | Retention | 30 daily and 12 monthly, as in Gefuel |
 | Where | `backup/` next to `compose.yaml` (bind mount, mode 0700). The guide says: copy it to another machine, and keep the recovery kit somewhere else again |
-| Restore | Into an emptied database, never over a filled one; `kalibri admin restore-check` and a wiki page; `./dev restore-check` proves the whole path in CI with made-up data, including "without data key" |
+| Restore | Into an emptied database, never over a filled one; `kalibri-backup check` and `restore` in the backup image and a wiki page; `./dev restore-check` proves the whole path in CI with made-up data, including "without data key" (that part with M1.1) |
 | Updates | The previous release must start on the updated database (`./dev upgrade-check`), as in Gefuel |
 | Export in the app | A personal copy, not a backup: it holds one inventory, no accounts and no settings |
+
+Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted):
+
+- Image: the install's PostgreSQL image (same tag and digest as `db`, so `pg_dump` matches the server) plus `age`
+  (the release archive of a pinned version, checked against its SHA-256 in the Dockerfile, for amd64 and arm64) and
+  the script `kalibri-backup` (`deploy/docker/backup.sh`). Built by `./dev image` as `kalibri-backup:dev`, published
+  with the app image (M0.19). `init` uses it too, for `age-keygen`.
+- Never in clear on a disk: `pg_dump --format=custom` is piped straight into `age`, whose output goes to a hidden
+  `.<name>.partial` in the target folder and is renamed only when the pipe succeeded and the file starts with the age
+  header; a failed or interrupted one is removed (at the latest at the next start). The container's root file
+  system is read-only and `/tmp` is in memory, so there is no other place a clear dump could land. A copy (the
+  monthly one) is made from the encrypted file.
+- Key pair: made once by `init` when `KALIBRI_BACKUP_RECIPIENTS` is empty and `secrets/backup_recipient` does not
+  exist: `secrets/backup_identity` (private, mode 0400, owner the app) and `secrets/backup_recipient` (public, 0444).
+  Never replaced; deleting the private key once it is stored is safe. The backup container mounts `secrets/`
+  read-only and runs as uid 70: it can read `db_password` (owner 70) and the public key, not `secret_key`, the private
+  key or (M1.1) the data key. The app can read the private key, for the recovery kit of M1.1. *Why `init` and not the
+  backup: only `init` may write to `secrets/`, and the backup should never hold the private key.*
+- Threat model: a stolen backup folder, or a copy of it on an untrusted machine, opens nothing (T1). A stolen server
+  still holds the private key until the admin removes it; its live database holds the same data anyway, but the
+  key would also open every older copy elsewhere, so the wiki (and from M1.1 the wizard) asks to store it away and
+  delete the file.
+- The pair is post-quantum (ML-KEM-768 + X25519, `age-keygen`'s default in the pinned age 1.4.0): the dumps are meant to be
+  copied to other places and kept for a year. Own recipients may be classic keys; age refuses a mix of both.
+  `KALIBRI_BACKUP_RECIPIENTS` takes comma-separated public keys; a private key given there is refused without being
+  shown.
+- Schedule and retention: a dump at the start when none from the last 24 hours exists, then daily at `BACKUP_HOUR`
+  (UTC, default 3); `BACKUP_KEEP_DAILY` 30 and `BACKUP_KEEP_MONTHLY` 12 (the first dump of a month; 0 keeps none). The
+  health check is unhealthy when the last dump failed or the newest is older than 26 hours.
+- Files and folder: the dumps are mode 0600, the folder 0700, both owned by uid 70 (PostgreSQL's user in the image).
+  No backup group: the files are copied with `sudo`, and a group would only widen who can delete them.
+- Restore: `kalibri-backup restore [--replace] <file>` with the private key on standard input (kept in memory, never
+  in a file or log). It checks first, changing nothing: the key opens the whole archive, and no other connection
+  uses the database (the app is stopped). Without `--replace` only into a database without tables; with it, the
+  current state is first dumped, encrypted, to `before-restore/`, then the database is dropped and created again.
+  `pg_restore --single-transaction --exit-on-error --no-owner --no-privileges`: all or nothing, and the dump fits
+  any role name. `kalibri-backup check <file>` only decrypts and lists the archive. These replace the
+  `kalibri admin restore-check` named earlier: the app image has no PostgreSQL tools, the backup image has them.
+- Classes: no new column. The backup private key is a secret of the instance like `secret_key` (never logged,
+  never in the repository; `repo-check.sh` also finds post-quantum `AGE-SECRET-KEY-PQ-1` keys); the public key is
+  not secret. A dump holds everything, class A only in its encrypted form (M1.1).
+- Not in M0.15: the recovery kit in the wizard (M1.1, 3.3), which will carry this private key together with the data
+  key's recovery code and ask to delete `secrets/backup_identity`. Until then the wiki shows `sudo cat` on the host.
 
 ## 6. On the screen and on the device
 

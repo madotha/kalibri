@@ -11,3 +11,5 @@ services:
       start_interval: 1s
   db:
     healthcheck: *quick-start
+  backup:
+    healthcheck: *quick-start

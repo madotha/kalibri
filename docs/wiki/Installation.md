@@ -1,10 +1,11 @@
 # Installation
 
-Kalibri runs as two containers (the app and PostgreSQL) with Docker Compose, on amd64 and arm64: a PC, a small ARM
-board or a NAS with Docker will do.
+Kalibri runs as three containers (the app, PostgreSQL and the nightly encrypted backup) with Docker Compose, on amd64
+and arm64: a PC, a small ARM board or a NAS with Docker will do.
 
-> **Before the first release (0.1.0)** there is no published image yet. Build it from a clone of the repository first,
-> see [Build the image yourself](#build-the-image-yourself), and set `KALIBRI_IMAGE` as described there.
+> **Before the first release (0.1.0)** there are no published images yet. Build them from a clone of the repository
+> first, see [Build the images yourself](#build-the-images-yourself), and set `KALIBRI_IMAGE` and
+> `KALIBRI_BACKUP_IMAGE` as described there.
 
 ## Before you start: encrypt the disk
 
@@ -31,9 +32,13 @@ docker compose logs app | grep "KALIBRI FIRST RUN"     # the password of the fir
 Open <http://localhost:8080> and sign in as `admin` with that password; you choose a new one right away. On a server
 without a browser, forward the port first: `ssh -L 8080:localhost:8080 <server>`.
 
-No settings file is needed: the database password and `SECRET_KEY` are generated at the first start. The app answers on
-`127.0.0.1:8080` only, so nothing is reachable from other machines until you decide otherwise (see
-[Reach it from other devices](#reach-it-from-other-devices)).
+No settings file is needed: the database password, `SECRET_KEY` and the key pair for the backups are generated at the
+first start. The app answers on `127.0.0.1:8080` only, so nothing is reachable from other machines until you decide
+otherwise (see [Reach it from other devices](#reach-it-from-other-devices)).
+
+**Then store the backup key:** the first start also wrote the first encrypted backup, and only the private key in
+`secrets/backup_identity` opens it. Keep it in your password manager or on paper and then delete the file, as
+[Backups](Backups.md#keep-the-private-key) describes.
 
 ### Try it at an IP address, without HTTPS
 
@@ -76,14 +81,15 @@ docker compose exec app kalibri admin help                     # all commands
 
 ## What is stored where
 
-Everything the install keeps is in two folders next to `compose.yaml`:
+Everything the install keeps is in three folders next to `compose.yaml`:
 
 | Folder | What | Back it up? |
 |---|---|---|
-| `postgres/` | The database | Yes, as a dump of the database |
-| `secrets/` | `db_password` and `secret_key`, generated unless set in `.env` | **Yes, together with the database** |
+| `postgres/` | The database | Through the dumps in `backup/` |
+| `backup/` | The nightly dumps, encrypted ([Backups](Backups.md)) | **Copy it to another machine** |
+| `secrets/` | `db_password`, `secret_key`, the backup key pair (`backup_identity`, `backup_recipient`), generated unless set in `.env` | `secret_key` **together with the dumps**; the private key `backup_identity` **away from them**, then delete it here |
 
-The folders belong to the containers' users (PostgreSQL: 70, the app: 65532); read them with `sudo`.
+The folders belong to the containers' users (PostgreSQL and the backup: 70, the app: 65532); read them with `sudo`.
 
 `secret_key` protects the second factor (the secrets of authenticator apps and the recovery codes) in the database.
 Without it no such code works any more, and every user has to set up the second factor again.
@@ -156,22 +162,28 @@ network on your host, set `KALIBRI_SUBNET` or `KALIBRI_INTERNAL_SUBNET` in `.env
 Leave `compose.yaml` as it is, so you can replace it with the one of a newer release. Put changes, such as another
 network for your proxy, into a file `compose.override.yaml` next to it, which Docker Compose reads by itself.
 
-## Build the image yourself
+## Build the images yourself
 
 From a clone of the repository:
 
 ```
 docker build -f deploy/docker/Dockerfile -t kalibri:local .
+docker build -f deploy/docker/backup.Dockerfile -t kalibri-backup:local deploy/docker
 ```
 
-Set `KALIBRI_IMAGE=kalibri:local` in `.env` and start it as above. The clone's `deploy/compose.yaml` and
+Set `KALIBRI_IMAGE=kalibri:local` and `KALIBRI_BACKUP_IMAGE=kalibri-backup:local` in `.env` and start it as above. The clone's `deploy/compose.yaml` and
 `deploy/.env.example` are the same files as `compose.yaml` and `env.example` of a release.
 
 ## How the containers are secured
 
 They run with a read-only root file system, without capabilities and without a way to gain privileges, with memory and
-process limits, and not as root. The app's image has no shell. The database is not published, and its network has no
-way out. The app stores nothing on disk but a generated `secret_key`.
+process limits, and not as root. The app's image has no shell. The database and the backup are not published, and
+their network has no way out. The app stores nothing on disk but a generated `secret_key`; the backup writes only to
+`backup/`, and only encrypted dumps. It cannot read `secret_key` or the private backup key.
+
+## Backups
+
+See [Backups](Backups.md): what is saved and when, keeping the key, copying the dumps elsewhere, and the restore.
 
 ## Update
 

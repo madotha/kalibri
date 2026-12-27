@@ -11,9 +11,14 @@ In the folder with `compose.yaml`:
 docker compose pull && docker compose up -d
 ```
 
-The app updates its database by itself when it starts. Your `.env` and the folders `postgres/` and `secrets/` stay as
-they are. A copy of the database right before is a good idea; the page on backups describes how (it comes with the
-backup service).
+The app updates its database by itself when it starts. Your `.env` and the folders `postgres/`, `secrets/` and
+`backup/` stay as they are. A dump right before is a good idea:
+
+```
+docker compose exec backup kalibri-backup now
+```
+
+See [Backups](Backups.md) for the restore.
 
 If you built the image yourself (`KALIBRI_IMAGE=kalibri:local`), there is nothing to pull: build it again from the
 updated clone, then run `docker compose up -d`.
@@ -49,4 +54,4 @@ has updated. To go back one release, set the version and start again:
 docker compose up -d
 ```
 
-Going back further is not checked; restore a copy of the database from that time instead.
+Going back further is not checked; [restore a dump](Backups.md#restore-a-dump) from that time instead.

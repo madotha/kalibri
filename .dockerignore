@@ -10,6 +10,7 @@
 *.age
 secrets/
 recovery-kit*
+kalibri-backup-key*
 # Version control, editor files, local worktrees
 .git
 .claude

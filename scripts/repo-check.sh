@@ -60,7 +60,7 @@ done < "$tmp/sheets"
 
 # 1. Secrets
 scan "private key" '-----BEGIN [A-Z ]*PRIVATE KEY-----'
-scan "age secret key" 'AGE-SECRET-KEY-1[0-9A-Z]{20,}'
+scan "age secret key" 'AGE-SECRET-KEY-(PQ-)?1[0-9A-Z]{20,}'
 scan "token in a well-known format" \
   '(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{32,}'
 # name = value with a long value; the documented placeholders (change-me, example, ...) and

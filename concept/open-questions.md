@@ -34,7 +34,7 @@ Asked in German; the English is for the repository. A follow-up was sent on 2026
 | O-4 | Copy from Gefuel's current `main` or from an older, smaller state? | Current `main`, cut down part by part | M0.2 |
 | O-5 | Licence AGPL-3.0-or-later with name and logo excluded, as Gefuel? | Yes | M0.1 |
 | O-7 | Sessions end after 7 days without use and 30 days at most: acceptable for the friend? | Keep | M0.8 |
-| O-8 | Encrypted backups with `age` and a generated key pair, private key in the recovery kit: acceptable extra step in the wizard for a user who installs it himself? | Yes; the wizard explains it in three sentences | M0.15 |
+| O-8 | Encrypted backups with `age` and a generated key pair, private key in the recovery kit: acceptable extra step in the wizard for a user who installs it himself? | Yes; the wizard explains it in three sentences. Built in M0.15 without the wizard part: the kit is one file for both keys (M1.1), the three sentences are in [flows.md](flows.md) | M0.15, M1.1 |
 | O-11 | Should the app's name and icon on the phone be neutral (nothing that says "weapons")? | Yes; see [design/](design/) | M0.17 |
 | O-14 | GitHub: issues open to the public from the start? | Yes, with a template that forbids real data; private vulnerability reporting on | M0.19 |
 | O-16 | Who installs and updates on the friend's server: he alone with the wiki, or the owner with him the first time? The owner should not keep access to that server | He installs with the wiki page, the owner at hand; no remote access for the owner | M0.19 |

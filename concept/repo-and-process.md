@@ -43,7 +43,7 @@ deploy/
   compose.dev.yaml    dev stack and tool containers
   compose.e2e.yaml    overlay for ./dev e2e
   .env.example        settings of an install (release asset env.example)
-  docker/             Dockerfile, backup.Dockerfile, rust.dev.Dockerfile, node.dev.Dockerfile
+  docker/             Dockerfile, backup.Dockerfile with backup.sh, rust.dev.Dockerfile, node.dev.Dockerfile
 .github/workflows/    checks, image, release, rebuild, wiki
 concept/              this concept (source of truth)
 docs/                 logos; wiki/: the pages of the GitHub wiki; screenshots/
@@ -78,6 +78,7 @@ local/
 *.age
 secrets/
 recovery-kit*
+kalibri-backup-key*
 
 # Runtime data of an install next to its compose.yaml
 /deploy/postgres/
@@ -161,11 +162,12 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `INITIAL_ADMIN_PASSWORD` | empty | Password of the first `admin` (must be changed at the first sign-in). Empty: a random one is printed once to the log. Ignored once there is an account |
 | `REQUIRE_SECOND_FACTOR` | unset | Unset: the instance setting decides (on by default); `off` forces it off for an instance that is local only |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_SIGNUP` | empty | Single sign-on; off unless the first three are set; sign-up `invited` |
-| `KALIBRI_BACKUP_RECIPIENTS` | empty | `age` public keys for the dumps; empty: a key pair is generated |
-| `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY` | `30`, `12` | |
+| `KALIBRI_BACKUP_RECIPIENTS` | empty | `age` public keys for the dumps, comma-separated; empty: `init` generates a key pair (`secrets/backup_identity`, `secrets/backup_recipient`) |
+| `BACKUP_HOUR` | `3` | Hour of the nightly dump (UTC, 0 to 23) |
+| `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY` | `30`, `12` | How many daily dumps, and first dumps of a month, are kept (`BACKUP_KEEP_MONTHLY=0`: none) |
 | `POSTGRES_PATH`, `BACKUP_PATH`, `SECRETS_PATH` | `./postgres`, `./backup`, `./secrets` | Bind mounts of an install |
 | `KALIBRI_SUBNET`, `KALIBRI_INTERNAL_SUBNET` | private ranges in `compose.yaml`, changeable | Explicit subnets of the install's networks `web` and `internal` |
-| `KALIBRI_VERSION`, `KALIBRI_IMAGE` | `0`, `ghcr.io/…/kalibri:<version>` | Image of the install: the tag follows the newest 0.x release; a full version pins it; `KALIBRI_IMAGE` names a self-built image |
+| `KALIBRI_VERSION`, `KALIBRI_IMAGE`, `KALIBRI_BACKUP_IMAGE` | `0`, `ghcr.io/…/kalibri:<version>`, `ghcr.io/…/kalibri-backup:<version>` | Images of the install: the tag follows the newest 0.x release; a full version pins it; `KALIBRI_IMAGE` and `KALIBRI_BACKUP_IMAGE` name self-built images |
 | `DEFAULT_LANGUAGE` | `de` | Language of the instance at the first start (`de` or `en`), for everyone who has not picked one; afterwards the instance setting decides |
 
 There is no key that turns on a third-party request.
@@ -210,7 +212,19 @@ release (the newest `vX.Y.Z` tag, image from GHCR or `UPGRADE_FROM_IMAGE`), fill
 (`scripts/upgrade-api.sh`), updates to this checkout and goes back again, as in Gefuel; until `0.1.0` exists it starts
 instead from the schema of the first migration (applied with `sqlx-cli`) filled by SQL, updates it and checks rows,
 constraints, instance settings and the two sessions, without a way back. Both remove everything they created,
-also on failure. The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
+also on failure. Since M0.15 `./dev image` also builds the backup image, `e2e` checks the `backup` service too (its
+hardening, the key pair made by `init` with owners and modes, the first dump at the start: mode, owner, age header,
+opened with the generated key; the private key and `secret_key` not readable by the backup container on a Linux
+host, no private key in the logs, the key pair kept by an update), and `restore-check` runs last: the throwaway
+instance of `upgrade-check` filled through its API, the backup container hardened as in `compose.yaml` with its folder
+in memory, a key pair made for the run (held in the script's memory, passed through pipes only). It checks that the
+dump is not readable without the key (age header; no archive header, SQL or stored value in clear; no key, another
+key refused), that no plain or partial file is ever in the backup folder (after good dumps and after a failing
+`pg_dump`, an invalid key, a private key given as recipient), the retention, the restore into an empty second
+database (same tables, row counts and contents by hash, valid constraints), the app on it (accounts, sessions,
+settings, invitations through the API), and that a restore with another key, over a filled database or while the
+app is connected is refused, and `--replace` keeps the state before, encrypted. "Without data key" joins with M1.1.
+The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
 the browser tests from M0.16, the API document and types from M0.9 (the document as a unit test in `test`), `actionlint` once there are workflows (M0.19).
 `./dev ci` stops at the first failure (`--keep-going` runs the rest), prints the time of each step, warns when the
 test time of a short run is above `DEV_CI_WARN_MIN` (15) and `DEV_CI_MOST_MIN` (20) minutes, and records the tree

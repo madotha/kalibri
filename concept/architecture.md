@@ -71,7 +71,7 @@ The friend runs the instance on his own server. Install and update must be simpl
 ### Install and update
 
 - Install: `compose.yaml` alone in an empty folder and `docker compose up -d`: no settings needed. The first start
-  generates `secrets/` (`db_password`, `secret_key`, `data_key`, the backup key pair), creates `postgres/` and
+  generates `secrets/` (`db_password`, `secret_key`, `data_key` from M1.1, the backup key pair), creates `postgres/` and
   `backup/` next to `compose.yaml`, and prints the first admin password once to the log. The app answers on
   `http://127.0.0.1:8080`.
 - Update: `docker compose pull && docker compose up -d`. The app migrates its database at the start. Instances
@@ -118,6 +118,14 @@ Built in M0.14 (ported from Gefuel 0.13.2):
 | Networks | `web` and `internal` with explicit private subnets (`KALIBRI_SUBNET`, `KALIBRI_INTERNAL_SUBNET`, documented as changeable); `TRUSTED_PROXIES` defaults to the `web` subnet, which is where a proxy on the host (through the bridge gateway) or in a container on `web` comes from |
 | Install, update | Install: `compose.yaml` alone, `docker compose up -d`. Update: `docker compose pull && docker compose up -d`. The image tag `0` follows the newest 0.x release (`KALIBRI_VERSION`, `KALIBRI_IMAGE`) |
 
+Added in M0.15 ([security-and-privacy.md](security-and-privacy.md) 5):
+
+| Part | What |
+|---|---|
+| Backup image (`deploy/docker/backup.Dockerfile`) | The `db` image (same tag and digest) plus `age` 1.4.0 (release archive pinned by SHA-256 per architecture, fetched in a pinned curl stage) and `kalibri-backup` (`deploy/docker/backup.sh`); user `70:70`; built by `./dev image` as `kalibri-backup:dev`; `KALIBRI_BACKUP_IMAGE` names another (tag `0` and `KALIBRI_VERSION` as the app) |
+| `init` | Now runs the backup image (for `age-keygen`); also gives `backup/` to `70:70` mode 700 and makes the backup key pair once (`secrets/backup_identity` 0400 and `secrets/backup_recipient` 0444, both owned by the app) unless `KALIBRI_BACKUP_RECIPIENTS` is set |
+| `backup` | `read_only`, `tmpfs` for `/tmp` (8 MB) and for `/var/lib/postgresql` (the base image declares a volume there; the tmpfs keeps Docker from making an anonymous one), `cap_drop: [ALL]`, `no-new-privileges`, user `70`, no core dumps, 256 MB, 64 processes; only on `internal`, no port; `backup/` its only writable folder, `secrets/` read-only; health check `kalibri-backup health` |
+
 ## 4. Backend
 
 | Topic | Decision |
@@ -132,7 +140,7 @@ Built in M0.14 (ported from Gefuel 0.13.2):
 | Import | XLSX read on the server with a read-only parser (`calamine`), in memory, with limits; the wizard's state lives in the browser, the server gets file + mapping and answers preview or result |
 | Export | CSV and XLSX (`rust_xlsxwriter`) streamed |
 | Jobs | In the app process on a timer: trash older than 30 days, ended sessions, audit entries older than 400 days |
-| Admin CLI | `kalibri admin …`: list the accounts, reset a password or second factor, list key slots, rotate keys, `restore-check` |
+| Admin CLI | `kalibri admin …`: list the accounts, reset a password or second factor, list key slots, rotate keys. Checking and restoring a dump is `kalibri-backup check` and `restore` in the backup image (M0.15), which has the PostgreSQL tools |
 
 ## 5. No offline mode, but drafts
 
