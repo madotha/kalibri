@@ -17,7 +17,11 @@ describe('messages', () => {
 			['instance_name', 'required', m.field_required()],
 			['instance_name', 'too_long', m.field_name_too_long()],
 			['instance_name', 'invalid', m.field_text_invalid()],
-			['default_language', 'unsupported', m.field_language_unsupported()]
+			['default_language', 'unsupported', m.field_language_unsupported()],
+			['password', 'incorrect', m.field_password_incorrect()],
+			['code', 'incorrect', m.field_code_incorrect()],
+			['code', 'locked', m.field_code_locked()],
+			['code', 'required', m.field_required()]
 		];
 		for (const [field, code, sentence] of pairs) {
 			expect(fieldMessage(field, code), `${field}:${code}`).toBe(sentence);
@@ -30,5 +34,21 @@ describe('messages', () => {
 			m.error_password_change_required()
 		);
 		expect(failureMessage({ kind: 'validation', errors: [] })).toBe('');
+	});
+
+	it('the second factor and its sign-in step have their sentences', () => {
+		expect(failureMessage({ kind: 'second_factor_required' })).toBe(
+			m.error_second_factor_required()
+		);
+		expect(failureMessage({ kind: 'step_up_required' })).toBe(m.error_step_up_required());
+		const signedOut = (code: string) => failureMessage({ kind: 'unauthorized', code });
+		expect(signedOut('totp_attempts_used_up')).toBe(m.error_totp_attempts_used_up());
+		expect(signedOut('totp_reset')).toBe(m.error_totp_reset());
+		expect(signedOut('unauthorized')).toBe(m.error_signed_out());
+		const problem = (code: string) =>
+			failureMessage({ kind: 'problem', status: 409, code, requestId: null });
+		expect(problem('totp_already_enabled')).toBe(m.error_totp_already_enabled());
+		expect(problem('totp_not_enabled')).toBe(m.error_totp_not_enabled());
+		expect(problem('totp_not_started')).toBe(m.error_totp_not_started());
 	});
 });

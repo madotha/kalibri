@@ -22,6 +22,7 @@ mod auth_routes;
 pub mod extract;
 mod health;
 pub mod me;
+pub mod totp;
 
 /// JSON bodies are small; anything bigger is refused.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -40,8 +41,8 @@ const BODY_LIMIT: usize = 64 * 1024;
     ),
     tags(
         (name = "instance", description = "Public information about this instance"),
-        (name = "auth", description = "Sign-in and sign-out"),
-        (name = "me", description = "The signed-in user's account, password and sessions"),
+        (name = "auth", description = "Sign-in, its second step and sign-out"),
+        (name = "me", description = "The signed-in user's account, password, second factor, step-up and sessions"),
         (name = "admin", description = "Instance administration (instance admins only)"),
     )
 )]
@@ -55,13 +56,23 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_routes::login))
 }
 
-/// Routes for any signed-in user. Each handler takes [`access::CurrentUser`];
-/// the guard refuses callers without a session even when one does not.
+/// Routes for any signed-in user. Each handler takes [`access::CurrentUser`]
+/// (or [`access::StepUp`]); the guard refuses callers without a session even
+/// when one does not. Two exceptions take the session as it is: the code step
+/// of a sign-in (`auth_routes::login_totp`, only for a session waiting for its
+/// code, see `access::PENDING_SESSION_ROUTES`) and sign-out (either kind).
 fn authenticated() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(auth_routes::login_totp))
         .routes(routes!(auth_routes::logout))
         .routes(routes!(me::me))
         .routes(routes!(me::change_password))
+        .routes(routes!(me::step_up))
+        .routes(routes!(totp::status))
+        .routes(routes!(totp::setup))
+        .routes(routes!(totp::confirm))
+        .routes(routes!(totp::disable))
+        .routes(routes!(totp::renew_recovery_codes))
         .routes(routes!(me::sessions))
         .routes(routes!(me::end_other_sessions))
         .routes(routes!(me::revoke_session))
@@ -75,6 +86,7 @@ fn admin() -> OpenApiRouter<AppState> {
             admin::instance_settings,
             admin::update_instance_settings
         ))
+        .routes(routes!(admin::update_second_factor))
         .routes(routes!(admin::complete_setup))
 }
 

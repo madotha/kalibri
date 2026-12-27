@@ -1,5 +1,5 @@
-//! `audit_log`: sign-ins, sign-outs, the first run and password changes so far;
-//! later steps add their actions. Never secrets, never field contents.
+//! `audit_log`: sign-ins, sign-outs, the first run, password changes, second
+//! factors and step-ups so far; later steps add their actions. Never secrets, never field contents.
 //!
 //! The client address is stored in full for 30 days, then shortened to its network
 //! (IPv4 /24, IPv6 /48): long enough to see where failed sign-ins came from, not a
@@ -46,6 +46,25 @@ pub enum Action {
     InstanceSettingsChanged,
     /// The first-run wizard was finished.
     SetupCompleted,
+    /// The password was right; the sign-in waits for the second factor.
+    LoginTotpRequired,
+    /// A wrong, replayed or malformed second-factor code.
+    TotpFailed,
+    /// TOTP codes are refused after too many wrong ones (a recovery code or a
+    /// reset opens them again).
+    TotpLocked,
+    /// The user set up TOTP (detail: how many other sessions ended).
+    TotpEnabled,
+    /// The user switched TOTP off (detail: how many other sessions ended).
+    TotpDisabled,
+    /// The user replaced the recovery codes.
+    TotpRecoveryCodesRenewed,
+    /// An operator removed a user's second factor (`kalibri admin reset-totp`).
+    TotpReset,
+    /// A wrong password at a step-up.
+    PasswordCheckFailed,
+    /// The user proved who they are again (detail: the second factor used).
+    StepUp,
 }
 
 impl Action {
@@ -68,6 +87,15 @@ impl Action {
             Self::SessionEnded => "session_ended",
             Self::InstanceSettingsChanged => "instance_settings_changed",
             Self::SetupCompleted => "setup_completed",
+            Self::LoginTotpRequired => "login_totp_required",
+            Self::TotpFailed => "totp_failed",
+            Self::TotpLocked => "totp_locked",
+            Self::TotpEnabled => "totp_enabled",
+            Self::TotpDisabled => "totp_disabled",
+            Self::TotpRecoveryCodesRenewed => "totp_recovery_codes_renewed",
+            Self::TotpReset => "totp_reset",
+            Self::PasswordCheckFailed => "password_check_failed",
+            Self::StepUp => "step_up",
         }
     }
 }

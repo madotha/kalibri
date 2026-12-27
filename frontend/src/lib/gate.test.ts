@@ -9,6 +9,8 @@ const me = (overrides: Partial<Me> = {}): Me => ({
 	is_admin: true,
 	must_change_password: false,
 	setup_pending: false,
+	second_factor_enabled: false,
+	second_factor_setup_required: false,
 	language: null,
 	color_mode: 'system',
 	...overrides
@@ -47,6 +49,30 @@ describe('gate', () => {
 		expect(gate('/login', me(), null)).toBe('/');
 		expect(gate('/setup', me(), null)).toBe('/');
 		expect(gate('/password', me({ is_admin: false }), null)).toBe('/');
+	});
+
+	it('keeps an account that must set up its second factor on that page', () => {
+		const required = me({ is_admin: false, second_factor_setup_required: true });
+		expect(gate('/', required, null)).toBe('/second-factor');
+		expect(gate('/login', required, null)).toBe('/second-factor');
+		expect(gate('/setup', required, null)).toBe('/second-factor');
+		expect(gate('/second-factor', required, null)).toBeNull();
+		expect(gate('/', null, { kind: 'second_factor_required' })).toBe('/second-factor');
+		// A new password still comes first.
+		expect(gate('/second-factor', me({ ...required, must_change_password: true }), null)).toBe(
+			'/password'
+		);
+		// Once it is set up, the page is left.
+		expect(gate('/second-factor', me({ is_admin: false, second_factor_enabled: true }), null)).toBe(
+			'/'
+		);
+	});
+
+	it('lets the wizard set up the second factor for an admin on the first run', () => {
+		const first = me({ setup_pending: true, second_factor_setup_required: true });
+		expect(gate('/', first, null)).toBe('/setup');
+		expect(gate('/second-factor', first, null)).toBe('/setup');
+		expect(gate('/setup', first, null)).toBeNull();
 	});
 
 	it('stays put when the server cannot be reached or answers with an error', () => {

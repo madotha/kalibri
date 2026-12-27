@@ -14,16 +14,21 @@ use uuid::Uuid;
 
 use crate::{
     access::CurrentUser,
-    api::extract::{ApiJson, ApiPath},
+    api::{
+        extract::{ApiJson, ApiPath},
+        totp::{Checked, Factor, check_code, code_failed, locked},
+    },
     auth::{
-        SessionState,
+        AuthMethod, SessionState,
         attempt::{self, Attempt, Kind},
         password::{self, Verified},
+        second_factor_required,
         session::{ABSOLUTE_LIFETIME, Token, short_user_agent},
-        throttle::user_hash,
+        throttle::{totp_hash, user_hash},
         username,
     },
     client_ip::ClientIp,
+    config::Config,
     db::{self, audit::Action, users::Profile},
     error::{ApiError, ProblemDoc},
     web::AppState,
@@ -33,8 +38,9 @@ use crate::{
 pub const MAX_PASSWORD_FAILURES_PER_SESSION: i32 = 10;
 
 /// The signed-in user's own account. Later steps add what the app needs at its
-/// start (the second factor, the inventory).
+/// start (the inventory).
 #[derive(Debug, Serialize, ToSchema)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one account and session
 pub struct MeResponse {
     pub id: Uuid,
     pub username: String,
@@ -49,6 +55,11 @@ pub struct MeResponse {
     /// An instance admin, and the first-run wizard is not finished: the app
     /// shows the wizard.
     pub setup_pending: bool,
+    /// The account has a second factor (TOTP).
+    pub second_factor_enabled: bool,
+    /// The account must set up its second factor before anything else (the
+    /// instance requires one and it has none): the app shows the set-up.
+    pub second_factor_setup_required: bool,
 }
 
 /// The values of `color_mode` (the database allows only these), for the
@@ -62,8 +73,14 @@ pub enum ColorMode {
     Dark,
 }
 
-impl From<Profile> for MeResponse {
-    fn from(profile: Profile) -> Self {
+impl MeResponse {
+    /// `auth_method`: how the session was started (single sign-on leaves the
+    /// second factor to the provider).
+    #[must_use]
+    pub fn new(profile: Profile, config: &Config, auth_method: AuthMethod) -> Self {
+        let second_factor_setup_required = auth_method == AuthMethod::Password
+            && !profile.has_second_factor
+            && second_factor_required(config, profile.second_factor_required);
         Self {
             id: profile.id,
             username: profile.username,
@@ -73,11 +90,14 @@ impl From<Profile> for MeResponse {
             language: profile.language,
             color_mode: profile.color_mode,
             setup_pending: profile.setup_pending,
+            second_factor_enabled: profile.has_second_factor,
+            second_factor_setup_required,
         }
     }
 }
 
-/// `GET /me`.
+/// `GET /me`. Also answers while the second factor must be set up (the app
+/// reads `second_factor_setup_required` from it).
 #[utoipa::path(
     get,
     path = "/me",
@@ -95,7 +115,11 @@ pub async fn me(
     let profile = db::users::profile(&state.pool, user.id())
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    Ok(Json(profile.into()))
+    Ok(Json(MeResponse::new(
+        profile,
+        &state.config,
+        user.0.auth_method,
+    )))
 }
 
 /// One of the user's sessions (device and last use). Never the token or its hash.
@@ -238,6 +262,41 @@ pub struct ChangePassword {
     pub new_username: Option<String>,
 }
 
+/// The rules of a password change, before any password check (they need none
+/// and reveal nothing): the new username, if one is to be set, else `None`.
+async fn check_change(
+    state: &AppState,
+    profile: &db::users::Profile,
+    body: &ChangePassword,
+) -> Result<Option<String>, ApiError> {
+    let new_username = match body.new_username.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(_) if !profile.is_admin => return Err(ApiError::field("new_username", "not_allowed")),
+        Some(typed) => match username::canonical(typed) {
+            None => return Err(ApiError::field("new_username", "invalid")),
+            Some(name) if name == profile.username => None,
+            Some(name) => Some(name),
+        },
+    };
+    let username = new_username.as_deref().unwrap_or(&profile.username);
+    if let Err(rejected) = password::check_new(&body.new_password, username) {
+        return Err(ApiError::field("new_password", rejected.code()));
+    }
+    // Only admins get here; for them "taken" reveals nothing new. Checked
+    // again when renaming (a concurrent rename).
+    if let Some(name) = &new_username
+        && db::users::id_by_username(&state.pool, name)
+            .await?
+            .is_some()
+    {
+        return Err(ApiError::field("new_username", "taken"));
+    }
+    if body.current_password == body.new_password {
+        return Err(ApiError::field("new_password", "unchanged"));
+    }
+    Ok(new_username)
+}
+
 /// `POST /me/password`: a new password, typed with the current one. Ends every
 /// session of the user, including other devices, and starts a new one for this
 /// browser (new ID). The new password: 12 to 128 characters, not a common
@@ -268,32 +327,7 @@ pub async fn change_password(
     let profile = db::users::profile(&state.pool, user.id())
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    // Rules first: they need no password check and reveal nothing.
-    let new_username = match body.new_username.as_deref().map(str::trim) {
-        None | Some("") => None,
-        Some(_) if !profile.is_admin => return Err(ApiError::field("new_username", "not_allowed")),
-        Some(typed) => match username::canonical(typed) {
-            None => return Err(ApiError::field("new_username", "invalid")),
-            Some(name) if name == profile.username => None,
-            Some(name) => Some(name),
-        },
-    };
-    let username = new_username.as_deref().unwrap_or(&profile.username);
-    if let Err(rejected) = password::check_new(&body.new_password, username) {
-        return Err(ApiError::field("new_password", rejected.code()));
-    }
-    // Only admins get here; for them "taken" reveals nothing new. Checked
-    // again when renaming (a concurrent rename).
-    if let Some(name) = &new_username
-        && db::users::id_by_username(&state.pool, name)
-            .await?
-            .is_some()
-    {
-        return Err(ApiError::field("new_username", "taken"));
-    }
-    if body.current_password == body.new_password {
-        return Err(ApiError::field("new_password", "unchanged"));
-    }
+    let new_username = check_change(&state, &profile, &body).await?;
     // The strict rate limit comes before any password work.
     let limited = attempt::limit(&state, client, Kind::PasswordChange).await?;
     let stored = db::users::password_hash(&state.pool, user.id()).await?;
@@ -356,6 +390,11 @@ pub async fn change_password(
         short_user_agent(&headers).as_deref(),
     )
     .await?;
+    // The password alone is no step-up for an account with a second factor:
+    // the new session keeps the time of the last full proof.
+    if user.0.has_second_factor {
+        db::sessions::set_authenticated_at(&mut *tx, session_id, user.0.authenticated_at).await?;
+    }
     db::audit::record(
         &mut tx,
         Some(user.id()),
@@ -378,7 +417,7 @@ pub async fn change_password(
         .into_response())
 }
 
-/// Wrong password typed by a signed-in user (at a password change; later a
+/// Wrong password typed by a signed-in user (at a password change or a
 /// step-up): counted for the pauses and audited; the answer names `field` as
 /// `incorrect`. After [`MAX_PASSWORD_FAILURES_PER_SESSION`] in one session,
 /// the session ends (401, and the cookie is removed).
@@ -424,4 +463,121 @@ pub async fn wrong_password(
         Ok(false) => answer.into_response(),
         Err(error) => error.into_response(),
     }
+}
+
+/// No `Debug`: the password and the code must not end up in a log line.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StepUpRequest {
+    pub password: String,
+    /// A TOTP code or a recovery code; required when the account has a second
+    /// factor, ignored otherwise.
+    #[serde(default)]
+    pub code: Option<String>,
+}
+
+/// `POST /me/step-up`: the user proves again who they are (the password, and
+/// a TOTP or recovery code when the account has a second factor). For the
+/// next 10 minutes routes that need a fresh sign-in accept this session.
+/// Wrong passwords count like a wrong current password at a password change
+/// (also towards the 10 that end the session); wrong codes like the code step
+/// of a sign-in. Accounts of single sign-on (M0.12) renew it at their
+/// provider instead.
+#[utoipa::path(
+    post,
+    path = "/me/step-up",
+    tag = "me",
+    request_body = StepUpRequest,
+    responses(
+        (status = 204, description = "Confirmed: fresh for 10 minutes"),
+        (status = 401, description = "`unauthorized`: not signed in, or the session ended after too many wrong passwords", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`password_change_required`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`password`: `incorrect`; `code`: `required`, `incorrect`, `locked` (TOTP codes refused after 100 wrong ones: use a recovery code)", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 429, description = "`too_many_requests`: rate limit or pause; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 503, description = "`busy`: too many password checks at once; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn step_up(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    client: ClientIp,
+    ApiJson(body): ApiJson<StepUpRequest>,
+) -> Result<Response, ApiError> {
+    let id = user.id();
+    let has_second_factor = db::totp::is_enabled(&state.pool, id).await?;
+    let code = body
+        .code
+        .as_deref()
+        .map(str::trim)
+        .filter(|code| !code.is_empty());
+    if has_second_factor && code.is_none() {
+        return Err(ApiError::field("code", "required"));
+    }
+    let limited = attempt::limit(&state, client, Kind::PasswordCheck).await?;
+    let password_attempt = limited.begin(&state, user_hash(id), Some(id)).await?;
+    let stored = db::users::password_hash(&state.pool, id).await?;
+    let verified = password_attempt
+        .unless_error(
+            &state,
+            state
+                .auth
+                .hasher
+                .verify(&body.password, stored.as_deref())
+                .await,
+        )
+        .await?;
+    if verified == Verified::No {
+        return Ok(wrong_password(&state, &user, password_attempt, "password").await);
+    }
+    {
+        let mut conn = state.pool.acquire().await?;
+        password_attempt.succeeded(&mut conn).await?;
+    }
+    let mut tx = state.pool.begin().await?;
+    let factor = match code {
+        Some(code) if has_second_factor => {
+            let code_attempt = limited
+                .checking(Kind::Totp)
+                .begin(&state, totp_hash(id), Some(id))
+                .await?;
+            match check_code(&state, &mut tx, id, code).await? {
+                Checked::Accepted { factor, .. } => {
+                    code_attempt.succeeded(&mut tx).await?;
+                    Some(factor)
+                }
+                Checked::Wrong => {
+                    drop(tx);
+                    return Err(code_failed(
+                        &state,
+                        code_attempt,
+                        id,
+                        ApiError::field("code", "incorrect"),
+                    )
+                    .await);
+                }
+                Checked::Locked => {
+                    drop(tx);
+                    return Err(code_attempt.abandoned(&state, locked()).await);
+                }
+                // Switched off meanwhile: the password alone is the proof now.
+                Checked::NotEnabled => {
+                    code_attempt.abandoned(&state, ApiError::Unauthorized).await;
+                    None
+                }
+            }
+        }
+        _ => None,
+    };
+    db::sessions::stepped_up(&mut *tx, user.session_id()).await?;
+    db::audit::record(
+        &mut tx,
+        Some(id),
+        Action::StepUp,
+        Some(("session", user.session_id())),
+        Some(client.0),
+        json!({ "second_factor": factor.map(Factor::as_str) }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }

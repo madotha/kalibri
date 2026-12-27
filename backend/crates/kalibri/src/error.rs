@@ -40,6 +40,18 @@ pub enum ApiError {
     /// The session may only change the password (and sign out) until it does.
     #[error("password change required")]
     PasswordChangeRequired,
+    /// The account must set up its second factor first; until then the
+    /// session may only do that, change the password and sign out.
+    #[error("second factor required")]
+    SecondFactorRequired,
+    /// The route needs a fresh sign-in (step-up: the password, and the second
+    /// factor if the account has one, within the last 10 minutes).
+    #[error("step-up required")]
+    StepUpRequired,
+    /// A password step waiting for its second factor is over; the code says
+    /// why. The client signs in again from the start.
+    #[error("sign in again: {0}")]
+    SignInAgain(&'static str),
     /// Sign-in failed. The same answer for an unknown user, a wrong password, a
     /// disabled account and an account without a password.
     #[error("invalid credentials")]
@@ -102,10 +114,14 @@ impl ApiError {
         match self {
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::MalformedBody => StatusCode::BAD_REQUEST,
-            Self::Unauthorized | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
-            Self::CrossSite | Self::Forbidden | Self::PasswordChangeRequired => {
-                StatusCode::FORBIDDEN
+            Self::Unauthorized | Self::InvalidCredentials | Self::SignInAgain(_) => {
+                StatusCode::UNAUTHORIZED
             }
+            Self::CrossSite
+            | Self::Forbidden
+            | Self::PasswordChangeRequired
+            | Self::SecondFactorRequired
+            | Self::StepUpRequired => StatusCode::FORBIDDEN,
             Self::Conflict(_) | Self::VersionConflict(_) => StatusCode::CONFLICT,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -126,9 +142,11 @@ impl ApiError {
             Self::Unauthorized => "unauthorized",
             Self::Forbidden => "forbidden",
             Self::PasswordChangeRequired => "password_change_required",
+            Self::SecondFactorRequired => "second_factor_required",
+            Self::StepUpRequired => "step_up_required",
+            Self::SignInAgain(code) | Self::Conflict(code) => code,
             Self::InvalidCredentials => "invalid_credentials",
             Self::CrossSite => "cross_site",
-            Self::Conflict(code) => code,
             Self::VersionConflict(_) => "version_conflict",
             Self::NotFound => "not_found",
             Self::MethodNotAllowed => "method_not_allowed",
@@ -238,6 +256,9 @@ mod tests {
             ApiError::Unauthorized,
             ApiError::Forbidden,
             ApiError::PasswordChangeRequired,
+            ApiError::SecondFactorRequired,
+            ApiError::StepUpRequired,
+            ApiError::SignInAgain("totp_attempts_used_up"),
             ApiError::InvalidCredentials,
             ApiError::CrossSite,
             ApiError::Conflict("number_taken"),
@@ -264,6 +285,9 @@ mod tests {
                 "unauthorized",
                 "forbidden",
                 "password_change_required",
+                "second_factor_required",
+                "step_up_required",
+                "totp_attempts_used_up",
                 "invalid_credentials",
                 "cross_site",
                 "number_taken",

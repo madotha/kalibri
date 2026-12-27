@@ -1,6 +1,7 @@
 //! Deny by default (security-and-privacy 4.2): every route of the `OpenAPI`
 //! document is called without a session, with a forged cookie, as a user, as
-//! an admin, and with a session that must change its password. A new route is
+//! an admin, with a session that must change its password, one that must set
+//! up its second factor, and one waiting for its code. A new route is
 //! covered without touching this file; a new public route changes the fixed
 //! list below.
 
@@ -14,7 +15,9 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::common::{PASSWORD, Reply, auth_app, create_user, get_as, login, me, request};
+use crate::common::{
+    PASSWORD, Reply, auth_app, auth_app_with, create_user, get_as, login, me, request,
+};
 
 /// The only routes that answer without a session. Adding one is a visible,
 /// reviewed change to this list.
@@ -23,6 +26,23 @@ const PUBLIC: &[(&str, &str)] = &[("GET", "/api/v1/health"), ("POST", "/api/v1/a
 /// What a session that must change its password may still call.
 const PASSWORD_CHANGE: &[(&str, &str)] = &[
     ("POST", "/api/v1/me/password"),
+    ("POST", "/api/v1/auth/logout"),
+];
+
+/// What a password account that must set up its second factor may call.
+const SECOND_FACTOR_SETUP: &[(&str, &str)] = &[
+    ("GET", "/api/v1/me"),
+    ("POST", "/api/v1/me/password"),
+    ("POST", "/api/v1/auth/logout"),
+    ("POST", "/api/v1/me/step-up"),
+    ("GET", "/api/v1/me/totp"),
+    ("POST", "/api/v1/me/totp/setup"),
+    ("POST", "/api/v1/me/totp/confirm"),
+];
+
+/// What a session waiting for its TOTP code may call besides the public routes.
+const PENDING: &[(&str, &str)] = &[
+    ("POST", "/api/v1/auth/totp"),
     ("POST", "/api/v1/auth/logout"),
 ];
 
@@ -107,6 +127,18 @@ fn the_public_list_is_exactly_this() {
 #[test]
 fn the_password_change_list_is_exactly_this() {
     assert_eq!(kalibri::access::PASSWORD_CHANGE_ROUTES, PASSWORD_CHANGE);
+}
+
+#[test]
+fn the_second_factor_lists_are_exactly_this() {
+    assert_eq!(
+        kalibri::access::SECOND_FACTOR_SETUP_ROUTES,
+        SECOND_FACTOR_SETUP
+    );
+    assert_eq!(kalibri::access::PENDING_SESSION_ROUTES, PENDING);
+    let documented: BTreeSet<(String, String)> = operations().into_iter().collect();
+    assert!(set(SECOND_FACTOR_SETUP).is_subset(&documented));
+    assert!(set(PENDING).is_subset(&documented));
 }
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
@@ -196,6 +228,53 @@ async fn a_session_that_must_change_its_password_can_do_nothing_else(pool: PgPoo
         } else {
             assert_eq!(reply.status, StatusCode::FORBIDDEN, "{method} {path}");
             assert_eq!(reply.code(), "password_change_required", "{method} {path}");
+        }
+    }
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn a_session_that_must_set_up_its_second_factor_can_do_nothing_else(pool: PgPool) {
+    create_user(&pool, "admin", PASSWORD).await;
+    make_admin(&pool, "admin").await;
+    // The instance setting decides; it is on by default.
+    let app = auth_app_with(pool, &[("REQUIRE_SECOND_FACTOR", "")]);
+    let token = login(&app, "admin", PASSWORD).await;
+    for (method, path) in operations() {
+        if listed(PUBLIC, &method, &path) {
+            continue;
+        }
+        let reply = hit(&app, &method, &path, Some(&token)).await;
+        if listed(SECOND_FACTOR_SETUP, &method, &path) {
+            assert_ne!(reply.status, StatusCode::FORBIDDEN, "{method} {path}");
+            assert_ne!(reply.status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        } else {
+            assert_eq!(reply.status, StatusCode::FORBIDDEN, "{method} {path}");
+            assert_eq!(reply.code(), "second_factor_required", "{method} {path}");
+        }
+    }
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn a_password_step_waiting_for_its_code_can_reach_nothing_else(pool: PgPool) {
+    use crate::second_factor::{app_with, enrol, password_step};
+
+    create_user(&pool, "admin", PASSWORD).await;
+    make_admin(&pool, "admin").await;
+    let (app, clock) = app_with(&pool, &[]);
+    let token = login(&app, "admin", PASSWORD).await;
+    enrol(&app, &clock, &token).await;
+    let pending = password_step(&app, "admin").await;
+    for (method, path) in operations() {
+        if listed(PUBLIC, &method, &path) {
+            continue;
+        }
+        let reply = hit(&app, &method, &path, Some(&pending)).await;
+        if listed(PENDING, &method, &path) {
+            assert_ne!(reply.status, StatusCode::FORBIDDEN, "{method} {path}");
+            assert_ne!(reply.status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        } else {
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{method} {path}");
+            assert_eq!(reply.code(), "unauthorized", "{method} {path}");
         }
     }
 }

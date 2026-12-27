@@ -4,6 +4,7 @@ import {
 	api,
 	failureOf,
 	fieldErrors,
+	needsSecondFactor,
 	parseRetryAfter,
 	redirectFor,
 	request,
@@ -38,6 +39,22 @@ describe('toFailure', () => {
 		expect(redirectFor({ kind: 'network' })).toBeNull();
 	});
 
+	it('403 second_factor_required sends to the set-up; step_up_required stays for the dialog', () => {
+		const setUp = toFailure(403, headers(), { code: 'second_factor_required' });
+		expect(setUp).toEqual({ kind: 'second_factor_required' });
+		expect(redirectFor(setUp)).toBe('/second-factor');
+		const stepUp = toFailure(403, headers(), { code: 'step_up_required' });
+		expect(stepUp).toEqual({ kind: 'step_up_required' });
+		expect(redirectFor(stepUp)).toBeNull();
+	});
+
+	it('a used-up code step is a missing session with its reason', () => {
+		expect(toFailure(401, headers(), { code: 'totp_attempts_used_up' })).toEqual({
+			kind: 'unauthorized',
+			code: 'totp_attempts_used_up'
+		});
+	});
+
 	it('rate limits and pauses carry Retry-After', () => {
 		expect(toFailure(429, headers({ 'retry-after': '60' }), { code: 'too_many_requests' })).toEqual(
 			{ kind: 'retry', status: 429, code: 'too_many_requests', seconds: 60 }
@@ -63,6 +80,26 @@ describe('toFailure', () => {
 		});
 		expect(fieldErrors(failure)).toEqual({ new_password: 'too_short' });
 		expect(fieldErrors({ kind: 'network' })).toEqual({});
+	});
+});
+
+describe('needsSecondFactor', () => {
+	it('tells the code step from a finished sign-in', () => {
+		expect(needsSecondFactor({ second_factor: 'totp' })).toBe(true);
+		expect(
+			needsSecondFactor({
+				id: '1',
+				username: 'alice',
+				display_name: 'Alice',
+				is_admin: false,
+				must_change_password: false,
+				setup_pending: false,
+				second_factor_enabled: true,
+				second_factor_setup_required: false,
+				language: null,
+				color_mode: 'system'
+			})
+		).toBe(false);
 	});
 });
 

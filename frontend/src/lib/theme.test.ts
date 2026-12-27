@@ -38,7 +38,8 @@ const pairs: [string, string, number][] = [
 	['ok', 'ok-bg', 4.5],
 	['danger', 'danger-bg', 4.5],
 	['field-border', 'bg', 3],
-	['field-border', 'surface', 3]
+	['field-border', 'surface', 3],
+	['qr-dark', 'qr-light', 7]
 ];
 
 describe.each(Object.entries(themes))('%s theme', (_, tokens) => {

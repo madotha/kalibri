@@ -56,3 +56,18 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   kit and the import to it. Forms keep a draft on the device, never a password. `kalibri admin reset-password
   <user>` gives a user a new password on the host (generated, or from standard input), ends their sessions and
   lifts their sign-in pauses.
+- Second factor (M0.11, ported from Gefuel): TOTP with a QR code drawn by the page, the key as text and an
+  `otpauth://` link; 10 single-use recovery codes stored as hashes, renewable; replay protection, pauses on wrong
+  codes and a stop for app codes after 100 wrong ones; the secret sealed with XChaCha20-Poly1305 under a key from
+  `SECRET_KEY` (environment, `SECRETS_DIR/secret_key`, or a public development key on loopback only). Sign-in
+  with a second factor answers `202` and waits for the code at `POST /api/v1/auth/totp` (5 minutes, 3 codes);
+  that waiting session reaches nothing else. Routes `GET /api/v1/me/totp`, `POST /me/totp/setup`,
+  `/me/totp/confirm`, `/me/totp/disable`, `/me/totp/recovery-codes`; `kalibri admin reset-totp <user>`.
+- Instance setting "second factor required", on by default (`PUT /api/v1/admin/instance/second-factor`);
+  `REQUIRE_SECOND_FACTOR=off` overrides it. While it is required and not set up, a password session reaches only
+  the set-up, the password change, the step-up and sign-out; the first-run wizard starts with the second factor.
+- Step-up: `POST /api/v1/me/step-up` (password and code) confirms the sign-in for 10 minutes; routes that need
+  it answer `403 step_up_required`, and the page asks in a dialog and retries. Required for the second-factor
+  routes and the "second factor required" switch.
+- Pages: the code step of the sign-in (with a recovery code), "Sicherheit" (status, set-up, new recovery codes,
+  switch off, the admin switch) and the second-factor step of the first run.

@@ -125,6 +125,9 @@ the English ones.
 | Käufer | `buyer` | Who an item was sold to; stored encrypted |
 | Papierkorb | trash | Deleted rows, kept 30 days |
 | Diskretmodus | discreet mode | Hides sensitive values on the screen |
+| Zwei-Faktor-Anmeldung | second factor, `totp` | A code from an authenticator app in addition to the password |
+| Wiederherstellungscode | recovery code | Replaces one app code once, when the phone is lost |
+| Anmeldung bestätigen | step-up | Password (and code) again before a sensitive action; valid 10 minutes |
 
 ## Decision log
 
@@ -132,6 +135,9 @@ Newest first. "F-n" and "O-n" are the question numbers of [open-questions.md](op
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-27 | O-6 settled and built (M0.11): the second factor is required by default for password accounts, as an instance setting; `REQUIRE_SECOND_FACTOR=off` overrides it for an instance reachable only at home. Switching one's own factor off stays possible and leads straight back to the set-up while it is required | The careful default (T4) without locking out a home-only install; an override in the environment cannot be switched by a stolen session |
+| 2026-12-27 | M0.11: step-up is one extractor (`StepUp`): the session's last full sign-in not older than 10 minutes, renewed by `POST /api/v1/me/step-up`; otherwise `403 step_up_required`, which the page answers with a dialog and a retry. Kalibri asks for it where Gefuel asked for the password in the body (second-factor set-up, switching off, new recovery codes) and on the "second factor required" switch | One rule in one place instead of a password field on each form; the same check serves the later sensitive actions |
+| 2026-12-27 | M0.11: TOTP secrets and recovery codes are class A, sealed with keys derived from `SECRET_KEY` (not the data key); `SECRET_KEY` from the environment, from `secrets/secret_key` (made at the first start), or a public development key only on loopback | Account secrets must stay usable when the data key is replaced, and a restore without the data key must still allow signing in |
 | 2026-12-27 | Name: Kalibri (working title before: "Ammo ERP"). The code, concept and settings use `kalibri` and `KALIBRI_` from M0.1; M0.18 shrinks to renaming the GitHub repository and the local folder | Owner's decision; renaming before any code exists costs nothing |
 | 2026-12-27 | Pull to refresh works in the installed PWA; the implementation comes from Gefuel with the foundation | Owner's rule for all his projects: it works in a browser tab but not in an installed PWA without it |
 | 2026-12-27 | The box-numbering setting is dropped: one rule, per product | The friend asked to keep it only if it costs nothing; it would cost a table and a second code path |

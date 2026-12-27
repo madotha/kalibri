@@ -11,9 +11,9 @@ records, no photos, no persons list (decided 2026-12-27). What is not stored can
 
 | Class | Data | Handling |
 |---|---|---|
-| A, secret | Serial numbers; private notes on items; the lender of a borrowed weapon; buyer and remark of a disposal | Encrypted in the application before they reach the database (section 3); masked on screen; never in lists, logs, caches or drafts |
+| A, secret | Serial numbers; private notes on items; the lender of a borrowed weapon; buyer and remark of a disposal; the TOTP secrets and recovery codes of accounts (keyed from `SECRET_KEY`, section 4.1) | Encrypted in the application before they reach the database (section 3); masked on screen; never in lists, logs, caches or drafts |
 | B, private | What is owned (make, model, calibre), stock, prices, sessions, places, participants' names, settlements | Access control, encrypted backups, disk encryption of the server (asked for in the install guide); in the database in clear so that it can be summed and sorted |
-| C, account | Password hashes, second factors, sessions, audit log | As in Gefuel: Argon2id, second factors encrypted with `SECRET_KEY`, session tokens stored as hashes |
+| C, account | Password hashes, the state of second factors, sessions, audit log | As in Gefuel: Argon2id, session tokens stored as hashes |
 
 Honest limit: class B in a leaked database still says that someone owns certain weapons, and the accounts table
 says who has an account. Class A keeps the fact a thief or a forger needs (which exact weapon) and the names of
@@ -162,8 +162,8 @@ Decided in M0.10 (first run, ported from Gefuel):
   (`setup_completed_at`, idempotent). `GET /api/v1/me` says `setup_pending` to admins until then.
 - `kalibri admin reset-password <user> [--password-stdin]` on the host: a generated (shown only on that terminal)
   or given password, `must_change_password`, all sessions of the user ended, the user's pauses lifted. It prints
-  nothing about other users and needs only `DATABASE_URL`. Gefuel's `reset-totp` and `enable-password-login` come
-  with M0.11 and M0.12.
+  nothing about other users and needs only `DATABASE_URL`. `reset-totp` came with M0.11; Gefuel's
+  `enable-password-login` comes with M0.12.
 - Audit: `first_run_admin_created` (detail: generated or from the environment, the language),
   `password_changed` (forced or not, how many other sessions ended), `password_change_failed`, `password_reset`
   (via the command), `username_changed` (from, to), `session_ended` (reason), `instance_settings_changed` (the new
@@ -172,13 +172,56 @@ Decided in M0.10 (first run, ported from Gefuel):
   logged, audited or kept in a draft); `setup_pending`, the instance name and language are class C (instance
   settings, no inventory data).
 
+Decided in M0.11 (second factor and step-up; TOTP and recovery codes ported from Gefuel):
+
+- TOTP after RFC 6238: SHA-1, 6 digits, 30-second steps, one step of clock skew either way, a 160-bit secret.
+  Set-up shows the secret once (as text, as an `otpauth://` link and as a QR code drawn by the page itself from
+  the matrix the server sends; nothing loaded from elsewhere) and takes effect only after a correct code. A code
+  counts only for a later step than the last accepted one (no replay, also not in the skew window).
+- Recovery codes: 10 codes of 12 Crockford base32 characters (`xxxx-xxxx-xxxx`, 60 bits each), shown once at
+  confirmation and at renewal, stored only as HMAC-SHA256 under a key derived from `SECRET_KEY`; each works once.
+  Renewing replaces all of them.
+- The TOTP secret is sealed with XChaCha20-Poly1305 under a key derived (HKDF) from `SECRET_KEY` and bound to the
+  user ID (a secret copied to another account does not open). `SECRET_KEY` comes from the environment, else from
+  `secrets/secret_key` (made at the first start when the folder exists), else, only when `PUBLIC_URL` is a
+  loopback address, from a public development key; otherwise the server does not start. A changed `SECRET_KEY`
+  breaks every authenticator: `kalibri admin reset-totp <user>` is the way out.
+- Sign-in with a second factor: the right password gives `202 second_factor_required` and a session that can
+  only send the code (`POST /api/v1/auth/totp`) or sign out, for 5 minutes and 3 codes; then the password is asked
+  again. A recovery code is taken in the same field. Wrong codes are counted and paused like passwords (per
+  account, no exemption for known networks), and after 100 wrong codes in a row TOTP codes are refused until a
+  recovery code or a reset; a recovery code always works.
+- "Second factor required" is an instance setting, on by default. `REQUIRE_SECOND_FACTOR=off` overrides it for an
+  instance reachable only at home (the start logs a warning); unset, the setting decides. While it is required and
+  not set up, a password session reaches only its profile, the set-up, the password change, the step-up and
+  sign-out; the first-run wizard therefore starts with the second factor. Switching the factor off is allowed and
+  leads straight back to the set-up while it is required.
+- Step-up: the session's `authenticated_at` (password and, where set up, second factor) not older than 10
+  minutes. `POST /api/v1/me/step-up` renews it with the password and a code (password only for an account
+  without a second factor). A route that needs it takes the `StepUp` extractor; without a fresh sign-in it answers
+  `403 step_up_required`, which the page turns into a dialog that retries the action. Used for: setting up,
+  confirming and switching off the second factor, new recovery codes, the "second factor required" switch. A
+  password change keeps the session's step-up time only for an account with a second factor (the code was not
+  asked again). OIDC (M0.12) will renew it through the provider with `max_age=0`.
+- Setting up, switching off and renewing end every other session of the account.
+- Audit: `login_totp_required`, `totp_failed`, `totp_locked`, `totp_enabled`, `totp_disabled`,
+  `totp_recovery_codes_renewed`, `totp_reset` (via the command), `step_up`, `password_check_failed`,
+  `instance_settings_changed` for the switch. Never a secret or a code.
+- Classes (new columns): `totp_credentials.secret_enc` and `totp_recovery_codes.code_hash` are **A** (through the
+  `crypto` crate, never logged, never in a response after set-up, never cached or in a draft; keyed from
+  `SECRET_KEY`, not the data key, see 3.2). `totp_credentials.confirmed_at`, `last_used_step`, `failed_codes`,
+  `totp_recovery_codes.used_at`, `sessions.code_failures` and `instance_settings.require_second_factor` are **C**.
+
 ### 4.2 Authorisation
 
 - Deny by default: a route without a guard fails a test. Every route is in one of three routers: public (a short,
   explicit list: health and sign-in today), signed in, or admin (under `/api/v1/admin/`). One layer on the whole API
-  refuses anything not public without a session (`401`), admin routes to non-admins (`403`), and everything but
-  sign-out and the password change to a session that must change its password; the handlers repeat
-  the check through their extractor (`CurrentUser`, `AdminUser`).
+  refuses anything not public without a session (`401`), admin routes to non-admins (`403`), everything but
+  sign-out and the password change to a session that must change its password, everything but the second-factor
+  set-up (with its step-up), the password change and sign-out to an account that must still set up its second
+  factor (`403 second_factor_required`), and everything but the code step and sign-out to a password step waiting
+  for its code (`401`); the handlers repeat the check through their extractor (`CurrentUser`, `AdminUser`,
+  `StepUp`). The three lists are fixed in `access.rs` and pinned by a test.
 - Every domain query takes the inventory from the session, never from the request.
 - An ID of another inventory answers `404`, exactly like an unknown ID.
 - Nothing is shared between accounts; there is no feature that shows one user's data to another.

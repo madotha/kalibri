@@ -241,7 +241,13 @@ async fn the_whole_first_run_flow(pool: PgPool) {
     before.assert(StatusCode::OK);
     assert_eq!(
         before.json,
-        json!({ "instance_name": "Kalibri", "default_language": "de", "setup_completed_at": null })
+        json!({
+            "instance_name": "Kalibri",
+            "default_language": "de",
+            "setup_completed_at": null,
+            "require_second_factor": true,
+            "second_factor_off_by_environment": true
+        })
     );
     let saved = send(
         Method::PUT,

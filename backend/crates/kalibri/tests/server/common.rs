@@ -22,6 +22,7 @@ use kalibri::{
         Auth,
         password::{Hasher, MAX_CONCURRENT_HASHES, MAX_WAITING},
         throttle::{LimiterClock, Limiters},
+        totp::TotpClock,
     },
     config::Config,
     web::{AppState, router},
@@ -37,11 +38,16 @@ pub const COOKIE: &str = "__Host-kalibri_session";
 /// The address requests come from unless a test says otherwise.
 pub const CLIENT: &str = "192.0.2.10";
 pub const PASSWORD: &str = "correct horse battery";
+/// `SECRET_KEY` of the tests: `kalibri-TEST-only-not-a-real-key` in base64.
+pub const SECRET_KEY: &str = "a2FsaWJyaS1URVNULW9ubHktbm90LWEtcmVhbC1rZXk=";
+/// Where the TOTP clock of the sign-in tests stands (a multiple of 30 s).
+pub const TOTP_START: u64 = 1_900_000_020;
 
 pub fn config_with(extra: &[(&str, &str)]) -> Config {
     let mut env: HashMap<&str, &str> = HashMap::from([
         // Never used: tests receive their pool from `#[sqlx::test]`.
         ("DATABASE_URL", "postgres://unused@localhost/unused"),
+        ("SECRET_KEY", SECRET_KEY),
     ]);
     env.extend(extra.iter().copied());
     Config::from_lookup(|name| env.get(name).map(|v| (*v).to_owned())).unwrap()
@@ -73,23 +79,30 @@ pub fn hasher(hashing: Hashing) -> Hasher {
 
 /// The state of the sign-in tests: `PUBLIC_URL` plus `extra`, the limiters on a
 /// manual clock that stands still unless the test moves it (the budgets do not
-/// refill while a slow test runs), and the given hashing.
+/// refill while a slow test runs), the TOTP clock at [`TOTP_START`] (moved by
+/// `state.auth.totp_clock.advance`), and the given hashing.
+///
+/// `REQUIRE_SECOND_FACTOR=off` unless `extra` says otherwise: the tests of
+/// other things sign in with a password alone. The tests of the forced set-up
+/// pass `("REQUIRE_SECOND_FACTOR", "")` (empty counts as unset: the instance
+/// setting decides, on by default).
 pub fn auth_state(
     pool: PgPool,
     extra: &[(&str, &str)],
     hashing: Hashing,
 ) -> (AppState, LimiterClock) {
-    let mut settings = vec![("PUBLIC_URL", PUBLIC_URL)];
+    let mut settings = vec![("PUBLIC_URL", PUBLIC_URL), ("REQUIRE_SECOND_FACTOR", "off")];
     settings.extend_from_slice(extra);
     let config = config_with(&settings);
     let clock = LimiterClock::manual();
     let mut auth = Auth::new(&config.public_origin);
     auth.limiters = Limiters::with_clock(&clock);
     auth.hasher = hasher(hashing);
+    auth.totp_clock = TotpClock::manual(TOTP_START);
     (AppState::with_auth(config, pool, auth), clock)
 }
 
-/// The app of the sign-in tests (cheap hashing).
+/// The app of the sign-in tests (cheap hashing, second factor not required).
 pub fn auth_app(pool: PgPool) -> Router {
     router(auth_state(pool, &[], Hashing::Cheap).0)
 }

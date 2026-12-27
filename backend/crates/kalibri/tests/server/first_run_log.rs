@@ -36,6 +36,7 @@ fn run_server(pool: &PgPool, extra: &[(&str, &str)], until: &str) -> String {
         .arg("serve")
         .env_clear()
         .env("PUBLIC_URL", "http://localhost")
+        .env("SECRET_KEY", crate::common::SECRET_KEY)
         .env("DATABASE_URL", database_url(pool))
         .env("BIND_ADDR", "127.0.0.1:0")
         .stdout(Stdio::piped())

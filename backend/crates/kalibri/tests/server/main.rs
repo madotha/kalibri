@@ -10,6 +10,7 @@ mod first_run;
 mod first_run_log;
 mod health;
 mod password_change;
+mod second_factor;
 mod sessions;
 mod sign_in;
 mod static_app;

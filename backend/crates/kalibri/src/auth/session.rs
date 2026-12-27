@@ -15,6 +15,16 @@ use crate::{origin::Origin, secret::Secret};
 pub const IDLE_LIFETIME: Duration = Duration::days(7);
 /// A session ends after this time, used or not (Gefuel: 180 days).
 pub const ABSOLUTE_LIFETIME: Duration = Duration::days(30);
+/// Step-up: a sign-in (password, and the second factor if the account has one)
+/// counts as fresh this long; then routes that take [`crate::access::StepUp`]
+/// ask for it again.
+pub const STEP_UP_WINDOW: Duration = Duration::minutes(10);
+/// A password step waiting for its TOTP code lives this long from its start,
+/// never extended.
+pub const PENDING_LIFETIME: Duration = Duration::minutes(5);
+/// Wrong codes a password step may take; then it ends and the password is
+/// needed again.
+pub const PENDING_CODE_ATTEMPTS: i32 = 3;
 /// `last_seen_at` is written at most this often, not on every request.
 pub const TOUCH_INTERVAL: Duration = Duration::minutes(1);
 

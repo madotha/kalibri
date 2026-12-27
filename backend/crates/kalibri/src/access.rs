@@ -6,15 +6,25 @@
 //! - [`guard`], a layer on the whole API, resolves the client address, applies
 //!   the network rate limit before any database work, looks up the session,
 //!   applies the general rate limit and then [`Policy::decide`]: anything not in
-//!   the public list without a session is refused (401), anything under
-//!   `/api/v1/admin/` for non-admins (403), and anything but
+//!   the public list without a session is refused (401), anything but
 //!   [`PASSWORD_CHANGE_ROUTES`] for a session that must change its password
-//!   (403 `password_change_required`). A route added without thinking about
-//!   access is therefore closed, not open. A cookie that leads to no live
+//!   (403 `password_change_required`), anything but
+//!   [`SECOND_FACTOR_SETUP_ROUTES`] for a password account that must still set
+//!   up its second factor (403 `second_factor_required`), and anything under
+//!   `/api/v1/admin/` for non-admins (403). A route added without thinking
+//!   about access is therefore closed, not open. A cookie that leads to no live
 //!   session is removed in the response.
+//! - A session waiting for its TOTP code (`totp_pending`) is no principal: it
+//!   is refused everywhere but on public routes and [`PENDING_SESSION_ROUTES`]
+//!   (the code step and sign-out); the guard hands it to those handlers as
+//!   [`PendingSession`].
 //! - Handlers get access through extractor types, so the check is also in the
-//!   function signature: [`CurrentUser`] and [`AdminUser`]. Domain queries take
-//!   the owner from [`CurrentUser::id`], never from the request (R-49).
+//!   function signature: [`CurrentUser`], [`AdminUser`], and [`StepUp`] for
+//!   routes that need a fresh sign-in (step-up: the password, and the second
+//!   factor if the account has one, within the last 10 minutes; else 403
+//!   `step_up_required`, which the app answers with its sign-in dialog).
+//!   Domain queries take the owner from [`CurrentUser::id`], never from the
+//!   request (R-49).
 //! - The test `tests/server/access.rs` walks every route of the `OpenAPI`
 //!   document and compares the public list against a fixed list.
 
@@ -32,7 +42,7 @@ use axum::{
 };
 
 use crate::{
-    auth::{self, Principal, throttle::Requester},
+    auth::{self, Lookup, PendingSession, Principal, throttle::Requester},
     client_ip::ClientIp,
     error::ApiError,
     web::AppState,
@@ -45,6 +55,26 @@ pub const ADMIN_PREFIX: &str = "/api/v1/admin/";
 /// What a session with `must_change_password` may still call.
 pub const PASSWORD_CHANGE_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/me/password"),
+    ("POST", "/api/v1/auth/logout"),
+];
+
+/// What a password account that must still set up its second factor may call
+/// (forced set-up): its account, the set-up with the step-up it needs, the
+/// password change and sign-out.
+pub const SECOND_FACTOR_SETUP_ROUTES: &[(&str, &str)] = &[
+    ("GET", "/api/v1/me"),
+    ("POST", "/api/v1/me/password"),
+    ("POST", "/api/v1/auth/logout"),
+    ("POST", "/api/v1/me/step-up"),
+    ("GET", "/api/v1/me/totp"),
+    ("POST", "/api/v1/me/totp/setup"),
+    ("POST", "/api/v1/me/totp/confirm"),
+];
+
+/// What a session waiting for its TOTP code may call besides the public
+/// routes: the code step, and sign-out ("Back" ends the password step).
+pub const PENDING_SESSION_ROUTES: &[(&str, &str)] = &[
+    ("POST", "/api/v1/auth/totp"),
     ("POST", "/api/v1/auth/logout"),
 ];
 
@@ -99,6 +129,11 @@ impl Policy {
         if principal.must_change_password && !password_change_route(method.as_str(), route) {
             return Err(ApiError::PasswordChangeRequired);
         }
+        if principal.must_set_up_second_factor
+            && !listed(SECOND_FACTOR_SETUP_ROUTES, method.as_str(), route)
+        {
+            return Err(ApiError::SecondFactorRequired);
+        }
         if route.starts_with(ADMIN_PREFIX) && !principal.is_admin {
             return Err(ApiError::Forbidden);
         }
@@ -106,10 +141,12 @@ impl Policy {
     }
 }
 
+fn listed(list: &[(&str, &str)], method: &str, route: &str) -> bool {
+    list.iter().any(|(m, p)| *m == method && *p == route)
+}
+
 fn password_change_route(method: &str, route: &str) -> bool {
-    PASSWORD_CHANGE_ROUTES
-        .iter()
-        .any(|(m, p)| *m == method && *p == route)
+    listed(PASSWORD_CHANGE_ROUTES, method, route)
 }
 
 /// State of the [`guard`] layer.
@@ -137,21 +174,33 @@ pub async fn guard(State(guard): State<GuardState>, mut request: Request, next: 
     }
 
     let cookie = state.auth.cookie;
-    let principal = match cookie.read(request.headers()) {
-        None => None,
+    let lookup = match cookie.read(request.headers()) {
+        None => Lookup::None,
         Some(token) => match auth::lookup(state, &token.hash()).await {
-            Ok(principal) => principal,
+            Ok(lookup) => lookup,
             Err(error) => return error.into_response(),
         },
     };
-    let stale_cookie = principal.is_none() && cookie.present(request.headers());
+    let stale_cookie = matches!(lookup, Lookup::None) && cookie.present(request.headers());
+    let (principal, pending) = match lookup {
+        Lookup::Active(principal) => (Some(principal), None),
+        Lookup::Pending(pending) => (None, Some(pending)),
+        Lookup::None => (None, None),
+    };
 
-    let requester = principal
-        .as_ref()
-        .map_or(Requester::Network(client.network()), |principal| {
-            Requester::Session(principal.session_id)
-        });
+    let requester = match (&principal, &pending) {
+        (Some(principal), _) => Requester::Session(principal.session_id),
+        (None, Some(pending)) => Requester::Session(pending.session_id),
+        (None, None) => Requester::Network(client.network()),
+    };
+    let pending_allowed = pending.is_some()
+        && route
+            .as_deref()
+            .is_some_and(|route| listed(PENDING_SESSION_ROUTES, request.method().as_str(), route));
     let decision = limiters.check_general(requester).and_then(|()| {
+        if pending_allowed {
+            return Ok(());
+        }
         guard
             .policy
             .decide(request.method(), route.as_deref(), principal.as_ref())
@@ -160,6 +209,10 @@ pub async fn guard(State(guard): State<GuardState>, mut request: Request, next: 
         Ok(()) => {
             if let Some(principal) = principal {
                 request.extensions_mut().insert(principal);
+            }
+            // Acts for nobody: only the code step and sign-out read it.
+            if let Some(pending) = pending.filter(|_| pending_allowed) {
+                request.extensions_mut().insert(pending);
             }
             next.run(request).await
         }
@@ -196,18 +249,79 @@ impl CurrentUser {
             .get::<Principal>()
             .cloned()
             .ok_or(ApiError::Unauthorized)?;
-        // The guard enforces this already; checked again so an extractor never
-        // hands out a principal that may only change its password.
-        if principal.must_change_password {
-            let allowed = parts
-                .extensions
-                .get::<MatchedPath>()
-                .is_some_and(|route| password_change_route(parts.method.as_str(), route.as_str()));
-            if !allowed {
-                return Err(ApiError::PasswordChangeRequired);
-            }
+        // The guard enforces these already; checked again so an extractor never
+        // hands out a principal that may only change its password or set up
+        // its second factor.
+        let route = parts
+            .extensions
+            .get::<MatchedPath>()
+            .map(MatchedPath::as_str);
+        let allowed = |list| route.is_some_and(|route| listed(list, parts.method.as_str(), route));
+        if principal.must_change_password && !allowed(PASSWORD_CHANGE_ROUTES) {
+            return Err(ApiError::PasswordChangeRequired);
+        }
+        if principal.must_set_up_second_factor && !allowed(SECOND_FACTOR_SETUP_ROUTES) {
+            return Err(ApiError::SecondFactorRequired);
         }
         Ok(Self(principal))
+    }
+}
+
+/// A signed-in user who proved who they are within the last 10 minutes
+/// (step-up): the password, and the second factor if the account has one, at
+/// the sign-in or at `POST /api/v1/me/step-up`. Else `403 step_up_required`;
+/// the app then shows its sign-in dialog and repeats the request.
+///
+/// Put it into the signature of every route that a stolen session must not
+/// reach on its own (`concept/security-and-privacy.md` 4.1): changing sign-in
+/// methods and sign-in settings, later exports, imports, revealing all serial
+/// numbers, the recovery kit, deleting. With [`AdminUser`] take both:
+/// `(admin: AdminUser, _fresh: StepUp)`.
+///
+/// Single sign-on (M0.12) renews the same time through the provider
+/// (`max_age=0`); this check stays as it is.
+#[derive(Debug, Clone)]
+pub struct StepUp(pub CurrentUser);
+
+impl StepUp {
+    fn from_parts(parts: &Parts) -> Result<Self, ApiError> {
+        let user = CurrentUser::from_parts(parts)?;
+        if user.0.recently_authenticated() {
+            Ok(Self(user))
+        } else {
+            Err(ApiError::StepUpRequired)
+        }
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for StepUp {
+    type Rejection = ApiError;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        ready(Self::from_parts(parts))
+    }
+}
+
+/// The password step waiting for its code. Only the guard puts it into a
+/// request, and only on [`PENDING_SESSION_ROUTES`]. Without one: `401`, or
+/// `409 already_signed_in` for a session that is signed in already.
+impl<S: Send + Sync> FromRequestParts<S> for PendingSession {
+    type Rejection = ApiError;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        ready(match parts.extensions.get::<Self>() {
+            Some(pending) => Ok(*pending),
+            None if parts.extensions.get::<Principal>().is_some() => {
+                Err(ApiError::Conflict("already_signed_in"))
+            }
+            None => Err(ApiError::Unauthorized),
+        })
     }
 }
 
@@ -277,6 +391,8 @@ mod tests {
             username: "u".to_owned(),
             is_admin: admin,
             must_change_password: must_change,
+            must_set_up_second_factor: false,
+            has_second_factor: false,
             auth_method: AuthMethod::Password,
             authenticated_at: time::OffsetDateTime::UNIX_EPOCH,
             looked_up_at: time::OffsetDateTime::UNIX_EPOCH,
@@ -365,6 +481,60 @@ mod tests {
             code(policy.decide(&Method::GET, Some("/api/v1/health"), p)),
             "ok"
         );
+    }
+
+    #[test]
+    fn a_missing_second_factor_allows_only_the_set_up() {
+        let policy = policy();
+        let mut user = principal(true, false);
+        user.must_set_up_second_factor = true;
+        let p = Some(&user);
+        for (method, route) in SECOND_FACTOR_SETUP_ROUTES {
+            let method = Method::from_bytes(method.as_bytes()).unwrap();
+            assert_eq!(
+                code(policy.decide(&method, Some(route), p)),
+                "ok",
+                "{route}"
+            );
+        }
+        assert_eq!(
+            code(policy.decide(&Method::GET, Some("/api/v1/me/sessions"), p)),
+            "second_factor_required"
+        );
+        assert_eq!(
+            code(policy.decide(&Method::PUT, Some("/api/v1/admin/instance"), p)),
+            "second_factor_required"
+        );
+        // The password change comes first.
+        user.must_change_password = true;
+        assert_eq!(
+            code(policy.decide(&Method::GET, Some("/api/v1/me/totp"), Some(&user))),
+            "password_change_required"
+        );
+    }
+
+    #[test]
+    fn step_up_is_fresh_for_ten_minutes() {
+        let mut user = principal(false, false);
+        user.looked_up_at =
+            user.authenticated_at + time::Duration::minutes(10) - time::Duration::seconds(1);
+        assert!(user.recently_authenticated());
+        user.looked_up_at = user.authenticated_at + time::Duration::minutes(10);
+        assert!(!user.recently_authenticated());
+    }
+
+    #[tokio::test]
+    async fn step_up_refuses_a_stale_sign_in() {
+        let mut fresh = principal(false, false);
+        fresh.looked_up_at = fresh.authenticated_at + time::Duration::minutes(3);
+        let ok = StepUp::from_request_parts(&mut parts(Some(fresh)), &()).await;
+        assert!(ok.is_ok());
+        let mut stale = principal(false, false);
+        stale.looked_up_at = stale.authenticated_at + time::Duration::minutes(11);
+        let refused = StepUp::from_request_parts(&mut parts(Some(stale)), &()).await;
+        assert_eq!(refused.err().map(|e| e.code()), Some("step_up_required"));
+        let anonymous = StepUp::from_request_parts(&mut parts(None), &()).await;
+        assert_eq!(anonymous.err().map(|e| e.code()), Some("unauthorized"));
     }
 
     /// The request parts as the guard leaves them: maybe a principal.

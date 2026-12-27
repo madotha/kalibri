@@ -3,8 +3,16 @@
 //! Every problem is collected and reported together, so an operator fixes the
 //! whole file in one go instead of one error per restart.
 
-use std::{fmt, net::SocketAddr, path::PathBuf};
+use std::{
+    fmt,
+    net::SocketAddr,
+    path::{Path, PathBuf},
+};
 
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, URL_SAFE},
+};
 use ipnet::IpNet;
 use tracing::level_filters::LevelFilter;
 
@@ -13,12 +21,25 @@ use crate::{
     first_run,
     origin::{Origin, Scheme},
     secret::Secret,
+    secrets_dir::{self, SECRET_KEY_FILE, Source},
 };
 
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
 
 /// `PUBLIC_URL` when it is not set: the quick start on this machine.
 pub const DEFAULT_PUBLIC_URL: &str = "http://localhost:8080";
+
+/// `SECRETS_DIR` when it is not set: the folder the install mounts.
+pub const DEFAULT_SECRETS_DIR: &str = "/secrets";
+
+/// Length of `SECRET_KEY` in bytes.
+pub const SECRET_KEY_BYTES: usize = 32;
+
+/// The public development key (`kalibri-dev-only-not-a-secret-01` as bytes;
+/// base64 `a2FsaWJyaS1kZXYtb25seS1ub3QtYS1zZWNyZXQtMDE=`). Used when
+/// `SECRET_KEY` is unset, there is no `SECRETS_DIR` folder and `PUBLIC_URL` is
+/// on this machine; refused, however it is encoded, for any other `PUBLIC_URL`.
+pub const DEV_SECRET_KEY: &[u8; SECRET_KEY_BYTES] = b"kalibri-dev-only-not-a-secret-01";
 
 /// Languages the app ships texts for; the first is the default.
 pub const LANGUAGES: [&str; 2] = ["de", "en"];
@@ -39,6 +60,16 @@ pub struct Config {
     pub public_url_is_default: bool,
     /// `postgres://...`, usually with the password.
     pub database_url: Secret<String>,
+    /// 32 random bytes; protects the second factors (sub-keys seal the TOTP
+    /// secrets and key the recovery code hashes). Changing it makes every
+    /// enrolled second factor unusable (users then need
+    /// `kalibri admin reset-totp`).
+    pub secret_key: Secret<[u8; SECRET_KEY_BYTES]>,
+    /// Where `SECRET_KEY` came from, for the startup log (never the value).
+    pub secret_key_source: Source,
+    /// `REQUIRE_SECOND_FACTOR=off`: no account must set up a second factor,
+    /// whatever the instance setting says (an instance reachable only at home).
+    pub second_factor_off: bool,
     pub bind_addr: SocketAddr,
     /// Peers allowed to set `X-Forwarded-For`. Empty means the header is ignored.
     pub trusted_proxies: Vec<IpNet>,
@@ -110,6 +141,29 @@ impl Config {
         let database_url = parse_database_url(get("DATABASE_URL").as_deref())
             .map_err(|message| fail("DATABASE_URL", message))
             .ok();
+
+        let secrets_dir = PathBuf::from(get("SECRETS_DIR").map_or_else(
+            || DEFAULT_SECRETS_DIR.to_owned(),
+            |dir| dir.trim().to_owned(),
+        ));
+        let local = public_url
+            .as_ref()
+            .is_some_and(Origin::is_local_development);
+        let secret_key = read_secret_key(get("SECRET_KEY"), &secrets_dir, local)
+            .map_err(|message| fail("SECRET_KEY", &message))
+            .ok();
+
+        let second_factor_off = match get("REQUIRE_SECOND_FACTOR") {
+            None => Some(false),
+            Some(value) if value.trim().eq_ignore_ascii_case("off") => Some(true),
+            Some(_) => {
+                fail(
+                    "REQUIRE_SECOND_FACTOR",
+                    "must be off (or unset: the instance setting decides)",
+                );
+                None
+            }
+        };
 
         let bind_addr = match get("BIND_ADDR") {
             None => Some(DEFAULT_BIND_ADDR.parse().expect("valid default")),
@@ -212,6 +266,8 @@ impl Config {
         match (
             public_url,
             database_url,
+            secret_key,
+            second_factor_off,
             bind_addr,
             trusted_proxies,
             log_level,
@@ -223,6 +279,8 @@ impl Config {
             (
                 Some(public_url),
                 Some(database_url),
+                Some((secret_key, secret_key_source)),
+                Some(second_factor_off),
                 Some(bind_addr),
                 Some(trusted_proxies),
                 Some(log_level),
@@ -235,6 +293,9 @@ impl Config {
                 public_origin: public_url,
                 public_url_is_default,
                 database_url,
+                secret_key,
+                secret_key_source,
+                second_factor_off,
                 bind_addr,
                 trusted_proxies,
                 log_level,
@@ -257,6 +318,25 @@ impl Config {
                  set PUBLIC_URL to the https:// address users open"
             );
         }
+        match &self.secret_key_source {
+            Source::Generated(path) => tracing::warn!(
+                file = %path.display(),
+                "SECRET_KEY was not set: generated a new one and saved it to the file. Back up this \
+                 file together with the database dumps; without it no TOTP code and no recovery \
+                 code works any more"
+            ),
+            Source::Development => tracing::warn!(
+                "SECRET_KEY is the public development key; it is accepted only while PUBLIC_URL is on \
+                 this machine"
+            ),
+            source => tracing::info!(source = %source, "SECRET_KEY loaded"),
+        }
+        if self.second_factor_off {
+            tracing::warn!(
+                "REQUIRE_SECOND_FACTOR=off: no account has to set up a second factor, whatever the \
+                 instance setting says"
+            );
+        }
     }
 }
 
@@ -269,6 +349,66 @@ pub fn parse_database_url(value: Option<&str>) -> Result<Secret<String>, &'stati
         return Err("must start with postgres:// or postgresql://");
     }
     Ok(Secret::new(value.to_owned()))
+}
+
+/// `SECRET_KEY` (never echoed): the environment wins; else the file in
+/// `SECRETS_DIR`, generated at the first start; without that folder the public
+/// development key, but only for a `PUBLIC_URL` on this machine (`local`).
+fn read_secret_key(
+    value: Option<String>,
+    secrets_dir: &Path,
+    local: bool,
+) -> Result<(Secret<[u8; SECRET_KEY_BYTES]>, Source), String> {
+    let (value, source) = match value {
+        Some(value) => (value, Source::Env("SECRET_KEY")),
+        None if secrets_dir.is_dir() => {
+            secrets_dir::read_or_create(secrets_dir, SECRET_KEY_FILE, generate_secret_key)?
+        }
+        None if local => return Ok((Secret::new(*DEV_SECRET_KEY), Source::Development)),
+        None => {
+            return Err(format!(
+                "required: 32 random bytes in base64 (openssl rand -base64 32), or a folder {} \
+                 (SECRETS_DIR) where the app keeps a generated one",
+                secrets_dir.display()
+            ));
+        }
+    };
+    let Some(key) = parse_secret_key(value.trim()) else {
+        return Err(match &source {
+            Source::Env(_) => {
+                "must be 32 random bytes in base64, e.g. the output of: openssl rand -base64 32"
+                    .to_owned()
+            }
+            _ => format!(
+                "the {source} must hold 32 random bytes in base64; restore it from a backup"
+            ),
+        });
+    };
+    if &key == DEV_SECRET_KEY && !local {
+        return Err(
+            "is the public development key, allowed only for a PUBLIC_URL on this machine; \
+             generate your own: openssl rand -base64 32"
+                .to_owned(),
+        );
+    }
+    Ok((Secret::new(key), source))
+}
+
+fn generate_secret_key() -> String {
+    let mut bytes = [0_u8; SECRET_KEY_BYTES];
+    rand::fill(&mut bytes);
+    STANDARD.encode(bytes)
+}
+
+/// Base64, standard or URL-safe, with or without padding.
+fn parse_secret_key(value: &str) -> Option<[u8; SECRET_KEY_BYTES]> {
+    let unpadded = value.trim_end_matches('=');
+    let padded = format!("{unpadded}{}", "=".repeat((4 - unpadded.len() % 4) % 4));
+    let bytes = STANDARD
+        .decode(&padded)
+        .or_else(|_| URL_SAFE.decode(&padded))
+        .ok()?;
+    bytes.try_into().ok()
 }
 
 /// Optional; when set it must hold the built web app.
@@ -323,6 +463,10 @@ mod tests {
     }
 
     const DB: (&str, &str) = ("DATABASE_URL", "postgres://kalibri@db:5432/kalibri");
+    /// `kalibri-TEST-only-not-a-real-key` in base64.
+    const KEY: (&str, &str) = ("SECRET_KEY", "a2FsaWJyaS1URVNULW9ubHktbm90LWEtcmVhbC1rZXk=");
+    /// A `SECRETS_DIR` that does not exist.
+    const NO_DIR: (&str, &str) = ("SECRETS_DIR", "/nonexistent-kalibri-secrets");
 
     #[test]
     fn database_url_is_required_and_never_echoed() {
@@ -332,7 +476,7 @@ mod tests {
             assert!(!error.to_string().contains("hunter2"), "{error}");
         }
         let url = "postgresql://kalibri:hunter2-hunter2@db/kalibri";
-        let config = Config::from_lookup(lookup(&[("DATABASE_URL", url)])).unwrap();
+        let config = Config::from_lookup(lookup(&[("DATABASE_URL", url), NO_DIR])).unwrap();
         assert_eq!(config.database_url.expose(), url);
         assert!(!format!("{config:?}").contains("hunter2"));
     }
@@ -340,7 +484,7 @@ mod tests {
     #[test]
     fn defaults_apply() {
         // Empty values count as not set.
-        let config = Config::from_lookup(lookup(&[("PUBLIC_URL", "  "), DB])).unwrap();
+        let config = Config::from_lookup(lookup(&[("PUBLIC_URL", "  "), DB, NO_DIR])).unwrap();
         assert_eq!(config.public_url, DEFAULT_PUBLIC_URL);
         assert!(config.public_url_is_default);
         assert_eq!(config.bind_addr.port(), 8080);
@@ -350,9 +494,16 @@ mod tests {
         assert_eq!(config.static_dir, None);
         assert!(config.initial_admin_password.is_none());
         assert_eq!(config.default_language, "de");
-        let config =
-            Config::from_lookup(lookup(&[("PUBLIC_URL", "https://kalibri.example.org"), DB]))
-                .unwrap();
+        // On this machine without a key or a secrets folder: the development key.
+        assert_eq!(config.secret_key.expose(), DEV_SECRET_KEY);
+        assert_eq!(config.secret_key_source, Source::Development);
+        assert!(!config.second_factor_off);
+        let config = Config::from_lookup(lookup(&[
+            ("PUBLIC_URL", "https://kalibri.example.org"),
+            DB,
+            KEY,
+        ]))
+        .unwrap();
         assert_eq!(config.public_url, "https://kalibri.example.org");
         assert!(!config.public_url_is_default);
     }
@@ -369,6 +520,8 @@ mod tests {
             ("STATIC_DIR", "/nonexistent-kalibri-build"),
             ("INITIAL_ADMIN_PASSWORD", "short-pw"),
             ("DEFAULT_LANGUAGE", "fr"),
+            ("SECRET_KEY", "too-short"),
+            ("REQUIRE_SECOND_FACTOR", "no"),
         ]))
         .unwrap_err();
         let variables: Vec<_> = error.0.iter().map(|p| p.variable).collect();
@@ -377,6 +530,8 @@ mod tests {
             [
                 "PUBLIC_URL",
                 "DATABASE_URL",
+                "SECRET_KEY",
+                "REQUIRE_SECOND_FACTOR",
                 "BIND_ADDR",
                 "TRUSTED_PROXIES",
                 "LOG_LEVEL",
@@ -396,14 +551,19 @@ mod tests {
             ("Admin", "at least 12"),
         ] {
             let error =
-                Config::from_lookup(lookup(&[DB, ("INITIAL_ADMIN_PASSWORD", value)])).unwrap_err();
+                Config::from_lookup(lookup(&[DB, NO_DIR, ("INITIAL_ADMIN_PASSWORD", value)]))
+                    .unwrap_err();
             assert_eq!(error.0[0].variable, "INITIAL_ADMIN_PASSWORD");
             assert!(error.to_string().contains(message), "{error}");
             assert!(!error.to_string().contains(value), "{error}");
         }
         let passphrase = "a long enough initial passphrase";
-        let config =
-            Config::from_lookup(lookup(&[DB, ("INITIAL_ADMIN_PASSWORD", passphrase)])).unwrap();
+        let config = Config::from_lookup(lookup(&[
+            DB,
+            NO_DIR,
+            ("INITIAL_ADMIN_PASSWORD", passphrase),
+        ]))
+        .unwrap();
         assert_eq!(
             config
                 .initial_admin_password
@@ -413,16 +573,94 @@ mod tests {
         );
         assert!(!format!("{config:?}").contains(passphrase));
         // Empty counts as not set: generated.
-        let config = Config::from_lookup(lookup(&[DB, ("INITIAL_ADMIN_PASSWORD", "")])).unwrap();
+        let config =
+            Config::from_lookup(lookup(&[DB, NO_DIR, ("INITIAL_ADMIN_PASSWORD", "")])).unwrap();
         assert!(config.initial_admin_password.is_none());
     }
 
     #[test]
     fn default_language_is_one_of_the_apps() {
-        let config = Config::from_lookup(lookup(&[DB, ("DEFAULT_LANGUAGE", " EN ")])).unwrap();
+        let config =
+            Config::from_lookup(lookup(&[DB, NO_DIR, ("DEFAULT_LANGUAGE", " EN ")])).unwrap();
         assert_eq!(config.default_language, "en");
-        let error = Config::from_lookup(lookup(&[DB, ("DEFAULT_LANGUAGE", "de-CH")])).unwrap_err();
+        let error =
+            Config::from_lookup(lookup(&[DB, NO_DIR, ("DEFAULT_LANGUAGE", "de-CH")])).unwrap_err();
         assert_eq!(error.0[0].variable, "DEFAULT_LANGUAGE");
+    }
+
+    #[test]
+    fn secret_key_comes_from_the_environment_a_file_or_the_development_key() {
+        let https = ("PUBLIC_URL", "https://kalibri.example.org");
+        let config = Config::from_lookup(lookup(&[https, DB, KEY])).unwrap();
+        assert_eq!(
+            config.secret_key.expose(),
+            b"kalibri-TEST-only-not-a-real-key"
+        );
+        assert_eq!(config.secret_key_source, Source::Env("SECRET_KEY"));
+        // Never echoed, also not in the debug output.
+        assert!(!format!("{config:?}").contains("kalibri-TEST"));
+        // Unpadded and URL-safe forms are the same key.
+        let unpadded = ("SECRET_KEY", "a2FsaWJyaS1URVNULW9ubHktbm90LWEtcmVhbC1rZXk");
+        let config = Config::from_lookup(lookup(&[https, DB, unpadded])).unwrap();
+        assert_eq!(
+            config.secret_key.expose(),
+            b"kalibri-TEST-only-not-a-real-key"
+        );
+        // A wrong length is refused without echoing it.
+        let short = ("SECRET_KEY", "c2hvcnQta2V5LXZhbHVl");
+        let error = Config::from_lookup(lookup(&[https, DB, short])).unwrap_err();
+        assert_eq!(error.0[0].variable, "SECRET_KEY");
+        assert!(!error.to_string().contains("c2hvcnQ"), "{error}");
+        // The public development key only on this machine.
+        let dev = ("SECRET_KEY", "a2FsaWJyaS1kZXYtb25seS1ub3QtYS1zZWNyZXQtMDE=");
+        let error = Config::from_lookup(lookup(&[https, DB, dev])).unwrap_err();
+        assert!(error.to_string().contains("development key"), "{error}");
+        let config = Config::from_lookup(lookup(&[DB, dev])).unwrap();
+        assert_eq!(config.secret_key.expose(), DEV_SECRET_KEY);
+        // Unset, no secrets folder, not on this machine: refused.
+        let error = Config::from_lookup(lookup(&[https, DB, NO_DIR])).unwrap_err();
+        assert_eq!(error.0[0].variable, "SECRET_KEY");
+    }
+
+    #[test]
+    fn secret_key_is_generated_once_into_the_secrets_folder() {
+        let dir = crate::secrets_dir::tests::TempDir::new("config-key");
+        let path = dir.0.to_str().unwrap().to_owned();
+        let settings = [
+            ("PUBLIC_URL", "https://kalibri.example.org"),
+            DB,
+            ("SECRETS_DIR", path.as_str()),
+        ];
+        let first = Config::from_lookup(lookup(&settings)).unwrap();
+        assert_eq!(
+            first.secret_key_source,
+            Source::Generated(dir.0.join(SECRET_KEY_FILE))
+        );
+        let again = Config::from_lookup(lookup(&settings)).unwrap();
+        assert_eq!(again.secret_key.expose(), first.secret_key.expose());
+        assert_eq!(
+            again.secret_key_source,
+            Source::File(dir.0.join(SECRET_KEY_FILE))
+        );
+        // A folder wins over the development key on this machine too.
+        let local = Config::from_lookup(lookup(&[DB, ("SECRETS_DIR", path.as_str())])).unwrap();
+        assert_eq!(local.secret_key.expose(), first.secret_key.expose());
+    }
+
+    #[test]
+    fn require_second_factor_can_only_be_switched_off() {
+        for (value, off) in [("off", true), (" OFF ", true), ("", false)] {
+            let config =
+                Config::from_lookup(lookup(&[DB, NO_DIR, ("REQUIRE_SECOND_FACTOR", value)]))
+                    .unwrap();
+            assert_eq!(config.second_factor_off, off, "{value:?}");
+        }
+        for value in ["on", "false", "0"] {
+            let error =
+                Config::from_lookup(lookup(&[DB, NO_DIR, ("REQUIRE_SECOND_FACTOR", value)]))
+                    .unwrap_err();
+            assert_eq!(error.0[0].variable, "REQUIRE_SECOND_FACTOR");
+        }
     }
 
     #[test]

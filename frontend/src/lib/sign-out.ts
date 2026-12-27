@@ -17,6 +17,8 @@ export async function signOut(): Promise<ReturnType<typeof failureOf> | null> {
 	}
 	dropDrafts();
 	lastLogin.me = null;
+	lastLogin.failedCodeAttempts = 0;
+	lastLogin.recoveryCodesLeft = null;
 	await goto(resolve('/login'), { invalidateAll: true });
 	return null;
 }

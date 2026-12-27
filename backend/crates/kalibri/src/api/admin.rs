@@ -1,7 +1,8 @@
 //! `/admin`: instance administration, ported from Gefuel. Only instance admins
 //! (the guard checks the prefix, the handlers take [`AdminUser`]). So far the
-//! instance settings and the end of the first-run wizard; the user list and
-//! invitations come with M0.13.
+//! instance settings (with the switch "second factor required", behind a
+//! step-up) and the end of the first-run wizard; the user list and invitations
+//! come with M0.13.
 
 use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
@@ -10,10 +11,10 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 use crate::{
-    access::AdminUser,
+    access::{AdminUser, StepUp},
     api::extract::ApiJson,
     client_ip::ClientIp,
-    config::LANGUAGES,
+    config::{Config, LANGUAGES},
     db::{self, audit::Action},
     error::{ApiError, FieldError, ProblemDoc},
     text,
@@ -33,14 +34,23 @@ pub struct InstanceSettings {
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(value_type = Option<String>, format = DateTime)]
     pub setup_completed_at: Option<OffsetDateTime>,
+    /// The setting "second factor required": password accounts must set up
+    /// TOTP before they can do anything else.
+    pub require_second_factor: bool,
+    /// `REQUIRE_SECOND_FACTOR=off` on the server: nobody must, whatever the
+    /// setting says (it can be changed, but has no effect until the variable
+    /// is removed).
+    pub second_factor_off_by_environment: bool,
 }
 
-impl From<db::instance::Settings> for InstanceSettings {
-    fn from(settings: db::instance::Settings) -> Self {
+impl InstanceSettings {
+    fn new(settings: db::instance::Settings, config: &Config) -> Self {
         Self {
             instance_name: settings.instance_name,
             default_language: settings.default_language,
             setup_completed_at: settings.setup_completed_at,
+            require_second_factor: settings.require_second_factor,
+            second_factor_off_by_environment: config.second_factor_off,
         }
     }
 }
@@ -60,7 +70,10 @@ pub async fn instance_settings(
     State(state): State<AppState>,
     _admin: AdminUser,
 ) -> Result<Json<InstanceSettings>, ApiError> {
-    Ok(Json(db::instance::settings(&state.pool).await?.into()))
+    Ok(Json(InstanceSettings::new(
+        db::instance::settings(&state.pool).await?,
+        &state.config,
+    )))
 }
 
 /// The settings of the wizard and the administration.
@@ -132,7 +145,54 @@ pub async fn update_instance_settings(
     )
     .await?;
     tx.commit().await?;
-    Ok(Json(settings.into()))
+    Ok(Json(InstanceSettings::new(settings, &state.config)))
+}
+
+/// The switch "second factor required".
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SecondFactorSetting {
+    pub require_second_factor: bool,
+}
+
+/// `PUT /admin/instance/second-factor`: whether password accounts must set up
+/// a second factor (on by default). A sign-in setting, so it needs a step-up
+/// (switching it off weakens every account). Audited with the new value.
+#[utoipa::path(
+    put,
+    path = "/instance/second-factor",
+    tag = "admin",
+    request_body = SecondFactorSetting,
+    responses(
+        (status = 200, description = "Saved; the settings now", body = InstanceSettings),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden`: not an instance admin; `step_up_required`: sign in again first; `password_change_required`; `second_factor_required`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn update_second_factor(
+    State(state): State<AppState>,
+    admin: AdminUser,
+    _fresh: StepUp,
+    client: ClientIp,
+    ApiJson(body): ApiJson<SecondFactorSetting>,
+) -> Result<Json<InstanceSettings>, ApiError> {
+    let mut tx = state.pool.begin().await?;
+    let before = db::instance::settings(&mut *tx).await?;
+    let settings =
+        db::instance::set_require_second_factor(&mut *tx, body.require_second_factor).await?;
+    if before.require_second_factor != settings.require_second_factor {
+        db::audit::record(
+            &mut tx,
+            Some(admin.0.id()),
+            Action::InstanceSettingsChanged,
+            None,
+            Some(client.0),
+            json!({ "require_second_factor": settings.require_second_factor }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(InstanceSettings::new(settings, &state.config)))
 }
 
 /// `POST /admin/setup/complete`: finishes the first-run wizard (sets
@@ -166,5 +226,5 @@ pub async fn complete_setup(
     }
     let settings = db::instance::settings(&mut *tx).await?;
     tx.commit().await?;
-    Ok(Json(settings.into()))
+    Ok(Json(InstanceSettings::new(settings, &state.config)))
 }

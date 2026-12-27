@@ -185,3 +185,67 @@ fn the_binary_needs_a_database_url_and_never_prints_it() {
     assert!(stderr.contains("DATABASE_URL"), "{stderr}");
     assert!(!stderr.contains("s3cret"));
 }
+
+/// Wrong-code reservations and failures counted for the user's TOTP.
+async fn code_failures(pool: &PgPool, user: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM login_failures \
+         WHERE username_hash = sha256(convert_to('totp:' || $1::text, 'UTF8'))",
+    )
+    .bind(user)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn reset_totp_removes_the_factor_ends_sessions_lifts_pauses_and_audits(pool: PgPool) {
+    use crate::second_factor::{Enrolled, app_with, enrol, password_step, wrong_code};
+
+    let alice = create_user(&pool, "alice", PASSWORD).await;
+    create_user(&pool, "bob", PASSWORD).await;
+    let (app, clock) = app_with(&pool, &[("REQUIRE_SECOND_FACTOR", "")]);
+    let session = login(&app, "alice", PASSWORD).await;
+    let Enrolled { secret, .. } = enrol(&app, &clock, &session).await;
+    let bob = login(&app, "bob", PASSWORD).await;
+    let pending = password_step(&app, "alice").await;
+    let wrong = crate::common::request(axum::http::Method::POST, "/api/v1/auth/totp")
+        .token(&pending)
+        .json(&json!({ "code": wrong_code(&secret, &clock) }))
+        .send(&app)
+        .await;
+    wrong.assert(StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(code_failures(&pool, alice).await > 0);
+
+    let (ok, stdout, stderr) = kalibri_admin(&pool, &["reset-totp", "Alice"], "");
+    assert!(ok, "{stderr}");
+    assert!(stdout.contains("2 session(s) ended"), "{stdout}");
+    assert!(!stdout.contains("bob") && !stderr.contains("bob"));
+    assert_eq!(code_failures(&pool, alice).await, 0);
+    me(&app, &session).await.assert(StatusCode::UNAUTHORIZED);
+    me(&app, &bob).await.assert(StatusCode::OK);
+    let audit: Vec<(String, Value)> =
+        sqlx::query_as("SELECT action, details FROM audit_log WHERE action = 'totp_reset'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(audit.len(), 1);
+    assert_eq!(audit[0].1["via"], "cli");
+
+    // The password alone signs in again; the required factor is set up anew.
+    let reply = try_login(&app, "alice", PASSWORD, CLIENT).await;
+    reply.assert(StatusCode::OK);
+    let account = me(&app, &reply.token().unwrap()).await;
+    assert_eq!(account.json["second_factor_enabled"], false);
+    assert_eq!(account.json["second_factor_setup_required"], true);
+
+    // Nothing to remove: said so, no audit entry, still exit 0.
+    let (ok, stdout, _) = kalibri_admin(&pool, &["reset-totp", "bob"], "");
+    assert!(ok);
+    assert!(stdout.contains("has no second factor"), "{stdout}");
+    let (ok, _, stderr) = kalibri_admin(&pool, &["reset-totp", "nobody"], "");
+    assert!(!ok);
+    assert!(stderr.contains("there is no user \"nobody\""), "{stderr}");
+    let (_, stdout, _) = kalibri_admin(&pool, &["help"], "");
+    assert!(stdout.contains("reset-totp <user>"), "{stdout}");
+}

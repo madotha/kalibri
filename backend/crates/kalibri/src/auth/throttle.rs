@@ -222,6 +222,15 @@ pub fn user_hash(user_id: Uuid) -> Vec<u8> {
     Sha256::digest(format!("user:{user_id}").as_bytes()).to_vec()
 }
 
+/// The key for wrong second-factor codes (TOTP or recovery code) of a user:
+/// counted and paused like passwords, but apart from them, so a correct
+/// password with wrong codes still pauses the code step. Known networks are
+/// not exempt here (see `attempt::Kind`).
+#[must_use]
+pub fn totp_hash(user_id: Uuid) -> Vec<u8> {
+    Sha256::digest(format!("totp:{user_id}").as_bytes()).to_vec()
+}
+
 /// How a known network is stored: never the address itself.
 #[must_use]
 pub fn network_hash(network: IpNet) -> Vec<u8> {

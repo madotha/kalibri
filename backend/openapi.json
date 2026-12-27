@@ -110,6 +110,57 @@
         }
       }
     },
+    "/api/v1/admin/instance/second-factor": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`PUT /admin/instance/second-factor`: whether password accounts must set up\na second factor (on by default). A sign-in setting, so it needs a step-up\n(switching it off weakens every account). Audited with the new value.",
+        "operationId": "update_second_factor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the settings now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `step_up_required`: sign in again first; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/setup/complete": {
       "post": {
         "tags": [
@@ -156,7 +207,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "`POST /auth/login`: password sign-in. Unknown user, wrong password, disabled\naccount and an account without a password all get the same answer\n(`401 invalid_credentials`) after the same work (one Argon2id check).\nSuccess: `200` with the account and a cookie with a new session.",
+        "summary": "`POST /auth/login`: password sign-in. Unknown user, wrong password, disabled\naccount and an account without a password all get the same answer\n(`401 invalid_credentials`) after the same work (one Argon2id check).\nSuccess without a second factor: `200` with the account and a cookie with a\nnew session. With TOTP on: `202` and the cookie of a session that can only\ncall `POST /auth/totp` (and sign-out), for 5 minutes.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -175,6 +226,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Password right, TOTP on: sets the cookie of a session that waits 5 minutes for `POST /auth/totp`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactorRequired"
                 }
               }
             }
@@ -227,7 +288,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "`POST /auth/logout`: ends the current session and removes the cookie\n(`204`; `401` without a session).",
+        "summary": "`POST /auth/logout`: ends the current session and removes the cookie\n(`204`; `401` without a session). Also ends a password step waiting for its\ncode (\"Back\" on the code step).",
         "operationId": "logout",
         "responses": {
           "204": {
@@ -235,6 +296,77 @@
           },
           "401": {
             "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/totp": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "`POST /auth/totp`: the second step of a sign-in with TOTP: a code from the\nauthenticator app, or one of the recovery codes. Only the session the\npassword step created may call it, within 5 minutes and for 3 wrong codes;\nsuccess replaces it with a new, signed-in session (new ID). Wrong and\nreplayed codes are counted and paused like wrong passwords (per account\nand network, and per account from every network). After 100 wrong codes\nsince the last accepted one, TOTP codes are refused until a recovery code\nor `kalibri admin reset-totp`.",
+        "operationId": "login_totp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; sets the cookie of a new session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpLoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: no password step waiting (or its 5 minutes are over); `totp_attempts_used_up`: the third wrong code ended the password step; `totp_reset`: TOTP was switched off meanwhile. Sign in again in every case",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_signed_in`: this session is signed in already",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`code`: `incorrect` (wrong, already used or too old), or `locked` (TOTP codes refused after 100 wrong ones: use a recovery code)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit or pause; see `Retry-After`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -282,7 +414,7 @@
         "tags": [
           "me"
         ],
-        "summary": "`GET /me`.",
+        "summary": "`GET /me`. Also answers while the second factor must be set up (the app\nreads `second_factor_setup_required` from it).",
         "operationId": "me",
         "responses": {
           "200": {
@@ -522,6 +654,348 @@
           }
         }
       }
+    },
+    "/api/v1/me/step-up": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`POST /me/step-up`: the user proves again who they are (the password, and\na TOTP or recovery code when the account has a second factor). For the\nnext 10 minutes routes that need a fresh sign-in accept this session.\nWrong passwords count like a wrong current password at a password change\n(also towards the 10 that end the session); wrong codes like the code step\nof a sign-in. Accounts of single sign-on (M0.12) renew it at their\nprovider instead.",
+        "operationId": "step_up",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Confirmed: fresh for 10 minutes"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in, or the session ended after too many wrong passwords",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`password`: `incorrect`; `code`: `required`, `incorrect`, `locked` (TOTP codes refused after 100 wrong ones: use a recovery code)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: rate limit or pause; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`busy`: too many password checks at once; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/totp": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`GET /me/totp`: the state of the user's second factor. Never the secret.",
+        "operationId": "me_totp_status",
+        "responses": {
+          "200": {
+            "description": "Status of the second factor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/totp/confirm": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`POST /me/totp/confirm`: confirms the set-up with a code from the app. TOTP\nis on from now, and the answer holds the 10 recovery codes. Every other\nsession of the user ends. Needs a step-up.",
+        "operationId": "confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "TOTP is on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: sign in again first; `password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`totp_not_started` (no set-up running) or `totp_already_enabled`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`code`: `incorrect`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: rate limit; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/totp/disable": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`POST /me/totp/disable`: switches TOTP off and deletes the recovery codes.\nNeeds a step-up (the password and a code within the last 10 minutes).\nEvery other session of the user ends. While the instance requires a second\nfactor, the account is then asked to set up a new one (a new phone).",
+        "operationId": "disable",
+        "responses": {
+          "204": {
+            "description": "TOTP is off; the recovery codes are deleted"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: sign in again first; `password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`totp_not_enabled`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/totp/recovery-codes": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`POST /me/totp/recovery-codes`: replaces the recovery codes with 10 new ones\n(the old ones stop working). Needs a step-up.",
+        "operationId": "renew_recovery_codes",
+        "responses": {
+          "200": {
+            "description": "The new recovery codes, shown only now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: sign in again first; `password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`totp_not_enabled`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/totp/setup": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`POST /me/totp/setup`: starts setting up TOTP with a new secret (a set-up\nthat was started but not confirmed is replaced). Needs a step-up. TOTP is\non only after `POST /me/totp/confirm`. Allowed while the set-up is forced.",
+        "operationId": "setup",
+        "responses": {
+          "200": {
+            "description": "The new secret; it is shown only now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpSetup"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: sign in again first (`POST /me/step-up`); `password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`totp_already_enabled`: switch it off first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -606,7 +1080,9 @@
         "description": "The instance settings (admins only).",
         "required": [
           "instance_name",
-          "default_language"
+          "default_language",
+          "require_second_factor",
+          "second_factor_off_by_environment"
         ],
         "properties": {
           "default_language": {
@@ -615,6 +1091,14 @@
           },
           "instance_name": {
             "type": "string"
+          },
+          "require_second_factor": {
+            "type": "boolean",
+            "description": "The setting \"second factor required\": password accounts must set up\nTOTP before they can do anything else."
+          },
+          "second_factor_off_by_environment": {
+            "type": "boolean",
+            "description": "`REQUIRE_SECOND_FACTOR=off` on the server: nobody must, whatever the\nsetting says (it can be changed, but has no effect until the variable\nis removed)."
           },
           "setup_completed_at": {
             "type": [
@@ -645,7 +1129,7 @@
       },
       "MeResponse": {
         "type": "object",
-        "description": "The signed-in user's own account. Later steps add what the app needs at its\nstart (the second factor, the inventory).",
+        "description": "The signed-in user's own account. Later steps add what the app needs at its\nstart (the inventory).",
         "required": [
           "id",
           "username",
@@ -653,7 +1137,9 @@
           "is_admin",
           "must_change_password",
           "color_mode",
-          "setup_pending"
+          "setup_pending",
+          "second_factor_enabled",
+          "second_factor_setup_required"
         ],
         "properties": {
           "color_mode": {
@@ -679,6 +1165,14 @@
           },
           "must_change_password": {
             "type": "boolean"
+          },
+          "second_factor_enabled": {
+            "type": "boolean",
+            "description": "The account has a second factor (TOTP)."
+          },
+          "second_factor_setup_required": {
+            "type": "boolean",
+            "description": "The account must set up its second factor before anything else (the\ninstance requires one and it has none): the app shows the set-up."
           },
           "setup_pending": {
             "type": "boolean",
@@ -741,6 +1235,48 @@
           }
         }
       },
+      "RecoveryCodes": {
+        "type": "object",
+        "description": "The recovery codes, shown once.",
+        "required": [
+          "recovery_codes"
+        ],
+        "properties": {
+          "recovery_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "10 codes; each can be used once instead of a TOTP code. Only their\nhashes are stored: this is the only time they can be seen."
+          }
+        }
+      },
+      "SecondFactorRequired": {
+        "type": "object",
+        "description": "The password was right; the sign-in needs the second factor next.",
+        "required": [
+          "second_factor"
+        ],
+        "properties": {
+          "second_factor": {
+            "type": "string",
+            "description": "The factor to send to `POST /auth/totp`: always `totp`."
+          }
+        }
+      },
+      "SecondFactorSetting": {
+        "type": "object",
+        "description": "The switch \"second factor required\".",
+        "required": [
+          "require_second_factor"
+        ],
+        "properties": {
+          "require_second_factor": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "SessionInfo": {
         "type": "object",
         "description": "One of the user's sessions (device and last use). Never the token or its hash.",
@@ -779,6 +1315,116 @@
           }
         }
       },
+      "StepUpRequest": {
+        "type": "object",
+        "description": "No `Debug`: the password and the code must not end up in a log line.",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A TOTP code or a recovery code; required when the account has a second\nfactor, ignored otherwise."
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TotpCode": {
+        "type": "object",
+        "description": "A code from the authenticator app (6 digits) or one of the recovery codes.\nNo `Debug`: a code must not end up in a log line.",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Spaces and hyphens are ignored; recovery codes are not case-sensitive."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TotpLoginResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MeResponse"
+          },
+          {
+            "type": "object",
+            "required": [
+              "failed_code_attempts",
+              "recovery_codes_left"
+            ],
+            "properties": {
+              "failed_code_attempts": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Wrong codes typed for this account since its last accepted second\nfactor. Shown to the user when above 0: someone who knows the password\nmay have tried."
+              },
+              "recovery_codes_left": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Unused recovery codes left; the app suggests new ones when few are left."
+              }
+            }
+          }
+        ],
+        "description": "A complete sign-in with TOTP."
+      },
+      "TotpSetup": {
+        "type": "object",
+        "description": "A new secret, to be put into an authenticator app and confirmed with a code.",
+        "required": [
+          "secret",
+          "otpauth_uri",
+          "qr_rows"
+        ],
+        "properties": {
+          "otpauth_uri": {
+            "type": "string",
+            "description": "`otpauth://` Key URI: a tap on it opens the authenticator app on the\nsame phone; the QR code holds the same text."
+          },
+          "qr_rows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The QR code of `otpauth_uri`: one string per row, `1` dark and `0`\nlight modules, without the quiet zone. Drawn by the app itself."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The secret in base 32, for typing into the app by hand. Shown only in\nthis answer."
+          }
+        }
+      },
+      "TotpStatus": {
+        "type": "object",
+        "description": "Whether TOTP is on for the signed-in user.",
+        "required": [
+          "enabled",
+          "recovery_codes_left",
+          "required"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "recovery_codes_left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unused recovery codes (0 while TOTP is off)."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "The instance requires a second factor for this account: it cannot be\nswitched off for good (switching it off leads straight to a new set-up)."
+          }
+        }
+      },
       "UpdateInstanceSettings": {
         "type": "object",
         "description": "The settings of the wizard and the administration.",
@@ -807,11 +1453,11 @@
     },
     {
       "name": "auth",
-      "description": "Sign-in and sign-out"
+      "description": "Sign-in, its second step and sign-out"
     },
     {
       "name": "me",
-      "description": "The signed-in user's account, password and sessions"
+      "description": "The signed-in user's account, password, second factor, step-up and sessions"
     },
     {
       "name": "admin",

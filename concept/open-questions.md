@@ -33,7 +33,6 @@ Asked in German; the English is for the repository. A follow-up was sent on 2026
 | O-3 | Stack: take Gefuel's foundation as proposed? The app got smaller with the answers (one user, no offline, no files) | Yes ([architecture.md](architecture.md) 1) | M0.2 |
 | O-4 | Copy from Gefuel's current `main` or from an older, smaller state? | Current `main`, cut down part by part | M0.2 |
 | O-5 | Licence AGPL-3.0-or-later with name and logo excluded, as Gefuel? | Yes | M0.1 |
-| O-6 | Second factor required by default for password accounts? | Yes; an instance reachable only at home can switch it off | M0.11 |
 | O-7 | Sessions end after 7 days without use and 30 days at most: acceptable for the friend? | Keep | M0.8 |
 | O-8 | Encrypted backups with `age` and a generated key pair, private key in the recovery kit: acceptable extra step in the wizard for a user who installs it himself? | Yes; the wizard explains it in three sentences | M0.15 |
 | O-11 | Should the app's name and icon on the phone be neutral (nothing that says "weapons")? | Yes; see [design/](design/) | M0.17 |
@@ -102,3 +101,4 @@ Short form; the wording and the reasons are in the decision log.
 | O-12 | Hosting for others | Not blocked, nothing built for it (F-32) |
 | O-13 | Attachments in the database or as files | Moot: no attachments |
 | O-15 | Show mockups and glossary to the friend | Done in substance: terms confirmed (F-36) |
+| O-6 | Second factor required by default | Yes, as an instance setting; `REQUIRE_SECOND_FACTOR=off` for a home-only instance. Built in M0.11 |

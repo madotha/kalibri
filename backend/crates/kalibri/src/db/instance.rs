@@ -1,6 +1,6 @@
 //! `instance_settings`: the one row of instance-wide settings. So far the name,
-//! the default language and whether the first-run wizard is finished; later
-//! steps add their switches.
+//! the default language, whether the first-run wizard is finished and whether
+//! accounts must have a second factor; later steps add their switches.
 
 use sqlx::PgExecutor;
 use time::OffsetDateTime;
@@ -11,12 +11,15 @@ pub struct Settings {
     pub instance_name: String,
     pub default_language: String,
     pub setup_completed_at: Option<OffsetDateTime>,
+    /// As stored; `REQUIRE_SECOND_FACTOR=off` overrides it.
+    pub require_second_factor: bool,
 }
 
 pub async fn settings(executor: impl PgExecutor<'_>) -> Result<Settings, sqlx::Error> {
     sqlx::query_as!(
         Settings,
-        "SELECT instance_name, default_language, setup_completed_at FROM instance_settings"
+        "SELECT instance_name, default_language, setup_completed_at, require_second_factor
+         FROM instance_settings"
     )
     .fetch_one(executor)
     .await
@@ -31,9 +34,24 @@ pub async fn update_basics(
     sqlx::query_as!(
         Settings,
         "UPDATE instance_settings SET instance_name = $1, default_language = $2
-         RETURNING instance_name, default_language, setup_completed_at",
+         RETURNING instance_name, default_language, setup_completed_at, require_second_factor",
         instance_name,
         default_language,
+    )
+    .fetch_one(executor)
+    .await
+}
+
+/// Whether accounts must have a second factor; returns the settings now.
+pub async fn set_require_second_factor(
+    executor: impl PgExecutor<'_>,
+    required: bool,
+) -> Result<Settings, sqlx::Error> {
+    sqlx::query_as!(
+        Settings,
+        "UPDATE instance_settings SET require_second_factor = $1
+         RETURNING instance_name, default_language, setup_completed_at, require_second_factor",
+        required,
     )
     .fetch_one(executor)
     .await

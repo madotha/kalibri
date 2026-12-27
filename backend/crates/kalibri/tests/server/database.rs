@@ -21,6 +21,8 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "login_failures",
             "login_known_networks",
             "sessions",
+            "totp_credentials",
+            "totp_recovery_codes",
             "users"
         ]
     );

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sessions\n         WHERE user_id = $1\n           AND (idle_expires_at <= now() OR absolute_expires_at <= now()\n                OR (state = 'totp_pending' AND created_at <= now() - make_interval(mins => $2)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a70085c1de520912b87ae9ff4c198c0fa004d19e35fa16c7d6a969339192d4fc"
+}

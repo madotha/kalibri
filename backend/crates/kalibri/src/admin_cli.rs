@@ -3,8 +3,7 @@
 //! (`docker compose exec app kalibri admin ...`), connect with `DATABASE_URL`
 //! and print nothing about other users.
 //!
-//! Gefuel's `reset-totp` comes with the second factor (M0.11) and
-//! `enable-password-login` with single sign-on (M0.12).
+//! Gefuel's `enable-password-login` comes with single sign-on (M0.12).
 
 use std::{
     io::{BufRead, Write},
@@ -21,7 +20,7 @@ use sqlx::{
 use crate::{
     auth::{
         password::{self, Hasher, Rejected},
-        throttle::{user_hash, username_hash},
+        throttle::{totp_hash, user_hash, username_hash},
         username,
     },
     db::{self, audit::Action},
@@ -38,6 +37,11 @@ Commands
       ends all of their sessions and lifts their sign-in pauses. Without
       --password-stdin a random password is generated and shown here (never
       in the server log); with it, the first line of standard input is used.
+  reset-totp <user>
+      Removes the second factor (TOTP and recovery codes) of <user>, ends all
+      of their sessions and lifts the pauses from wrong codes. While the
+      instance requires a second factor, they set up a new one at the next
+      sign-in. Also the way back after SECRET_KEY was changed or lost.
   help
       Shows this text.
 
@@ -46,6 +50,7 @@ Needs DATABASE_URL (set in the app container).";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     ResetPassword { user: String, from_stdin: bool },
+    ResetTotp { user: String },
     Help,
 }
 
@@ -67,6 +72,9 @@ impl Command {
                     from_stdin: true,
                 })
             }
+            ["reset-totp", user] if !user.starts_with('-') => Ok(Self::ResetTotp {
+                user: (*user).to_owned(),
+            }),
             [] | ["help" | "-h" | "--help"] => Ok(Self::Help),
             _ => Err(USAGE.to_owned()),
         }
@@ -152,6 +160,37 @@ pub async fn reset_password(
     })
 }
 
+/// `reset-totp`: removes the user's TOTP and recovery codes, ends their
+/// sessions, lifts the pauses from wrong codes and writes the audit log, in
+/// one transaction. Returns the canonical username, whether there was a
+/// second factor to remove and how many sessions ended.
+pub async fn reset_totp(pool: &PgPool, typed_user: &str) -> Result<(String, bool, u64), Error> {
+    let name =
+        username::canonical(typed_user).ok_or_else(|| Error::UnknownUser(typed_user.to_owned()))?;
+    let id = db::users::id_by_username(pool, &name)
+        .await?
+        .ok_or_else(|| Error::UnknownUser(typed_user.to_owned()))?;
+    let mut tx = pool.begin().await?;
+    let removed = db::totp::remove(&mut tx, id).await?;
+    db::login_failures::forget(&mut *tx, &[totp_hash(id)]).await?;
+    let mut sessions_ended = 0;
+    if removed {
+        // Whoever has the lost phone may have a session too.
+        sessions_ended = db::sessions::delete_all_of_user(&mut *tx, id).await?;
+        db::audit::record(
+            &mut tx,
+            None,
+            Action::TotpReset,
+            Some(("user", id)),
+            None,
+            json!({ "via": "cli", "sessions_ended": sessions_ended }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok((name, removed, sessions_ended))
+}
+
 /// Runs a command with `hasher` and writes what it did to `out`. `input` is
 /// standard input (for `--password-stdin`).
 pub async fn run(
@@ -164,6 +203,10 @@ pub async fn run(
     match command {
         Command::Help => {
             let _ = writeln!(out, "{USAGE}");
+        }
+        Command::ResetTotp { user } => {
+            let (username, removed, sessions_ended) = reset_totp(pool, user).await?;
+            print_totp_reset(out, &username, removed, sessions_ended);
         }
         Command::ResetPassword { user, from_stdin } => {
             let new = if *from_stdin {
@@ -194,6 +237,22 @@ pub async fn run(
         }
     }
     Ok(())
+}
+
+fn print_totp_reset(out: &mut impl Write, username: &str, removed: bool, sessions_ended: u64) {
+    if removed {
+        let _ = writeln!(
+            out,
+            "The second factor of {username:?} was removed; {sessions_ended} session(s) ended, \
+             pauses from wrong codes lifted.\n\
+             They sign in with the password and set up a new one."
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "{username:?} has no second factor to remove; pauses from wrong codes lifted."
+        );
+    }
 }
 
 fn read_password(input: &mut impl BufRead) -> Result<Secret<String>, Error> {
@@ -300,7 +359,12 @@ mod tests {
         assert_eq!(Command::parse(&args(&["--help"])), Ok(Command::Help));
         assert!(Command::parse(&args(&["reset-password"])).is_err());
         assert!(Command::parse(&args(&["reset-password", "--password-stdin"])).is_err());
-        assert!(Command::parse(&args(&["reset-totp", "bob"])).is_err());
+        assert_eq!(
+            Command::parse(&args(&["reset-totp", "bob"])),
+            Ok(Command::ResetTotp { user: "bob".into() })
+        );
+        assert!(Command::parse(&args(&["reset-totp"])).is_err());
+        assert!(Command::parse(&args(&["reset-totp", "--all"])).is_err());
         assert!(Command::parse(&args(&["drop-everything"])).is_err());
     }
 

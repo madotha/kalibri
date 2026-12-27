@@ -25,6 +25,8 @@
 	--ok-bg: #e2f4ea;
 	--danger: #b3261e;
 	--danger-bg: #fbe9e7;
+	--qr-dark: #000000; /* QR codes stay dark on light in both themes: scanners expect it */
+	--qr-light: #ffffff;
 	--shadow: 0 1px 2px rgb(20 33 29 / 0.06), 0 6px 20px rgb(20 33 29 / 0.07);
 
 	/* Type: the system's own, no font files. */
@@ -78,6 +80,8 @@
 		--ok-bg: #12301f;
 		--danger: #ff8a80;
 		--danger-bg: #3a1a17;
+		--qr-dark: #000000;
+		--qr-light: #ffffff;
 		--shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px rgb(0 0 0 / 0.35);
 	}
 }

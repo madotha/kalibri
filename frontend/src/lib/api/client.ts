@@ -4,8 +4,9 @@
  *
  * Same origin only (relative /api/v1 paths), JSON only, cookies sent by the browser. Errors arrive as
  * application/problem+json with a stable `code`; they are turned into a `Failure` the pages act on: 401 means
- * "sign in", 403 password_change_required means "change the password first", 429 and 503 carry the seconds from
- * Retry-After.
+ * "sign in", 403 password_change_required means "change the password first", 403 second_factor_required "set up the
+ * second factor first", 403 step_up_required "confirm the sign-in, then try again" (see `withStepUp`), 429 and 503
+ * carry the seconds from Retry-After.
  */
 import type { components } from './schema';
 
@@ -14,6 +15,16 @@ type Schemas = components['schemas'];
 export type Me = Schemas['MeResponse'];
 export type ColorMode = Schemas['ColorMode'];
 export type LoginRequest = Schemas['LoginRequest'];
+/** The answer to a right password when the account has a second factor: the code comes next. */
+export type SecondFactorRequired = Schemas['SecondFactorRequired'];
+/** The answer to the code step: the account, and how the code step went. */
+export type TotpLoginResponse = Schemas['TotpLoginResponse'];
+export type TotpStatus = Schemas['TotpStatus'];
+/** Shown once while setting up the second factor: never stored by the page. */
+export type TotpSetup = Schemas['TotpSetup'];
+/** Shown once: never stored by the page. */
+export type RecoveryCodes = Schemas['RecoveryCodes'];
+export type StepUpRequest = Schemas['StepUpRequest'];
 export type ChangePassword = Schemas['ChangePassword'];
 /** The instance settings (admins only): the wizard and the administration. */
 export type InstanceSettings = Schemas['InstanceSettings'];
@@ -28,6 +39,10 @@ export type Failure =
 	| { kind: 'unauthorized'; code: string }
 	/** The session may only change its password (and sign out). */
 	| { kind: 'password_change_required' }
+	/** The instance requires a second factor and the account has none yet: set it up first. */
+	| { kind: 'second_factor_required' }
+	/** The action needs a sign-in confirmed within the last 10 minutes. */
+	| { kind: 'step_up_required' }
 	/** 429 (rate limit, sign-in pause) or 503 (busy, unavailable); retry after `seconds` if known. */
 	| { kind: 'retry'; status: number; code: string; seconds: number | null }
 	/** 422 with the rejected fields. */
@@ -83,6 +98,12 @@ export function toFailure(status: number, headers: Headers, body: unknown): Fail
 	if (status === 403 && code === 'password_change_required') {
 		return { kind: 'password_change_required' };
 	}
+	if (status === 403 && code === 'second_factor_required') {
+		return { kind: 'second_factor_required' };
+	}
+	if (status === 403 && code === 'step_up_required') {
+		return { kind: 'step_up_required' };
+	}
 	if (status === 429 || status === 503) {
 		return { kind: 'retry', status, code, seconds: parseRetryAfter(headers.get('retry-after')) };
 	}
@@ -98,12 +119,14 @@ export function toFailure(status: number, headers: Headers, body: unknown): Fail
 }
 
 /** Where a failure sends the user, if anywhere. */
-export function redirectFor(failure: Failure): '/login' | '/password' | null {
+export function redirectFor(failure: Failure): '/login' | '/password' | '/second-factor' | null {
 	switch (failure.kind) {
 		case 'unauthorized':
 			return '/login';
 		case 'password_change_required':
 			return '/password';
+		case 'second_factor_required':
+			return '/second-factor';
 		default:
 			return null;
 	}
@@ -157,20 +180,42 @@ export async function request<T>(
 	throw new ApiError(toFailure(response.status, response.headers, parsed));
 }
 
+/** Whether a sign-in answer asks for the second factor (status 202) rather than being the account. */
+export function needsSecondFactor(
+	answer: Me | SecondFactorRequired
+): answer is SecondFactorRequired {
+	return 'second_factor' in answer;
+}
+
 const sessionPath = (id: string) => `/api/v1/me/sessions/${encodeURIComponent(id)}` as const;
 
 /** The endpoints the app uses. */
 export const api = {
 	me: (fetchFn?: Fetch) => request<Me>('GET', '/api/v1/me', undefined, fetchFn),
-	login: (body: LoginRequest) => request<Me>('POST', '/api/v1/auth/login', body),
+	login: (body: LoginRequest) =>
+		request<Me | SecondFactorRequired>('POST', '/api/v1/auth/login', body),
+	/** The code step of the sign-in: a code from the app or a recovery code. */
+	loginTotp: (code: string) => request<TotpLoginResponse>('POST', '/api/v1/auth/totp', { code }),
 	logout: () => request<void>('POST', '/api/v1/auth/logout'),
 	sessions: () => request<SessionInfo[]>('GET', '/api/v1/me/sessions'),
 	endSession: (id: string) => request<void>('DELETE', sessionPath(id)),
 	endOtherSessions: () => request<EndedSessions>('POST', '/api/v1/me/sessions/end-others'),
 	/** Ends every session of the account and answers with the cookie of a new one for this browser. */
 	changePassword: (body: ChangePassword) => request<void>('POST', '/api/v1/me/password', body),
+	/** Confirms the sign-in for the next 10 minutes (password, and a code when a second factor is set up). */
+	stepUp: (body: StepUpRequest) => request<void>('POST', '/api/v1/me/step-up', body),
+	totpStatus: () => request<TotpStatus>('GET', '/api/v1/me/totp'),
+	totpSetup: () => request<TotpSetup>('POST', '/api/v1/me/totp/setup'),
+	totpConfirm: (code: string) =>
+		request<RecoveryCodes>('POST', '/api/v1/me/totp/confirm', { code }),
+	totpDisable: () => request<void>('POST', '/api/v1/me/totp/disable'),
+	renewRecoveryCodes: () => request<RecoveryCodes>('POST', '/api/v1/me/totp/recovery-codes'),
 	instanceSettings: () => request<InstanceSettings>('GET', '/api/v1/admin/instance'),
 	updateInstanceSettings: (body: UpdateInstanceSettings) =>
 		request<InstanceSettings>('PUT', '/api/v1/admin/instance', body),
-	completeSetup: () => request<InstanceSettings>('POST', '/api/v1/admin/setup/complete')
+	completeSetup: () => request<InstanceSettings>('POST', '/api/v1/admin/setup/complete'),
+	setSecondFactorRequired: (required: boolean) =>
+		request<InstanceSettings>('PUT', '/api/v1/admin/instance/second-factor', {
+			require_second_factor: required
+		})
 };

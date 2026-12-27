@@ -4,10 +4,14 @@ use sqlx::{PgExecutor, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::auth::session::{ABSOLUTE_LIFETIME, IDLE_LIFETIME, TOUCH_INTERVAL};
+use crate::auth::session::{ABSOLUTE_LIFETIME, IDLE_LIFETIME, PENDING_LIFETIME, TOUCH_INTERVAL};
 
 fn days(duration: time::Duration) -> i32 {
     i32::try_from(duration.whole_days()).expect("lifetime in days fits i32")
+}
+
+fn minutes(duration: time::Duration) -> i32 {
+    i32::try_from(duration.whole_minutes()).expect("lifetime in minutes fits i32")
 }
 
 /// A new session; returns its ID. It ends [`ABSOLUTE_LIFETIME`] from now at the latest.
@@ -39,36 +43,115 @@ pub async fn create(
 
 /// A live session and the user it belongs to.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one account and session
 pub struct Found {
     pub id: Uuid,
     pub user_id: Uuid,
+    /// `active`, or `totp_pending` (a password step waiting for its code).
+    pub state: String,
     pub auth_method: String,
     pub authenticated_at: OffsetDateTime,
     pub last_seen_at: OffsetDateTime,
     pub username: String,
     pub is_admin: bool,
     pub must_change_password: bool,
+    /// The user has a confirmed authenticator.
+    pub has_second_factor: bool,
+    /// The instance setting "second factor required" (before
+    /// `REQUIRE_SECOND_FACTOR` is applied).
+    pub second_factor_required: bool,
     pub now: OffsetDateTime,
 }
 
-/// The signed-in session for a token hash, if it has not expired (idle or
-/// absolute) and its user is not disabled. A session waiting for its second
-/// factor (M0.11) is not signed in.
+/// The session for a token hash, if it has not expired (idle or absolute; a
+/// session waiting for its second factor after [`PENDING_LIFETIME`]) and its
+/// user is not disabled. One query for every request: the account, its second
+/// factor and the instance setting come along.
 pub async fn find(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Found>, sqlx::Error> {
     sqlx::query_as!(
         Found,
-        r#"SELECT s.id, s.user_id, s.auth_method, s.authenticated_at, s.last_seen_at,
-                  u.username, u.is_admin, u.must_change_password, now() AS "now!"
-           FROM sessions s JOIN users u ON u.id = s.user_id
+        r#"SELECT s.id, s.user_id, s.state, s.auth_method, s.authenticated_at, s.last_seen_at,
+                  u.username, u.is_admin, u.must_change_password,
+                  EXISTS (SELECT 1 FROM totp_credentials t
+                          WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS "has_second_factor!",
+                  i.require_second_factor AS second_factor_required,
+                  now() AS "now!"
+           FROM sessions s JOIN users u ON u.id = s.user_id CROSS JOIN instance_settings i
            WHERE s.token_hash = $1
-             AND s.state = 'active'
              AND s.idle_expires_at > now()
              AND s.absolute_expires_at > now()
+             AND (s.state = 'active' OR s.created_at > now() - make_interval(mins => $2))
              AND u.disabled_at IS NULL"#,
         token_hash,
+        minutes(PENDING_LIFETIME),
     )
     .fetch_optional(pool)
     .await
+}
+
+/// Ends a session waiting for its second factor and returns its user, if it
+/// is still live ([`PENDING_LIFETIME`] from its start). Only one request can
+/// take it, so one password step never yields two sessions.
+pub async fn take_pending(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "DELETE FROM sessions
+         WHERE id = $1 AND state = 'totp_pending' AND created_at > now() - make_interval(mins => $2)
+         RETURNING user_id",
+        id,
+        minutes(PENDING_LIFETIME),
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// Counts a wrong code typed in a session waiting for its second factor;
+/// returns the new count (`None`: the session is gone).
+pub async fn add_code_failure(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "UPDATE sessions SET code_failures = code_failures + 1
+         WHERE id = $1 AND state = 'totp_pending'
+         RETURNING code_failures",
+        id
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// Step-up: the user proved who they are again now (password, and the second
+/// factor if they have one).
+pub async fn stepped_up(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE sessions SET authenticated_at = now() WHERE id = $1",
+        id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// Carries the time of the last full proof over to a session that replaces
+/// another one (a password change starts a new session, but typing the
+/// password alone is no step-up for an account with a second factor). At most
+/// now.
+pub async fn set_authenticated_at(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE sessions SET authenticated_at = least($2, now()) WHERE id = $1",
+        id,
+        at,
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
 }
 
 /// Records use and extends the idle lifetime (never past the absolute end).
@@ -170,15 +253,19 @@ pub async fn delete_others_of_user(
     Ok(done.rows_affected())
 }
 
-/// Removes a user's expired sessions (they no longer work anyway).
+/// Removes a user's expired sessions (they no longer work anyway), also
+/// password steps whose code never came.
 pub async fn purge_expired_of_user(
     executor: impl PgExecutor<'_>,
     user_id: Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "DELETE FROM sessions
-         WHERE user_id = $1 AND (idle_expires_at <= now() OR absolute_expires_at <= now())",
-        user_id
+         WHERE user_id = $1
+           AND (idle_expires_at <= now() OR absolute_expires_at <= now()
+                OR (state = 'totp_pending' AND created_at <= now() - make_interval(mins => $2)))",
+        user_id,
+        minutes(PENDING_LIFETIME),
     )
     .execute(executor)
     .await?;

@@ -22,6 +22,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/instance/second-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * `PUT /admin/instance/second-factor`: whether password accounts must set up
+         *     a second factor (on by default). A sign-in setting, so it needs a step-up
+         *     (switching it off weakens every account). Audited with the new value.
+         */
+        put: operations["update_second_factor"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/setup/complete": {
         parameters: {
             query?: never;
@@ -55,7 +76,9 @@ export interface paths {
          * `POST /auth/login`: password sign-in. Unknown user, wrong password, disabled
          *     account and an account without a password all get the same answer
          *     (`401 invalid_credentials`) after the same work (one Argon2id check).
-         *     Success: `200` with the account and a cookie with a new session.
+         *     Success without a second factor: `200` with the account and a cookie with a
+         *     new session. With TOTP on: `202` and the cookie of a session that can only
+         *     call `POST /auth/totp` (and sign-out), for 5 minutes.
          */
         post: operations["login"];
         delete?: never;
@@ -75,9 +98,36 @@ export interface paths {
         put?: never;
         /**
          * `POST /auth/logout`: ends the current session and removes the cookie
-         *     (`204`; `401` without a session).
+         *     (`204`; `401` without a session). Also ends a password step waiting for its
+         *     code ("Back" on the code step).
          */
         post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /auth/totp`: the second step of a sign-in with TOTP: a code from the
+         *     authenticator app, or one of the recovery codes. Only the session the
+         *     password step created may call it, within 5 minutes and for 3 wrong codes;
+         *     success replaces it with a new, signed-in session (new ID). Wrong and
+         *     replayed codes are counted and paused like wrong passwords (per account
+         *     and network, and per account from every network). After 100 wrong codes
+         *     since the last accepted one, TOTP codes are refused until a recovery code
+         *     or `kalibri admin reset-totp`.
+         */
+        post: operations["login_totp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -108,7 +158,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** `GET /me`. */
+        /**
+         * `GET /me`. Also answers while the second factor must be set up (the app
+         *     reads `second_factor_setup_required` from it).
+         */
         get: operations["me"];
         put?: never;
         post?: never;
@@ -200,6 +253,132 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /me/step-up`: the user proves again who they are (the password, and
+         *     a TOTP or recovery code when the account has a second factor). For the
+         *     next 10 minutes routes that need a fresh sign-in accept this session.
+         *     Wrong passwords count like a wrong current password at a password change
+         *     (also towards the 10 that end the session); wrong codes like the code step
+         *     of a sign-in. Accounts of single sign-on (M0.12) renew it at their
+         *     provider instead.
+         */
+        post: operations["step_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /me/totp`: the state of the user's second factor. Never the secret. */
+        get: operations["me_totp_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /me/totp/confirm`: confirms the set-up with a code from the app. TOTP
+         *     is on from now, and the answer holds the 10 recovery codes. Every other
+         *     session of the user ends. Needs a step-up.
+         */
+        post: operations["confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/totp/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /me/totp/disable`: switches TOTP off and deletes the recovery codes.
+         *     Needs a step-up (the password and a code within the last 10 minutes).
+         *     Every other session of the user ends. While the instance requires a second
+         *     factor, the account is then asked to set up a new one (a new phone).
+         */
+        post: operations["disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/totp/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /me/totp/recovery-codes`: replaces the recovery codes with 10 new ones
+         *     (the old ones stop working). Needs a step-up.
+         */
+        post: operations["renew_recovery_codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/totp/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /me/totp/setup`: starts setting up TOTP with a new secret (a set-up
+         *     that was started but not confirmed is replaced). Needs a step-up. TOTP is
+         *     on only after `POST /me/totp/confirm`. Allowed while the set-up is forced.
+         */
+        post: operations["setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -242,6 +421,17 @@ export interface components {
             default_language: string;
             instance_name: string;
             /**
+             * @description The setting "second factor required": password accounts must set up
+             *     TOTP before they can do anything else.
+             */
+            require_second_factor: boolean;
+            /**
+             * @description `REQUIRE_SECOND_FACTOR=off` on the server: nobody must, whatever the
+             *     setting says (it can be changed, but has no effect until the variable
+             *     is removed).
+             */
+            second_factor_off_by_environment: boolean;
+            /**
              * Format: date-time
              * @description When the first-run wizard was finished; `null` while it is not.
              */
@@ -254,7 +444,7 @@ export interface components {
         };
         /**
          * @description The signed-in user's own account. Later steps add what the app needs at its
-         *     start (the second factor, the inventory).
+         *     start (the inventory).
          */
         MeResponse: {
             /** @description The theme. */
@@ -266,6 +456,13 @@ export interface components {
             /** @description `None`: the instance default. */
             language?: string | null;
             must_change_password: boolean;
+            /** @description The account has a second factor (TOTP). */
+            second_factor_enabled: boolean;
+            /**
+             * @description The account must set up its second factor before anything else (the
+             *     instance requires one and it has none): the app shows the set-up.
+             */
+            second_factor_setup_required: boolean;
             /**
              * @description An instance admin, and the first-run wizard is not finished: the app
              *     shows the wizard.
@@ -295,6 +492,23 @@ export interface components {
             /** @description Always `about:blank`. */
             type: string;
         };
+        /** @description The recovery codes, shown once. */
+        RecoveryCodes: {
+            /**
+             * @description 10 codes; each can be used once instead of a TOTP code. Only their
+             *     hashes are stored: this is the only time they can be seen.
+             */
+            recovery_codes: string[];
+        };
+        /** @description The password was right; the sign-in needs the second factor next. */
+        SecondFactorRequired: {
+            /** @description The factor to send to `POST /auth/totp`: always `totp`. */
+            second_factor: string;
+        };
+        /** @description The switch "second factor required". */
+        SecondFactorSetting: {
+            require_second_factor: boolean;
+        };
         /** @description One of the user's sessions (device and last use). Never the token or its hash. */
         SessionInfo: {
             auth_method: string;
@@ -307,6 +521,70 @@ export interface components {
             /** Format: date-time */
             signed_in_at: string;
             user_agent?: string | null;
+        };
+        /** @description No `Debug`: the password and the code must not end up in a log line. */
+        StepUpRequest: {
+            /**
+             * @description A TOTP code or a recovery code; required when the account has a second
+             *     factor, ignored otherwise.
+             */
+            code?: string | null;
+            password: string;
+        };
+        /**
+         * @description A code from the authenticator app (6 digits) or one of the recovery codes.
+         *     No `Debug`: a code must not end up in a log line.
+         */
+        TotpCode: {
+            /** @description Spaces and hyphens are ignored; recovery codes are not case-sensitive. */
+            code: string;
+        };
+        /** @description A complete sign-in with TOTP. */
+        TotpLoginResponse: components["schemas"]["MeResponse"] & {
+            /**
+             * Format: int32
+             * @description Wrong codes typed for this account since its last accepted second
+             *     factor. Shown to the user when above 0: someone who knows the password
+             *     may have tried.
+             */
+            failed_code_attempts: number;
+            /**
+             * Format: int64
+             * @description Unused recovery codes left; the app suggests new ones when few are left.
+             */
+            recovery_codes_left: number;
+        };
+        /** @description A new secret, to be put into an authenticator app and confirmed with a code. */
+        TotpSetup: {
+            /**
+             * @description `otpauth://` Key URI: a tap on it opens the authenticator app on the
+             *     same phone; the QR code holds the same text.
+             */
+            otpauth_uri: string;
+            /**
+             * @description The QR code of `otpauth_uri`: one string per row, `1` dark and `0`
+             *     light modules, without the quiet zone. Drawn by the app itself.
+             */
+            qr_rows: string[];
+            /**
+             * @description The secret in base 32, for typing into the app by hand. Shown only in
+             *     this answer.
+             */
+            secret: string;
+        };
+        /** @description Whether TOTP is on for the signed-in user. */
+        TotpStatus: {
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Unused recovery codes (0 while TOTP is off).
+             */
+            recovery_codes_left: number;
+            /**
+             * @description The instance requires a second factor for this account: it cannot be
+             *     switched off for good (switching it off leads straight to a new set-up).
+             */
+            required: boolean;
         };
         /** @description The settings of the wizard and the administration. */
         UpdateInstanceSettings: {
@@ -416,6 +694,48 @@ export interface operations {
             };
         };
     };
+    update_second_factor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondFactorSetting"];
+            };
+        };
+        responses: {
+            /** @description Saved; the settings now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettings"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: not an instance admin; `step_up_required`: sign in again first; `password_change_required`; `second_factor_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     complete_setup: {
         parameters: {
             query?: never;
@@ -476,6 +796,15 @@ export interface operations {
                     "application/json": components["schemas"]["MeResponse"];
                 };
             };
+            /** @description Password right, TOTP on: sets the cookie of a session that waits 5 minutes for `POST /auth/totp` */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondFactorRequired"];
+                };
+            };
             /** @description `invalid_credentials` */
             401: {
                 headers: {
@@ -532,6 +861,66 @@ export interface operations {
             };
             /** @description `unauthorized`: not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    login_totp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpCode"];
+            };
+        };
+        responses: {
+            /** @description Signed in; sets the cookie of a new session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpLoginResponse"];
+                };
+            };
+            /** @description `unauthorized`: no password step waiting (or its 5 minutes are over); `totp_attempts_used_up`: the third wrong code ended the password step; `totp_reset`: TOTP was switched off meanwhile. Sign in again in every case */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `already_signed_in`: this session is signed in already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `code`: `incorrect` (wrong, already used or too old), or `locked` (TOTP codes refused after 100 wrong ones: use a recovery code) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limit or pause; see `Retry-After` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -781,6 +1170,319 @@ export interface operations {
             };
             /** @description `not_found`: no such session of this user */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    step_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUpRequest"];
+            };
+        };
+        responses: {
+            /** @description Confirmed: fresh for 10 minutes */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in, or the session ended after too many wrong passwords */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `password`: `incorrect`; `code`: `required`, `incorrect`, `locked` (TOTP codes refused after 100 wrong ones: use a recovery code) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `too_many_requests`: rate limit or pause; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `busy`: too many password checks at once; see `Retry-After` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    me_totp_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status of the second factor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpStatus"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpCode"];
+            };
+        };
+        responses: {
+            /** @description TOTP is on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: sign in again first; `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `totp_not_started` (no set-up running) or `totp_already_enabled` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `code`: `incorrect` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `too_many_requests`: rate limit; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description TOTP is off; the recovery codes are deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: sign in again first; `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `totp_not_enabled` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    renew_recovery_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new recovery codes, shown only now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: sign in again first; `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `totp_not_enabled` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret; it is shown only now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetup"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: sign in again first (`POST /me/step-up`); `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `totp_already_enabled`: switch it off first */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

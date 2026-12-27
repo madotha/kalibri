@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onMount, untrack } from 'svelte';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, failureOf, fieldErrors, redirectFor, type Failure } from '#lib/api/client.ts';
 	import { failureMessage, fieldMessage } from '#lib/api/messages.ts';
 	import { dropDraft, readDraft, writeDraft } from '#lib/draft.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { signOut } from '#lib/sign-out.ts';
+	import TotpEnrol from '#lib/totp/TotpEnrol.svelte';
 	import { Button, ChoiceGroup, Logo, TextField } from '#lib/ui/index.ts';
 	import { languages } from '#lib/ui/languages.ts';
 
@@ -14,15 +15,19 @@
 
 	/**
 	 * The first-run wizard, ported from Gefuel and cut to what Kalibri has today. Step 1, the new password, is done on
-	 * /password before the wizard starts. The order follows concept/flows.md 8; later steps add theirs here:
-	 * - 'second-factor' before 'instance': TOTP set-up (M0.11);
-	 * - 'recovery-kit' before 'instance': the keys for data and backups, confirmed as stored (M1.1, M0.15); the wizard
-	 *   cannot be finished without it;
-	 * - 'import' after 'instance': the optional import of the old sheets (M1.13).
+	 * /password before the wizard starts. The order follows concept/flows.md 8:
+	 * - 'second-factor': TOTP set-up (M0.11); left out when the account has one already. While the instance requires
+	 *   it the server refuses the other steps until it is done; otherwise it can be skipped;
+	 * - later steps add theirs here: 'recovery-kit' before 'instance' (M1.1, M0.15; the wizard cannot be finished
+	 *   without it), 'import' after 'instance' (M1.13).
 	 * The last step's button finishes the wizard.
 	 */
-	type Step = 'instance';
-	const steps: Step[] = ['instance'];
+	type Step = 'second-factor' | 'instance';
+	// Decided once when the wizard opens, so that finishing the set-up does not renumber the steps.
+	const steps: Step[] = untrack(() =>
+		data.me?.second_factor_enabled ? ['instance'] : ['second-factor', 'instance']
+	);
+	const secondFactorRequired = $derived(data.me?.second_factor_setup_required === true);
 	let index = $state(0);
 	const step = $derived(steps[index]);
 	const last = $derived(index === steps.length - 1);
@@ -50,7 +55,12 @@
 		message = failureMessage(failure);
 	}
 
-	onMount(async () => {
+	/** The instance settings load when their step comes: before the second factor the server refuses them. */
+	let loaded = $state(false);
+	async function loadInstance() {
+		if (loaded) return;
+		loaded = true;
+		ready = false;
 		try {
 			const settings = await api.instanceSettings();
 			const values = {
@@ -65,10 +75,24 @@
 		} finally {
 			ready = true;
 		}
+	}
+
+	onMount(() => {
+		if (step === 'instance') void loadInstance();
+		else ready = true;
 	});
 
+	async function next() {
+		message = '';
+		errors = {};
+		// The account changed (a second factor now): the step-up dialog asks for a code from here on.
+		if (step === 'second-factor') await invalidateAll();
+		index += 1;
+		if (step === 'instance') await loadInstance();
+	}
+
 	$effect(() => {
-		if (ready && userId)
+		if (ready && loaded && userId)
 			writeDraft(userId, DRAFT, { instance_name: name, default_language: language });
 	});
 
@@ -80,7 +104,7 @@
 		try {
 			await api.updateInstanceSettings({ instance_name: name, default_language: language });
 			if (last) await finish();
-			else index += 1;
+			else await next();
 		} catch (caught) {
 			await fail(failureOf(caught));
 		} finally {
@@ -110,6 +134,18 @@
 
 	{#if !ready}
 		<p class="intro" role="status">{m.setup_loading()}</p>
+	{:else if step === 'second-factor'}
+		<h1 class="page-title">{m.second_factor_title()}</h1>
+		<p class="intro">
+			{secondFactorRequired ? m.second_factor_required_intro() : m.setup_second_factor_optional()}
+		</p>
+		<TotpEnrol ondone={next} />
+		{#if !secondFactorRequired}
+			<div class="skip">
+				<Button variant="plain" onclick={next}>{m.setup_second_factor_skip()}</Button>
+			</div>
+		{/if}
+		{#if message}<p class="message" role="alert">{message}</p>{/if}
 	{:else if step === 'instance'}
 		<h1 class="page-title">{m.setup_instance_title()}</h1>
 		<p class="intro">{m.setup_instance_intro()}</p>
@@ -164,6 +200,11 @@
 	.message {
 		margin: 0;
 		color: var(--danger);
+	}
+	.skip {
+		display: flex;
+		justify-content: center;
+		margin-top: var(--space-3);
 	}
 	.leave {
 		display: flex;

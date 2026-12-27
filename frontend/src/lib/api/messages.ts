@@ -12,11 +12,35 @@ export function failureMessage(failure: Failure): string {
 				: m.error_retry_later();
 		case 'password_change_required':
 			return m.error_password_change_required();
+		case 'second_factor_required':
+			return m.error_second_factor_required();
+		case 'step_up_required':
+			return m.error_step_up_required();
+		case 'unauthorized':
+			switch (failure.code) {
+				case 'totp_attempts_used_up':
+					return m.error_totp_attempts_used_up();
+				case 'totp_reset':
+					return m.error_totp_reset();
+				default:
+					return m.error_signed_out();
+			}
 		case 'validation':
 			// The fields say what is wrong.
 			return '';
 		case 'problem':
-			return failure.code === 'invalid_credentials' ? m.login_failed() : m.error_unknown();
+			switch (failure.code) {
+				case 'invalid_credentials':
+					return m.login_failed();
+				case 'totp_already_enabled':
+					return m.error_totp_already_enabled();
+				case 'totp_not_enabled':
+					return m.error_totp_not_enabled();
+				case 'totp_not_started':
+					return m.error_totp_not_started();
+				default:
+					return m.error_unknown();
+			}
 		default:
 			return m.error_unknown();
 	}
@@ -27,6 +51,12 @@ export function fieldMessage(field: string, code: string): string {
 	switch (`${field}:${code}`) {
 		case 'current_password:incorrect':
 			return m.field_current_password_incorrect();
+		case 'password:incorrect':
+			return m.field_password_incorrect();
+		case 'code:incorrect':
+			return m.field_code_incorrect();
+		case 'code:locked':
+			return m.field_code_locked();
 		case 'new_password:unchanged':
 			return m.field_new_password_unchanged();
 		case 'new_username:invalid':

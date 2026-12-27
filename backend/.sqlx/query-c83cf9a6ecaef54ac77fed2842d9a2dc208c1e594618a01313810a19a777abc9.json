@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id, u.username, u.display_name, u.is_admin, u.must_change_password,\n                  u.language, u.color_mode,\n                  (u.is_admin AND i.setup_completed_at IS NULL) AS \"setup_pending!\"\n           FROM users u CROSS JOIN instance_settings i\n           WHERE u.id = $1",
+  "query": "SELECT u.id, u.username, u.display_name, u.is_admin, u.must_change_password,\n                  u.language, u.color_mode,\n                  (u.is_admin AND i.setup_completed_at IS NULL) AS \"setup_pending!\",\n                  EXISTS (SELECT 1 FROM totp_credentials t\n                          WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS \"has_second_factor!\",\n                  i.require_second_factor AS second_factor_required\n           FROM users u CROSS JOIN instance_settings i\n           WHERE u.id = $1",
   "describe": {
     "columns": [
       {
@@ -85,6 +85,23 @@
         "name": "setup_pending!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "has_second_factor!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "second_factor_required",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "require_second_factor"
+          }
+        }
       }
     ],
     "parameters": {
@@ -100,8 +117,10 @@
       false,
       true,
       false,
-      null
+      null,
+      null,
+      false
     ]
   },
-  "hash": "e48ab8aba2ad48dd4e9939efb5c80238d8471a426b8afaf5cb31aa25a5ed12c1"
+  "hash": "c83cf9a6ecaef54ac77fed2842d9a2dc208c1e594618a01313810a19a777abc9"
 }

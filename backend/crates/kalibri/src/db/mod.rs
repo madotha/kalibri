@@ -17,6 +17,7 @@ pub mod audit;
 pub mod instance;
 pub mod login_failures;
 pub mod sessions;
+pub mod totp;
 pub mod users;
 
 /// The migrations, embedded in the binary. Forward only; they run at startup

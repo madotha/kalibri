@@ -41,6 +41,15 @@ commit real names, personal email addresses or other personal data.
 Class A fields go through the `crypto` crate, are never logged, never part of list responses, never cached. A new field
 is classified (A, B or C) in `concept/security-and-privacy.md` in the same change.
 
+## Sign-in-sensitive routes
+
+- A route that needs a fresh sign-in (export, import, revealing secrets, sign-in settings, deleting, admin actions on
+  users) takes the `StepUp` extractor next to its guard, e.g. `(admin: AdminUser, _fresh: StepUp)`; the page needs
+  nothing extra (`withStepUp` in the client asks and retries).
+- The routes a half-signed-in session may reach are the fixed lists in `access.rs`
+  (`PASSWORD_CHANGE_ROUTES`, `SECOND_FACTOR_SETUP_ROUTES`, `PENDING_SESSION_ROUTES`); a change there changes the
+  test that pins them.
+
 ## Money and counts
 
 Whole Rappen and integers; no floating point. Calculations only in `calc`, with a test vector for every rule.

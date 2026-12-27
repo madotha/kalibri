@@ -14,6 +14,7 @@ pub mod healthcheck;
 pub mod logging;
 pub mod origin;
 pub mod secret;
+pub mod secrets_dir;
 pub mod security;
 pub mod static_app;
 pub mod text;

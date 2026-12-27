@@ -28,6 +28,7 @@ pub async fn find_for_login(
 
 /// The signed-in user's own view of their account.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one account and session
 pub struct Profile {
     pub id: Uuid,
     pub username: String,
@@ -38,6 +39,11 @@ pub struct Profile {
     pub color_mode: String,
     /// An admin, and the first-run wizard is not finished.
     pub setup_pending: bool,
+    /// The account has a confirmed authenticator.
+    pub has_second_factor: bool,
+    /// The instance setting "second factor required" (before
+    /// `REQUIRE_SECOND_FACTOR` is applied).
+    pub second_factor_required: bool,
 }
 
 pub async fn profile(
@@ -48,7 +54,10 @@ pub async fn profile(
         Profile,
         r#"SELECT u.id, u.username, u.display_name, u.is_admin, u.must_change_password,
                   u.language, u.color_mode,
-                  (u.is_admin AND i.setup_completed_at IS NULL) AS "setup_pending!"
+                  (u.is_admin AND i.setup_completed_at IS NULL) AS "setup_pending!",
+                  EXISTS (SELECT 1 FROM totp_credentials t
+                          WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS "has_second_factor!",
+                  i.require_second_factor AS second_factor_required
            FROM users u CROSS JOIN instance_settings i
            WHERE u.id = $1"#,
         id,

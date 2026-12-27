@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import StepUpDialog from '#lib/StepUpDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -12,3 +13,4 @@
 </script>
 
 {@render children()}
+<StepUpDialog />
