@@ -149,6 +149,7 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `BIND_ADDR` | `0.0.0.0:8080` | Inside the container |
 | `KALIBRI_BIND`, `KALIBRI_PORT` | `127.0.0.1`, `8080` | Where compose publishes the port |
 | `TRUSTED_PROXIES` | empty | CIDR ranges whose `X-Forwarded-For` is trusted |
+| `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | `error` to `trace`; `json` or `text` |
 | `SECRET_KEY` | public development key, accepted on localhost only | Protects second factors; else read from or generated into `secrets/secret_key` |
 | `DATA_KEY` | unset | Wraps the data key; else `secrets/data_key`, generated at the first start |
 | `SECRETS_DIR` | `/secrets` | |

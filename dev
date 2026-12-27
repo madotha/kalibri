@@ -30,6 +30,7 @@ Stack
   up              Start the development stack (database) in the background
   down            Stop the stack (data is kept)
   logs [service]  Follow the logs (all services, or one)
+  serve           Run the backend in the foreground on 127.0.0.1:DEV_PORT
 
 Tools (each runs in a fresh container, as your user)
   cargo <args>    Run cargo in the Rust container, e.g. ./dev cargo --version
@@ -48,7 +49,7 @@ Housekeeping
 
   help            Show this help
 
-Not there yet (concept/build-plan.md): serve (M0.3), check, test, audit, fmt and
+Not there yet (concept/build-plan.md): check, test, audit, fmt and
 ci (M0.7), e2e (M0.14).
 USAGE
 }
@@ -68,13 +69,16 @@ default_project() {
   echo "$name"
 }
 
-# Runs a tool container; -T when there is no terminal (scripts, CI).
+# Runs a tool container; -T when there is no terminal (scripts, CI). Leading `-p port`
+# pairs are passed to `compose run`.
 run_tool() {
+  local flags=()
+  while [[ "$1" == -p ]]; do flags+=("$1" "$2"); shift 2; done
   local service="$1"; shift
   local tty=()
   [[ -t 0 && -t 1 ]] || tty=(-T)
   mkdir -p "$ROOT/backend" "$ROOT/frontend"
-  "${COMPOSE[@]}" run --rm --no-deps ${tty[@]+"${tty[@]}"} "$service" "$@"
+  "${COMPOSE[@]}" run --rm --no-deps ${tty[@]+"${tty[@]}"} ${flags[@]+"${flags[@]}"} "$service" "$@"
 }
 
 # Builds the tool images (Docker's layer cache makes this quick when nothing changed).
@@ -268,7 +272,10 @@ case "$cmd" in
     volume="${COMPOSE_PROJECT_NAME}_cargo-target"
     docker volume rm "$volume" >/dev/null 2>&1 && echo "Removed $volume" || echo "No build cache to remove ($volume)"
     ;;
-  serve)  later M0.3 ;;
+  serve)
+    check_network
+    run_tool -p "127.0.0.1:$(env_value DEV_PORT 8080):8080" rust cargo run -p kalibri -- serve
+    ;;
   check|test|audit|fmt|ci) later M0.7 ;;
   e2e)    later M0.14 ;;
   help|-h|--help) usage ;;

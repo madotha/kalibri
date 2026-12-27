@@ -15,3 +15,5 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 - Concept, licence and repository checks.
 - Development tooling: the `./dev` script with pinned PostgreSQL, Rust and Node.js containers (only Docker is
   needed), an explicit network range per checkout, resource limits and a build lock.
+- Backend skeleton: configuration that lists every problem at once, JSON or text logging, problem+json errors,
+  `GET /api/v1/health`, the `healthcheck` subcommand and `./dev serve`.

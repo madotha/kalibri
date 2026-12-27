@@ -50,6 +50,12 @@ services:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      # Settings for `./dev serve` (cargo run). Tests do not read these (they pass their
+      # own settings). The port inside the container is fixed: ./dev publishes 8080.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
 
   # Node.js toolchain for one-off commands: ./dev npm <args>
   node:

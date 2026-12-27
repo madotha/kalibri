@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/calc", "crates/crypto", "crates/kalibri"]
+
+[workspace.package]
+version = "0.1.0-dev"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+rust-version = "1.100"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Money and counts are whole Rappen and integers, never floats.
+float_arithmetic = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[workspace.dependencies]
+axum = "0.8.9"
+ipnet = "2.12.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "net", "signal", "time", "io-util"] }
+tower = { version = "0.5.3", features = ["util"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std", "json"] }
+uuid = { version = "1.29.3", features = ["v7"] }
