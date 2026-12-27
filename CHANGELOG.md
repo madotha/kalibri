@@ -83,3 +83,15 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   while single sign-on is on; `kalibri admin enable-password-login` opens it again from the host.
 - Pages: the provider's button and the folded admin sign-in on the sign-in page, connect and disconnect under
   "Sicherheit", the admin setting for the password form, and "confirm with the provider" in the step-up dialog.
+- Invitations (M0.13, ported from Gefuel): admins create single-use links valid for 7 days
+  (`POST /api/v1/admin/invitations`, with the step-up; at most 20 open per admin), list and revoke them
+  (`GET /api/v1/admin/invitations`, `DELETE /admin/invitations/{id}`). Only a hash of the token is stored; the
+  link is shown once. The invitation page uses `POST /api/v1/invitations/check`, `/invitations/accept` (username
+  and password) and `/invitations/accept/oidc` (through the identity provider), public and strictly
+  rate-limited; a wrong, used, revoked or expired link gets one answer. `OIDC_SIGNUP=invited` now signs up a
+  person who has an invitation.
+- Users (M0.13): the admin list of accounts with sign-in methods and last activity (`GET /api/v1/admin/users`),
+  disable and enable (all sessions end, sign-in with password and provider is refused), give and take the admin
+  role, reset the password (a one-time password shown once) or the second factor; each with the step-up and an
+  audit entry. There is always at least one enabled admin. Pages "Verwaltung" (invitations and users) and
+  "Einladung".

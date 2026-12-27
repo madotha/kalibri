@@ -76,4 +76,33 @@ describe('messages', () => {
 		];
 		for (const [code, sentence] of pairs) expect(oidcErrorMessage(code), code).toBe(sentence);
 	});
+
+	it('invitations and the user administration have their sentences', () => {
+		const problem = (code: string) =>
+			failureMessage({ kind: 'problem', status: 409, code, requestId: null });
+		expect(problem('invitation_invalid')).toBe(m.error_invitation_invalid());
+		expect(problem('too_many_open_invitations')).toBe(m.error_too_many_open_invitations());
+		expect(problem('own_account')).toBe(m.error_own_account());
+		expect(problem('last_admin')).toBe(m.error_last_admin());
+		expect(problem('user_disabled')).toBe(m.error_user_disabled());
+		expect(problem('target_is_admin')).toBe(m.error_target_is_admin());
+		expect(problem('single_sign_on_only')).toBe(m.error_single_sign_on_only());
+		expect(oidcErrorMessage('invitation_invalid')).toBe(m.error_invitation_invalid());
+		expect(oidcErrorMessage('username_taken')).toBe(m.oidc_error_username_taken());
+		const pairs: [string, string, string][] = [
+			['username', 'required', m.field_required()],
+			['username', 'invalid', m.field_username_invalid()],
+			['username', 'reserved', m.field_username_reserved()],
+			['username', 'taken', m.field_username_taken()],
+			['display_name', 'too_long', m.field_name_too_long()],
+			['display_name', 'invalid', m.field_text_invalid()],
+			['note', 'too_long', m.field_name_too_long()],
+			['note', 'invalid', m.field_text_invalid()],
+			['password', 'too_short', m.field_password_too_short()],
+			['repeat', 'mismatch', m.field_password_mismatch()]
+		];
+		for (const [field, code, sentence] of pairs) {
+			expect(fieldMessage(field, code), `${field}:${code}`).toBe(sentence);
+		}
+	});
 });

@@ -28,12 +28,19 @@ use crate::common::{
 ///   without a session gets one. The start only hands out the provider's
 ///   address (same origin, rate-limited); the callback acts only on a flow this
 ///   browser started (state, flow cookie, nonce, PKCE).
+/// - `invitations/check`, `invitations/accept` and `invitations/accept/oidc`:
+///   an invited person has no account yet (M0.13). Each acts only with the
+///   secret token of an open invitation (compared as a hash, one answer for
+///   every wrong token) and is strictly rate-limited like a sign-in.
 const PUBLIC: &[(&str, &str)] = &[
     ("GET", "/api/v1/health"),
     ("GET", "/api/v1/auth/options"),
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/oidc/start"),
     ("GET", "/api/v1/auth/oidc/callback"),
+    ("POST", "/api/v1/invitations/check"),
+    ("POST", "/api/v1/invitations/accept"),
+    ("POST", "/api/v1/invitations/accept/oidc"),
 ];
 
 /// What a session that must change its password may still call.

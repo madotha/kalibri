@@ -36,6 +36,9 @@ pub enum Kind {
     /// A flow through the identity provider (sign-in, linking, step-up); only
     /// its rate limit is used: each start makes a request to the provider.
     Oidc,
+    /// The public invitation routes (only the strict rate limit applies: a
+    /// token has 256 random bits).
+    Invitation,
 }
 
 impl Kind {
@@ -46,6 +49,7 @@ impl Kind {
             Self::PasswordCheck => "password_check",
             Self::Totp => "totp",
             Self::Oidc => "oidc",
+            Self::Invitation => "invitation",
         }
     }
 
@@ -56,6 +60,7 @@ impl Kind {
             Self::PasswordCheck => Action::PasswordCheckFailed,
             Self::Totp => Action::TotpFailed,
             Self::Oidc => Action::OidcLoginFailed,
+            Self::Invitation => Action::InvitationRefused,
         }
     }
 

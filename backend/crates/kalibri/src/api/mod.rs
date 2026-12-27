@@ -21,9 +21,11 @@ mod admin;
 mod auth_routes;
 pub mod extract;
 mod health;
+mod invitations;
 pub mod me;
 mod oidc;
 pub mod totp;
+mod users;
 
 /// JSON bodies are small; anything bigger is refused.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -44,7 +46,8 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "instance", description = "Public information about this instance"),
         (name = "auth", description = "Sign-in (password, its second step, single sign-on) and sign-out"),
         (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
-        (name = "admin", description = "Instance administration (instance admins only)"),
+        (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
+        (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations"),
     )
 )]
 struct ApiDoc;
@@ -52,7 +55,9 @@ struct ApiDoc;
 /// Routes anyone may call. Keep this list short; `tests/server/access.rs`
 /// compares it with a fixed list. Single sign-on needs three: what the sign-in
 /// page offers, the start of a sign-in through the provider, and the
-/// provider's redirect back (which carries no session cookie).
+/// provider's redirect back (which carries no session cookie). The invitation
+/// page needs three: the token in the body is the credential; strictly rate
+/// limited, and every token without an open invitation gets one answer.
 fn public() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(health::health))
@@ -60,6 +65,9 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_routes::login))
         .routes(routes!(oidc::start))
         .routes(routes!(oidc::callback))
+        .routes(routes!(invitations::check))
+        .routes(routes!(invitations::accept))
+        .routes(routes!(invitations::accept_with_provider))
 }
 
 /// Routes for any signed-in user. Each handler takes [`access::CurrentUser`]
@@ -99,6 +107,13 @@ fn admin() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::update_second_factor))
         .routes(routes!(admin::update_password_login))
         .routes(routes!(admin::complete_setup))
+        .routes(routes!(invitations::create, invitations::list))
+        .routes(routes!(invitations::revoke))
+        .routes(routes!(users::list))
+        .routes(routes!(users::set_disabled))
+        .routes(routes!(users::set_admin))
+        .routes(routes!(users::reset_password))
+        .routes(routes!(users::reset_totp))
 }
 
 /// (method, full route template) of every operation in a document.

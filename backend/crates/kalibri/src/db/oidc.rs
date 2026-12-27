@@ -15,12 +15,23 @@ pub struct NewFlow<'a> {
     pub nonce: &'a str,
     pub pkce_verifier: &'a str,
     pub return_to: &'a str,
-    /// `login`, `link` or `step_up`.
+    /// `login`, `link`, `step_up` or `signup`.
     pub purpose: &'a str,
     /// The signed-in user (link, step-up).
     pub user_id: Option<Uuid>,
     /// The session of the browser that started the flow, if it had one.
     pub session_id: Option<Uuid>,
+    /// Sign-up with an invitation: the invitation, and the username and
+    /// display name chosen on the invitation page.
+    pub signup: Option<Signup<'a>>,
+}
+
+/// What a sign-up flow keeps until the callback.
+pub struct Signup<'a> {
+    pub invitation_id: Uuid,
+    pub username: &'a str,
+    /// `None`: the person left it empty.
+    pub display_name: Option<&'a str>,
 }
 
 /// Stores a new flow; removes flows whose 10 minutes are over on the way.
@@ -31,8 +42,10 @@ pub async fn create_flow(pool: &PgPool, flow: &NewFlow<'_>) -> Result<(), sqlx::
         .await?;
     sqlx::query!(
         "INSERT INTO login_flows (state_hash, browser_hash, nonce, pkce_verifier, return_to,
-                                  purpose, user_id, session_id, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))",
+                                  purpose, user_id, session_id, invitation_id, signup_username,
+                                  signup_display_name, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+                 now() + make_interval(mins => $12))",
         flow.state_hash,
         flow.browser_hash,
         flow.nonce,
@@ -41,6 +54,9 @@ pub async fn create_flow(pool: &PgPool, flow: &NewFlow<'_>) -> Result<(), sqlx::
         flow.purpose,
         flow.user_id,
         flow.session_id,
+        flow.signup.as_ref().map(|signup| signup.invitation_id),
+        flow.signup.as_ref().map(|signup| signup.username),
+        flow.signup.as_ref().and_then(|signup| signup.display_name),
         FLOW_LIFETIME_MINUTES,
     )
     .execute(&mut *tx)
@@ -57,6 +73,10 @@ pub struct Flow {
     pub purpose: String,
     pub user_id: Option<Uuid>,
     pub session_id: Option<Uuid>,
+    /// Sign-up: the invitation and the chosen names.
+    pub invitation_id: Option<Uuid>,
+    pub signup_username: Option<String>,
+    pub signup_display_name: Option<String>,
 }
 
 /// Takes (deletes and returns) the live flow with this state that the same
@@ -71,7 +91,8 @@ pub async fn take_flow(
         Flow,
         "DELETE FROM login_flows
          WHERE state_hash = $1 AND browser_hash = $2 AND expires_at > now()
-         RETURNING nonce, pkce_verifier, return_to, purpose, user_id, session_id",
+         RETURNING nonce, pkce_verifier, return_to, purpose, user_id, session_id, invitation_id,
+                   signup_username, signup_display_name",
         state_hash,
         browser_hash,
     )

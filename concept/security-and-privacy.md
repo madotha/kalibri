@@ -266,10 +266,63 @@ Decided in M0.12 (single sign-on, ported from Gefuel 0.13.2):
   are **C**: the flow's secrets are single-use, live 10 minutes and are worthless without the browser's cookie
   and the client secret. `instance_settings.password_login` is **C**. The ID and access tokens are never stored.
 
+Decided in M0.13 (invitations and users, ported from Gefuel 0.13.2, without anything about vehicles or sharing):
+
+- Invitations are made by admins only (`POST /api/v1/admin/invitations`, with the step-up), listed
+  (`GET /api/v1/admin/invitations`, every admin's) and revoked (`DELETE /api/v1/admin/invitations/{id}`, no
+  step-up: revoking only takes access away). Gefuel's routes sit under `/invitations` for every user with the
+  "who may invite" setting; Kalibri has only the admins-only value of that setting, so the routes moved under
+  `/admin` and the setting has no switch.
+- An invitation is a link `PUBLIC_URL/invite#<token>`: 32 random bytes, base64url, in the fragment (the browser
+  never sends it to a server, and the page takes it out of the address bar and the history at once). Only its
+  SHA-256 is stored; the link is shown once in the answer to the creation and never again, never logged, never in
+  the audit log. Single use, valid 7 days, at most 20 open per admin (`409 too_many_open_invitations`). An
+  invitation counts only while its admin is enabled and still an admin; disabling an admin, taking the role away
+  and resetting their password or second factor revoke their open invitations for good.
+- The invitation page uses three public routes, each strictly rate-limited like a sign-in (10 a minute per
+  network): `POST /api/v1/invitations/check` (who invited, until when), `POST /invitations/accept` (username,
+  optional display name, password) and `POST /invitations/accept/oidc` (username, optional display name; the
+  provider's new sign-in follows, `prompt=login`, `max_age=0`). A wrong, used, revoked, expired or made-up token
+  gets one answer, `404 invitation_invalid`. The invitation is locked while the account is created, so two
+  accepts at once make one account. Usernames follow the sign-in rules, a few official-sounding ones (`admin`,
+  `support`, `kalibri` …) are reserved. The new account is no admin and gets a new session; a session the browser
+  had ends. A new password account sets up its second factor next when the instance requires it.
+- Sign-up through the provider fills the M0.12 seam: `OIDC_SIGNUP=invited` now means "with an invitation". The
+  flow keeps the invitation, the username and the display name; the callback checks the invitation and the
+  username again, refuses an identity that has an account already (`already_linked`, the invitation stays open),
+  creates the account without a password, links the identity and counts the new sign-in as the step-up. While
+  only admins may use passwords (break-glass), `accept` answers `403 password_login_disabled` and the page offers
+  only the provider. Without an invitation the provider still signs nobody up.
+- Admin user list (`GET /api/v1/admin/users`, 100 per page): username, display name, admin, disabled, must
+  change the password, sign-in methods (password, second factor, linked identities) and the last activity (a day,
+  `users.last_active_at`, kept up to date when a session is used). Never anything of an inventory.
+- Admin actions, each with the step-up (Gefuel asks for the password again for each): disable or enable
+  (`PUT /admin/users/{id}/disabled`; disabling ends every session at once and blocks the password and the
+  provider), give or take the admin role (`PUT /admin/users/{id}/admin`), reset the password
+  (`POST /admin/users/{id}/password-reset`: a one-time password of 20 characters, shown once, to be changed at the
+  next sign-in; ends every session, lifts the sign-in pauses) and reset the second factor
+  (`DELETE /admin/users/{id}/totp`, ends every session). Not on one's own account (`409 own_account`; one's own
+  admin role may be given up while another admin remains), not on another enabled admin's password or second
+  factor (`409 target_is_admin`: take the role first), not the password of an account without one
+  (`409 single_sign_on_only`).
+- Always one admin: disabling or demoting the last enabled admin is refused (`409 last_admin`), and so is
+  leaving no enabled admin with a password during break-glass (`409 no_break_glass_admin`). The checks lock the
+  admins, so two admins disabling each other at once leave one.
+- Audit: `invitation_created` (expiry, never the token), `invitation_revoked`, `invitation_accepted` (`via`
+  password or oidc, who invited), `invitation_refused` (no details; at most once a minute per network),
+  `oidc_login_failed` with `invitation_invalid` or `username_taken`, `user_disabled`, `user_enabled`,
+  `admin_granted`, `admin_revoked` (with the number of revoked invitations), `password_reset` and `totp_reset`
+  (`via: admin`), `login_succeeded` (`via: invitation`) for the new account's first session.
+- Classes (new columns): `invitations` (`token_hash`, `note`, `created_by`, `expires_at`, `accepted_at`,
+  `accepted_by`, `revoked_at`, `created_at`) is **C**: the token exists only as its hash, and the note is the
+  admin's own reminder for whom a link is (shown to admins only, never on the invitation page). `login_flows`
+  (`invitation_id`, `signup_username`, `signup_display_name`) and `users.last_active_at` are **C**. The one-time
+  password is never stored in clear (only its Argon2id hash, like every password).
+
 ### 4.2 Authorisation
 
 - Deny by default: a route without a guard fails a test. Every route is in one of three routers: public (a short,
-  explicit list: health and sign-in today), signed in, or admin (under `/api/v1/admin/`). One layer on the whole API
+  explicit list: health, sign-in and, since M0.13, the invitation page's three routes), signed in, or admin (under `/api/v1/admin/`). One layer on the whole API
   refuses anything not public without a session (`401`), admin routes to non-admins (`403`), everything but
   sign-out and the password change to a session that must change its password, everything but the second-factor
   set-up (with its step-up), the password change and sign-out to an account that must still set up its second

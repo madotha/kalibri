@@ -43,6 +43,20 @@ export type OidcReturn = Schemas['OidcReturn'];
 export type PasswordLoginMode = Schemas['PasswordLoginMode'];
 /** The provider's address the browser goes to next (a top-level navigation, never a fetch). */
 export type AuthorizationRedirect = Schemas['AuthorizationRedirect'];
+/** An open invitation in the admins' list. */
+export type InvitationInfo = Schemas['InvitationInfo'];
+/** A new invitation: its link is shown once, the server keeps only a hash of the token. */
+export type CreatedInvitation = Schemas['CreatedInvitation'];
+/** What the invitation page shows before the account is created (public). */
+export type InvitationPreview = Schemas['InvitationPreview'];
+/** Never kept in a draft: it holds the token and the password. */
+export type AcceptInvitation = Schemas['AcceptInvitation'];
+export type AcceptWithProvider = Schemas['AcceptWithProvider'];
+/** An account as admins see it: sign-in methods and state, nothing of its inventory. */
+export type AdminUserInfo = Schemas['AdminUserInfo'];
+export type UserPage = Schemas['UserPage'];
+/** Shown once after a reset: never stored by the page. */
+export type OneTimePassword = Schemas['OneTimePassword'];
 
 export type Failure =
 	/** No (valid) session: go to the sign-in page. */
@@ -209,6 +223,10 @@ export function needsSecondFactor(
 
 const sessionPath = (id: string) => `/api/v1/me/sessions/${encodeURIComponent(id)}` as const;
 const identityPath = (id: string) => `/api/v1/me/oidc/${encodeURIComponent(id)}` as const;
+const invitationPath = (id: string) =>
+	`/api/v1/admin/invitations/${encodeURIComponent(id)}` as const;
+const userPath = (id: string, rest: string) =>
+	`/api/v1/admin/users/${encodeURIComponent(id)}/${rest}` as const;
 
 /** The endpoints the app uses. */
 export const api = {
@@ -257,7 +275,38 @@ export const api = {
 		request<InstanceSettings>('PUT', '/api/v1/admin/instance/password-login', {
 			password_login: mode,
 			confirm
-		})
+		}),
+	/** Admins: every open invitation, newest first. */
+	invitations: () => request<InvitationInfo[]>('GET', '/api/v1/admin/invitations'),
+	/** Admins (needs the step-up): a new link, valid once for 7 days. */
+	createInvitation: (note: string) =>
+		request<CreatedInvitation>('POST', '/api/v1/admin/invitations', { note: note.trim() || null }),
+	revokeInvitation: (id: string) => request<void>('DELETE', invitationPath(id)),
+	/** Public: whether the invitation's link works, and by whom it is. */
+	checkInvitation: (token: string) =>
+		request<InvitationPreview>('POST', '/api/v1/invitations/check', { token }),
+	/** Public: creates the account with a password and signs it in. */
+	acceptInvitation: (body: AcceptInvitation) =>
+		request<Me>('POST', '/api/v1/invitations/accept', body),
+	/** Public: creates the account through the identity provider: go to `authorization_url` next. */
+	acceptInvitationWithProvider: (body: AcceptWithProvider) =>
+		request<AuthorizationRedirect>('POST', '/api/v1/invitations/accept/oidc', body),
+	/** Admins: the accounts in username order, a page at a time. */
+	users: (after: string | null = null) =>
+		request<UserPage>(
+			'GET',
+			after === null
+				? '/api/v1/admin/users'
+				: `/api/v1/admin/users?after=${encodeURIComponent(after)}`
+		),
+	/** Admins (needs the step-up); disabling ends every session of the account. */
+	setUserDisabled: (id: string, disabled: boolean) =>
+		request<void>('PUT', userPath(id, 'disabled'), { disabled }),
+	setUserAdmin: (id: string, isAdmin: boolean) =>
+		request<void>('PUT', userPath(id, 'admin'), { is_admin: isAdmin }),
+	resetUserPassword: (id: string) =>
+		request<OneTimePassword>('POST', userPath(id, 'password-reset')),
+	resetUserTotp: (id: string) => request<void>('DELETE', userPath(id, 'totp'))
 };
 
 /**

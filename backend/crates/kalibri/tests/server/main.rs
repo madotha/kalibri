@@ -3,12 +3,14 @@
 
 mod access;
 mod admin_cli;
+mod admin_users;
 mod common;
 mod config_exit;
 mod database;
 mod first_run;
 mod first_run_log;
 mod health;
+mod invitations;
 mod oidc;
 mod password_change;
 mod second_factor;

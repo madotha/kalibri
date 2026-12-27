@@ -12,8 +12,8 @@
 	/**
 	 * The dialog of `withStepUp`: password, and a code when the account has a second factor; or, when the account has
 	 * a linked identity, a new sign-in at the identity provider (which leaves the app and comes back to the security
-	 * page or the wizard, where the action is tried again). A native modal <dialog>: the keyboard stays inside, Escape
-	 * cancels. Nothing typed here outlives the dialog.
+	 * page, the wizard or the administration, where the action is tried again). A native modal <dialog>: the keyboard
+	 * stays inside, Escape cancels. Nothing typed here outlives the dialog.
 	 */
 	let dialog = $state<HTMLDialogElement>();
 	let password = $state('');
@@ -61,7 +61,12 @@
 		busy = true;
 		message = '';
 		try {
-			const returnTo = page.url.pathname.startsWith('/setup') ? 'setup' : 'security';
+			const path = page.url.pathname;
+			const returnTo = path.startsWith('/setup')
+				? 'setup'
+				: path.startsWith('/admin')
+					? 'admin'
+					: 'security';
 			goToProvider(await api.oidcStepUp(returnTo));
 		} catch (caught) {
 			message = failureMessage(failureOf(caught));

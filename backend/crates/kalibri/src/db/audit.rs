@@ -1,5 +1,7 @@
 //! `audit_log`: sign-ins, sign-outs, the first run, password changes, second
-//! factors, step-ups and single sign-on so far; later steps add their actions. Never secrets, never field contents.
+//! factors, step-ups, single sign-on, invitations and admin actions on
+//! accounts so far; later steps add their actions. Never secrets (passwords,
+//! codes, tokens, invitation links), never field contents.
 //!
 //! The client address is stored in full for 30 days, then shortened to its network
 //! (IPv4 /24, IPv6 /48): long enough to see where failed sign-ins came from, not a
@@ -36,7 +38,9 @@ pub enum Action {
     PasswordChanged,
     /// A wrong current password at a password change.
     PasswordChangeFailed,
-    /// An operator reset a password on the host (`kalibri admin reset-password`).
+    /// A password was reset: by an operator on the host (`kalibri admin
+    /// reset-password`, detail `via: cli`) or by an admin (`via: admin`, how many
+    /// sessions ended and invitations were revoked). Never the password.
     PasswordReset,
     /// An admin picked another username (detail: from, to).
     UsernameChanged,
@@ -59,7 +63,8 @@ pub enum Action {
     TotpDisabled,
     /// The user replaced the recovery codes.
     TotpRecoveryCodesRenewed,
-    /// An operator removed a user's second factor (`kalibri admin reset-totp`).
+    /// A user's second factor was removed: by an operator on the host
+    /// (`kalibri admin reset-totp`) or by an admin (`via: admin`).
     TotpReset,
     /// A wrong password at a step-up.
     PasswordCheckFailed,
@@ -78,6 +83,24 @@ pub enum Action {
     /// A right password was refused because the password form is limited to
     /// admins (break-glass); at most once a minute per user.
     PasswordLoginRefused,
+    /// An admin created an invitation (detail: when it expires; never the link).
+    InvitationCreated,
+    /// An admin revoked an open invitation (detail: who created it).
+    InvitationRevoked,
+    /// A new account was made with an invitation (the new user is the actor;
+    /// detail: `via` password or oidc, and who invited).
+    InvitationAccepted,
+    /// A token that leads to no open invitation (at most once a minute per
+    /// client network; never the token).
+    InvitationRefused,
+    /// An admin disabled an account (detail: sessions ended, invitations revoked).
+    UserDisabled,
+    /// An admin enabled an account again.
+    UserEnabled,
+    /// An admin made a user an instance admin.
+    AdminGranted,
+    /// An admin removed a user's admin role (detail: invitations revoked).
+    AdminRevoked,
 }
 
 impl Action {
@@ -114,6 +137,14 @@ impl Action {
             Self::OidcUnlinked => "oidc_unlinked",
             Self::PasswordLoginChanged => "password_login_changed",
             Self::PasswordLoginRefused => "password_login_refused",
+            Self::InvitationCreated => "invitation_created",
+            Self::InvitationRevoked => "invitation_revoked",
+            Self::InvitationAccepted => "invitation_accepted",
+            Self::InvitationRefused => "invitation_refused",
+            Self::UserDisabled => "user_disabled",
+            Self::UserEnabled => "user_enabled",
+            Self::AdminGranted => "admin_granted",
+            Self::AdminRevoked => "admin_revoked",
         }
     }
 }

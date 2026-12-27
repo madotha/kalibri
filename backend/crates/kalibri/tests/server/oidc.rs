@@ -31,8 +31,9 @@ use kalibri::{
     web::{AppState, router},
 };
 use openidconnect::{
-    Audience, ClientId, EmptyAdditionalClaims, EndUserEmail, EndUserUsername, IssuerUrl,
-    JsonWebKeyId, Nonce, PrivateSigningKey, StandardClaims, SubjectIdentifier,
+    Audience, ClientId, EmptyAdditionalClaims, EndUserEmail, EndUserName, EndUserUsername,
+    IssuerUrl, JsonWebKeyId, LocalizedClaim, Nonce, PrivateSigningKey, StandardClaims,
+    SubjectIdentifier,
     core::{
         CoreHmacKey, CoreIdToken, CoreIdTokenClaims, CoreJsonWebKeySet, CoreJwsSigningAlgorithm,
         CoreRsaPrivateSigningKey,
@@ -54,6 +55,7 @@ use crate::{
         CLIENT, COOKIE, CapturedLog, Hashing, PASSWORD, PUBLIC_URL, Reply, auth_state, create_user,
         get_as, hasher, login, me, request, try_login,
     },
+    invitations::{create_admin, token_of},
     second_factor::{enrol, password_step},
 };
 
@@ -98,6 +100,8 @@ struct Tweak {
     issuer: Option<String>,
     email: Option<String>,
     username: Option<String>,
+    /// The person's name (`name`).
+    name: Option<String>,
     auth_time: AuthTime,
     alg: Alg,
 }
@@ -353,6 +357,11 @@ fn id_token(provider_issuer: &str, signing: usize, grant: &Grant) -> String {
     }
     if let Some(username) = &tweak.username {
         standard = standard.set_preferred_username(Some(EndUserUsername::new(username.clone())));
+    }
+    if let Some(name) = &tweak.name {
+        let mut claim = LocalizedClaim::new();
+        claim.insert(None, EndUserName::new(name.clone()));
+        standard = standard.set_name(Some(claim));
     }
     let audiences = tweak
         .audiences
@@ -732,6 +741,13 @@ async fn without_the_settings_single_sign_on_is_off(pool: PgPool) {
             .await
             .assert(StatusCode::NOT_FOUND);
     }
+    // No sign-up through a provider either (M0.13).
+    let reply = request(Method::POST, "/api/v1/invitations/accept/oidc")
+        .json(&json!({ "token": "x", "username": "nina" }))
+        .send(&app)
+        .await;
+    reply.assert(StatusCode::NOT_FOUND);
+    assert_eq!(reply.code(), "not_found");
 }
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
@@ -1855,4 +1871,229 @@ async fn no_code_token_or_secret_reaches_a_log_line_an_answer_or_the_database(po
     // The flows are used up: nothing of them is left.
     assert_eq!(count(&pool, "SELECT count(*) FROM login_flows").await, 0);
     assert_eq!(sessions_of(&pool, user).await.len(), 2);
+}
+
+// --- Sign-up through the provider with an invitation (M0.13) -----------------
+
+impl Sso {
+    /// An invitation by the admin session `admin`; returns its token.
+    async fn invite(&self, admin: &str) -> String {
+        let reply = request(Method::POST, "/api/v1/admin/invitations")
+            .token(admin)
+            .json(&json!({}))
+            .send(&self.app)
+            .await;
+        token_of(&reply)
+    }
+
+    /// `POST /invitations/accept/oidc`.
+    async fn start_signup(&self, token: &str, username: &str) -> Reply {
+        self.tick();
+        request(Method::POST, "/api/v1/invitations/accept/oidc")
+            .json(&json!({ "token": token, "username": username }))
+            .send(&self.app)
+            .await
+    }
+
+    async fn check(&self, token: &str) -> StatusCode {
+        self.tick();
+        request(Method::POST, "/api/v1/invitations/check")
+            .json(&json!({ "token": token }))
+            .send(&self.app)
+            .await
+            .status
+    }
+}
+
+async fn account(pool: &PgPool, username: &str) -> Option<(Uuid, String, bool, bool)> {
+    sqlx::query_as(
+        "SELECT id, display_name, password_hash IS NULL, is_admin FROM users WHERE username = $1",
+    )
+    .bind(username)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn an_invitation_signs_a_person_up_through_the_provider(pool: PgPool) {
+    let sso = Sso::start(&pool).await;
+    let admin = create_admin(&pool, "root").await;
+    let root = sso.login("root").await;
+    let token = sso.invite(&root).await;
+    assert_eq!(sso.check(&token).await, StatusCode::OK);
+
+    let reply = sso.start_signup(&token, "Nina").await;
+    let auth = sso.authorization(&reply);
+    // A sign-up proves a new sign-in at the provider, like linking.
+    assert_eq!(auth.param("prompt"), "login");
+    let reply = sso
+        .finish(
+            &auth,
+            "subject-nina",
+            Tweak {
+                name: Some("Nina Example".to_owned()),
+                ..Tweak::default()
+            },
+        )
+        .await;
+    assert_redirect(&reply, "/");
+    let session = reply.token().expect("signed in");
+    // No password, no admin; the provider's name is the display name.
+    let (nina, display_name, no_password, is_admin) = account(&pool, "nina").await.unwrap();
+    assert_eq!(display_name, "Nina Example");
+    assert!(no_password && !is_admin);
+    assert_eq!(
+        sessions_of(&pool, nina).await,
+        [("active".to_owned(), "oidc".to_owned())]
+    );
+    me(&sso.app, &session).await.assert(StatusCode::OK);
+    // The new sign-in counts as the step-up.
+    assert!(has_step_up(&sso, &session).await);
+    assert_eq!(
+        audit_details(&pool, "invitation_accepted").await,
+        [json!({ "via": "oidc", "invited_by": admin })]
+    );
+    // Used up.
+    assert_eq!(sso.check(&token).await, StatusCode::NOT_FOUND);
+    let again = sso.start_signup(&token, "nina2").await;
+    again.assert(StatusCode::NOT_FOUND);
+    assert_eq!(again.code(), "invitation_invalid");
+
+    // Later, an ordinary sign-in with the provider.
+    let reply = sso.sign_in_as("subject-nina", Tweak::default()).await;
+    assert_redirect(&reply, "/");
+    assert!(reply.token().is_some());
+    assert_eq!(count(&pool, "SELECT count(*) FROM users").await, 2);
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn the_callback_checks_the_invitation_and_the_username_again(pool: PgPool) {
+    let sso = Sso::start(&pool).await;
+    create_admin(&pool, "root").await;
+    let root = sso.login("root").await;
+    let token = sso.invite(&root).await;
+
+    // The username was taken while the person was at the provider.
+    let auth = sso.authorization(&sso.start_signup(&token, "nina").await);
+    create_user(&pool, "nina", PASSWORD).await;
+    let reply = sso.finish(&auth, "subject-nina", Tweak::default()).await;
+    assert_redirect(&reply, "/invite?oidc_error=username_taken");
+    assert!(reply.token().is_none());
+    assert_eq!(sso.check(&token).await, StatusCode::OK);
+
+    // An identity that has an account already: refused, the invitation stays open.
+    let erin = create_user(&pool, "erin", PASSWORD).await;
+    sqlx::query(
+        "INSERT INTO auth_identities (user_id, issuer, subject) VALUES ($1, $2, 'subject-erin')",
+    )
+    .bind(erin)
+    .bind(&sso.provider.url)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let auth = sso.authorization(&sso.start_signup(&token, "erin2").await);
+    let reply = sso.finish(&auth, "subject-erin", Tweak::default()).await;
+    assert_redirect(&reply, "/invite?oidc_error=already_linked");
+    assert!(reply.token().is_none());
+    assert!(account(&pool, "erin2").await.is_none());
+    assert_eq!(sso.check(&token).await, StatusCode::OK);
+
+    // The invitation was revoked while the person was at the provider.
+    let auth = sso.authorization(&sso.start_signup(&token, "nora").await);
+    sqlx::query("UPDATE invitations SET revoked_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let reply = sso.finish(&auth, "subject-nora", Tweak::default()).await;
+    assert_redirect(&reply, "/invite?oidc_error=invitation_invalid");
+    assert!(reply.token().is_none());
+    assert!(account(&pool, "nora").await.is_none());
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM auth_identities").await,
+        1
+    );
+    assert_eq!(
+        audit_details(&pool, "oidc_login_failed").await,
+        [
+            json!({ "reason": "username_taken" }),
+            json!({ "reason": "already_linked" }),
+            json!({ "reason": "invitation_invalid" }),
+        ]
+    );
+    assert_eq!(
+        audit_details(&pool, "invitation_accepted").await,
+        [] as [Value; 0]
+    );
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn during_break_glass_new_accounts_come_only_through_the_provider(pool: PgPool) {
+    let sso = Sso::start(&pool).await;
+    create_admin(&pool, "root").await;
+    let root = sso.login("root").await;
+    set_password_login(&sso, &root, &json!({ "password_login": "break_glass" }))
+        .await
+        .assert(StatusCode::OK);
+    let token = sso.invite(&root).await;
+    sso.tick();
+    let refused = request(Method::POST, "/api/v1/invitations/accept")
+        .json(&json!({ "token": token, "username": "nina", "password": "a long and new password" }))
+        .send(&sso.app)
+        .await;
+    refused.assert(StatusCode::FORBIDDEN);
+    assert_eq!(refused.code(), "password_login_disabled");
+    assert_eq!(sso.check(&token).await, StatusCode::OK);
+
+    let auth = sso.authorization(&sso.start_signup(&token, "nina").await);
+    let reply = sso.finish(&auth, "subject-nina", Tweak::default()).await;
+    assert_redirect(&reply, "/");
+    // Without a name from the provider, the display name is the username.
+    let (_, display_name, no_password, _) = account(&pool, "nina").await.unwrap();
+    assert_eq!(display_name, "nina");
+    assert!(no_password);
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn a_user_an_admin_disabled_signs_in_with_the_provider_no_more(pool: PgPool) {
+    let sso = Sso::start(&pool).await;
+    create_admin(&pool, "root").await;
+    let dana = create_user(&pool, "dana", PASSWORD).await;
+    sqlx::query(
+        "INSERT INTO auth_identities (user_id, issuer, subject) VALUES ($1, $2, 'subject-dana')",
+    )
+    .bind(dana)
+    .bind(&sso.provider.url)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let session = sso
+        .sign_in_as("subject-dana", Tweak::default())
+        .await
+        .token()
+        .unwrap();
+    let root = sso.login("root").await;
+    let disable = |disabled: bool| {
+        request(Method::PUT, &format!("/api/v1/admin/users/{dana}/disabled"))
+            .token(&root)
+            .json(&json!({ "disabled": disabled }))
+    };
+    disable(true)
+        .send(&sso.app)
+        .await
+        .assert(StatusCode::NO_CONTENT);
+    me(&sso.app, &session)
+        .await
+        .assert(StatusCode::UNAUTHORIZED);
+    assert_eq!(sessions_of(&pool, dana).await, []);
+    let reply = sso.sign_in_as("subject-dana", Tweak::default()).await;
+    assert_redirect(&reply, "/login?oidc_error=not_linked");
+    assert!(reply.token().is_none());
+
+    disable(false)
+        .send(&sso.app)
+        .await
+        .assert(StatusCode::NO_CONTENT);
+    let reply = sso.sign_in_as("subject-dana", Tweak::default()).await;
+    assert_redirect(&reply, "/");
 }

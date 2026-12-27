@@ -19,6 +19,7 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "audit_log",
             "auth_identities",
             "instance_settings",
+            "invitations",
             "login_failures",
             "login_flows",
             "login_known_networks",

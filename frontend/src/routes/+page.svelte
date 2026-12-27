@@ -37,6 +37,9 @@
 				</p>
 			{/if}
 			<Button variant="tinted" href={resolve('/security')}>{m.security_title()}</Button>
+			{#if data.me.is_admin}
+				<Button variant="tinted" href={resolve('/admin')}>{m.admin_title()}</Button>
+			{/if}
 			<Button variant="tinted" onclick={leave}>{m.sign_out()}</Button>
 		{/if}
 		{#if message || loadFailure}<p class="message" role="alert">{message || loadFailure}</p>{/if}

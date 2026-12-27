@@ -51,6 +51,20 @@ export function failureMessage(failure: Failure): string {
 					return m.error_last_sign_in_method();
 				case 'no_break_glass_admin':
 					return m.error_no_break_glass_admin();
+				case 'invitation_invalid':
+					return m.error_invitation_invalid();
+				case 'too_many_open_invitations':
+					return m.error_too_many_open_invitations();
+				case 'own_account':
+					return m.error_own_account();
+				case 'last_admin':
+					return m.error_last_admin();
+				case 'user_disabled':
+					return m.error_user_disabled();
+				case 'target_is_admin':
+					return m.error_target_is_admin();
+				case 'single_sign_on_only':
+					return m.error_single_sign_on_only();
 				default:
 					return m.error_unknown();
 			}
@@ -79,6 +93,10 @@ export function oidcErrorMessage(code: string): string {
 			return m.oidc_error_invalid_state();
 		case 'other_identity':
 			return m.oidc_error_other_identity();
+		case 'invitation_invalid':
+			return m.error_invitation_invalid();
+		case 'username_taken':
+			return m.oidc_error_username_taken();
 		default:
 			return m.oidc_error_failed();
 	}
@@ -103,7 +121,17 @@ export function fieldMessage(field: string, code: string): string {
 			return m.field_username_taken();
 		case 'new_username:not_allowed':
 			return m.field_username_not_allowed();
+		case 'username:invalid':
+			return m.field_username_invalid();
+		case 'username:taken':
+			return m.field_username_taken();
+		case 'username:reserved':
+			return m.field_username_reserved();
+		case 'repeat:mismatch':
+			return m.field_password_mismatch();
 		case 'instance_name:invalid':
+		case 'display_name:invalid':
+		case 'note:invalid':
 			return m.field_text_invalid();
 		case 'default_language:unsupported':
 			return m.field_language_unsupported();

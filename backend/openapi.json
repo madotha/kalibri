@@ -232,6 +232,175 @@
         }
       }
     },
+    "/api/v1/admin/invitations": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`GET /admin/invitations`: every open invitation, newest first. The links\nare not shown again.",
+        "operationId": "list_invitations",
+        "responses": {
+          "200": {
+            "description": "Open invitations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvitationInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`POST /admin/invitations`: creates an invitation and returns its link,\nonce. Needs the step-up. Valid for 7 days, single use. At most 20 open\ninvitations per admin.",
+        "operationId": "create_invitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created; `link` is shown only now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedInvitation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`too_many_open_invitations`: revoke one first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/invitations/{id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`DELETE /admin/invitations/{id}`: revokes an open invitation (any admin's).\nOne that is used, revoked or expired gives 404. No step-up: revoking only\ncloses a way in.",
+        "operationId": "revoke_invitation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Invitation ID from the list",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked: the link no longer works"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/setup/complete": {
       "post": {
         "tags": [
@@ -262,6 +431,389 @@
           },
           "403": {
             "description": "`forbidden`: not an instance admin; `password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`GET /admin/users`: all accounts, 100 per page, in username order.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Cursor: the `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`after`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/admin": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`PUT /admin/users/{id}/admin`: makes a user an instance admin, or removes\nthe role (and with it their open invitations, for good). Removing it is\nrefused for the last enabled admin and, while the password form is limited\nto admins, for the last enabled admin with a password; admins may remove\ntheir own role within those rules. A disabled account is enabled first.\nNeeds the step-up; audited.",
+        "operationId": "set_admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAdmin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done (also when it already was so)"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such user",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last_admin`, `no_break_glass_admin`, `user_disabled` (enable the account first)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`body`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/disabled": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`PUT /admin/users/{id}/disabled`: disables an account (it can no longer\nsign in, with a password or through the provider; all its sessions end at\nonce; its open invitations are revoked for good) or enables it again. Not\none's own (`409 own_account`), not the last enabled admin, and while the\npassword form is limited to admins not the last enabled admin with a\npassword. Needs the step-up; audited.",
+        "operationId": "set_disabled",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDisabled"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done (also when it already was so)"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such user",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`own_account`, `last_admin`, `no_break_glass_admin`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`body`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/password-reset": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`POST /admin/users/{id}/password-reset`: sets a new, generated one-time\npassword for another user, which they must change at the next sign-in;\nends all their sessions, lifts their sign-in pauses and revokes their open\ninvitations. Their second factor stays (reset it separately if the phone\nis lost). Not one's own (`409 own_account`: use Mehr → Sicherheit), not\nanother enabled admin's (`409 target_is_admin`: remove the role first;\n`kalibri admin reset-password` on the host stays the way back), and not\nfor an account that signs in through single sign-on only (`409\nsingle_sign_on_only`). Needs the step-up; audited (never the password).",
+        "operationId": "reset_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The one-time password, shown only now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OneTimePassword"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such user",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`own_account`: change your own password in Mehr → Sicherheit; `target_is_admin`: remove the admin role first; `single_sign_on_only`: the account has no password",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`busy`: too many password checks at once; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/totp": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`DELETE /admin/users/{id}/totp`: removes another user's second factor\n(lost phone and no recovery codes left), ends all their sessions and\nrevokes their open invitations. The user signs in with the password alone\nuntil they set it up again (at once, while the instance requires it).\nAudited. An admin's own second factor is switched off in Mehr →\nSicherheit, so a borrowed admin session cannot remove it here (`409\nown_account`); another enabled admin's is refused too (`409\ntarget_is_admin`: remove the role first, or use `kalibri admin reset-totp`\non the host). Needs the step-up.",
+        "operationId": "reset_totp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The user has no second factor now (also when they had none)"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such user",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`own_account`: use Mehr → Sicherheit for your own second factor; `target_is_admin`: remove the admin role first",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -393,7 +945,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "`GET /auth/oidc/callback`: the provider's redirect back. Always answers\nwith a redirect into the app and removes the flow cookie: to `/` after a\nsign-in, to the page the flow started from with `?oidc=linked` after\nlinking and `?oidc=step_up` after a step-up, and with `?oidc_error=<code>`\nwhen not (`invalid_state`, `denied`, `failed`, `unavailable`, `not_linked`,\n`already_linked`, `signed_out`, `other_identity`; a sign-in reports on\n`/login`). A sign-in gets a new session (no second-factor step) and ends\nthe one the browser had; linking replaces the session with a new one (same\nstep-up time).",
+        "summary": "`GET /auth/oidc/callback`: the provider's redirect back. Always answers\nwith a redirect into the app and removes the flow cookie: to `/` after a\nsign-in, to the page the flow started from with `?oidc=linked` after\nlinking and `?oidc=step_up` after a step-up, and with `?oidc_error=<code>`\nwhen not (`invalid_state`, `denied`, `failed`, `unavailable`, `not_linked`,\n`already_linked`, `signed_out`, `other_identity`; a sign-in reports on\n`/login`; a sign-up with an invitation also `invitation_invalid` and\n`username_taken`, on `/invite`). A sign-in or sign-up gets a new session\n(no second-factor step) and ends the one the browser had; linking replaces\nthe session with a new one (same step-up time).",
         "operationId": "callback",
         "parameters": [
           {
@@ -613,6 +1165,209 @@
           },
           "503": {
             "description": "`unavailable`: the database is not reachable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/accept": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "summary": "`POST /invitations/accept`: accepts an invitation with a username and\npassword: creates the account (no admin), uses up the invitation and\nsigns the new user in (new session; a session the browser had before\nends). While the instance requires a second factor, the new account sets\nit up next (`second_factor_setup_required`). Refused with `403\npassword_login_disabled` while the password form is limited to admins\n(break-glass): such an account could not sign in; use\n`POST /invitations/accept/oidc`.",
+        "operationId": "accept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Account created and signed in; sets the session cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_login_disabled`: sign up with single sign-on instead",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`invitation_invalid`: see `POST /invitations/check`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`username`: `required`, `invalid`, `reserved` (e.g. `admin`, `support`), `taken`; `display_name`: `too_long`, `invalid`; `password`: `too_short`, `too_long`, `too_common`, `same_as_username`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`busy`: too many password checks at once; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/accept/oidc": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "summary": "`POST /invitations/accept/oidc`: accepts an invitation through the\nidentity provider: checks the invitation and the username, then answers\nwith the provider's sign-in page (and the flow cookie). After a new\nsign-in there, the callback creates the account (no password) with that\nusername, links the identity, uses up the invitation and signs the new\nuser in (redirect to `/`); errors return to `/invite?oidc_error=<code>`.\nAn identity that has an account already is refused (`already_linked`; the\ninvitation stays open: sign in with that account).",
+        "operationId": "accept_with_provider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptWithProvider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Go to `authorization_url`; sets the flow cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationRedirect"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`invitation_invalid`: see `POST /invitations/check`; `not_found`: single sign-on is not configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`username`: `required`, `invalid`, `reserved` (e.g. `admin`, `support`), `taken`; `display_name`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`oidc_unavailable`: the identity provider cannot be reached",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitations/check": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "summary": "`POST /invitations/check`: the invitation page asks whether its link works\nand by whom it is. Works signed in and signed out.",
+        "operationId": "check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The invitation is open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`invitation_invalid`: wrong, used, revoked or expired, or its admin was disabled or is no admin any more (the same answer for all)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit; see `Retry-After`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1514,6 +2269,124 @@
   },
   "components": {
     "schemas": {
+      "AcceptInvitation": {
+        "type": "object",
+        "description": "No `Debug`: the token and the password must not end up in a log line.",
+        "required": [
+          "token",
+          "username",
+          "password"
+        ],
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default: the username. At most 100 characters, no control or invisible\nformat characters."
+          },
+          "password": {
+            "type": "string",
+            "description": "12 to 128 characters, not a common password, not the username."
+          },
+          "token": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "description": "ASCII letters, digits, `.`, `_`, `-`, 1 to 64 characters; stored in\nlower case. A few official-sounding names (`admin`, `support`, …) are\nreserved."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcceptWithProvider": {
+        "type": "object",
+        "description": "No `Debug`: the token must not end up in a log line by accident.",
+        "required": [
+          "token",
+          "username"
+        ],
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default: the `name` the provider sends (if it passes the same checks),\nelse the username."
+          },
+          "token": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "description": "The same rules as for `POST /invitations/accept`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUserInfo": {
+        "type": "object",
+        "description": "An account as admins see it. Never anything of its inventory.",
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "is_admin",
+          "disabled",
+          "must_change_password",
+          "has_password",
+          "totp_enabled",
+          "single_sign_on",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "Sign-in methods: a local password."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "last_active_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The last use of the app (any session); `null`: never signed in."
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "description": "Must change the password at the next sign-in (after a reset)."
+          },
+          "single_sign_on": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sign-in methods: how many identities of the provider are linked."
+          },
+          "totp_enabled": {
+            "type": "boolean",
+            "description": "Sign-in methods: TOTP as second factor of the password."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
       "AuthorizationRedirect": {
         "type": "object",
         "description": "Where to send the browser: the provider's sign-in page.",
@@ -1558,6 +2431,48 @@
           "light",
           "dark"
         ]
+      },
+      "CreateInvitation": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who it is for (1 to 100 characters, no control characters), so the\nlist can be told apart. Only admins see it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatedInvitation": {
+        "type": "object",
+        "description": "A new invitation. The link is shown this once: only a hash of its token\nis kept. No `Debug`: the link must not end up in a log line by accident.",
+        "required": [
+          "id",
+          "link",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "link": {
+            "type": "string",
+            "description": "`PUBLIC_URL` + `/invite#` + the token. Share it with the person."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "EndedSessions": {
         "type": "object",
@@ -1652,6 +2567,77 @@
             "description": "When the first-run wizard was finished; `null` while it is not."
           }
         }
+      },
+      "InvitationInfo": {
+        "type": "object",
+        "description": "An open invitation in the list.",
+        "required": [
+          "id",
+          "created_by",
+          "created_by_username",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by_username": {
+            "type": "string",
+            "description": "The creator's username."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "InvitationPreview": {
+        "type": "object",
+        "description": "What the invitation page shows.",
+        "required": [
+          "invited_by",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invited_by": {
+            "type": "string",
+            "description": "The display name of the admin who sent the invitation."
+          }
+        }
+      },
+      "InvitationToken": {
+        "type": "object",
+        "description": "No `Debug`: the token must not end up in a log line by accident.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The token from the link's fragment."
+          }
+        },
+        "additionalProperties": false
       },
       "LinkedIdentity": {
         "type": "object",
@@ -1768,8 +2754,22 @@
         "description": "The page the app continues on after linking or a step-up.",
         "enum": [
           "security",
-          "setup"
+          "setup",
+          "admin"
         ]
+      },
+      "OneTimePassword": {
+        "type": "object",
+        "description": "A one-time password, shown once.",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "20 random characters. Hand it to the user; they must choose a new\npassword at the next sign-in."
+          }
+        }
       },
       "PasswordLoginMode": {
         "type": "string",
@@ -1918,6 +2918,30 @@
             ]
           }
         }
+      },
+      "SetAdmin": {
+        "type": "object",
+        "required": [
+          "is_admin"
+        ],
+        "properties": {
+          "is_admin": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetDisabled": {
+        "type": "object",
+        "required": [
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "SignInOptions": {
         "type": "object",
@@ -2131,6 +3155,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "UserPage": {
+        "type": "object",
+        "required": [
+          "users"
+        ],
+        "properties": {
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` for the next page; `null` on the last page."
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserInfo"
+            },
+            "description": "In username order."
+          }
+        }
       }
     }
   },
@@ -2148,8 +3194,12 @@
       "description": "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"
     },
     {
+      "name": "invitations",
+      "description": "The invitation page: checking and accepting an invitation link (public)"
+    },
+    {
       "name": "admin",
-      "description": "Instance administration (instance admins only)"
+      "description": "Instance administration (instance admins only): settings, users, invitations"
     }
   ]
 }

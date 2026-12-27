@@ -81,4 +81,21 @@ describe('gate', () => {
 		const internal = { kind: 'problem', status: 500, code: 'internal', requestId: null } as const;
 		expect(gate('/setup', null, internal)).toBeNull();
 	});
+
+	it('opens the invitation page without a session', () => {
+		const signedOut = { kind: 'unauthorized', code: 'unauthorized' } as const;
+		expect(gate('/invite', null, signedOut)).toBeNull();
+		expect(gate('/invite', null, { kind: 'password_change_required' })).toBeNull();
+		expect(gate('/invite', null, { kind: 'second_factor_required' })).toBeNull();
+		expect(gate('/invite', me({ is_admin: false }), null)).toBeNull();
+		// Not a way around the sign-in for other pages.
+		expect(gate('/invite/x', null, signedOut)).toBe('/login');
+	});
+
+	it('keeps the administration to admins', () => {
+		expect(gate('/admin', me(), null)).toBeNull();
+		expect(gate('/admin', me({ is_admin: false }), null)).toBe('/');
+		expect(gate('/admin/users', me({ is_admin: false }), null)).toBe('/');
+		expect(gate('/admin', null, { kind: 'unauthorized', code: 'unauthorized' })).toBe('/login');
+	});
 });

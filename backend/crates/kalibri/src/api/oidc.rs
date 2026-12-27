@@ -24,7 +24,12 @@
 //!   → Sicherheit (with step-up and a new sign-in at the provider); never by
 //!   matching e-mail addresses or names. An identity linked to nobody signs
 //!   nobody in (`OIDC_SIGNUP=invited`): accounts through the provider come
-//!   with an invitation (M0.13 adds the purpose `signup` to the flows).
+//!   with an invitation only.
+//! - A person with an invitation can create their account through the
+//!   provider (`POST /invitations/accept/oidc`, purpose `signup`): the flow
+//!   keeps the invitation and the chosen username; the callback creates the
+//!   account (no password), links the identity, uses up the invitation and
+//!   signs the new user in. The invitation is checked again at that moment.
 //! - The step-up through the provider (`max_age=0`, `prompt=login`, an
 //!   `auth_time` at most a minute old) renews the same step-up time as the
 //!   password and code do (`POST /me/step-up`).
@@ -50,6 +55,7 @@ use crate::{
     api::{
         auth_routes::open_session,
         extract::{ApiJson, ApiPath},
+        invitations::{check_display_name, use_up},
     },
     auth::{
         AuthMethod, PasswordLogin, SessionState,
@@ -78,6 +84,8 @@ enum Purpose {
     Link,
     /// The signed-in user confirms who they are at the provider.
     StepUp,
+    /// A person with an invitation creates their account.
+    Signup,
 }
 
 impl Purpose {
@@ -86,6 +94,7 @@ impl Purpose {
             Self::Login => "login",
             Self::Link => "link",
             Self::StepUp => "step_up",
+            Self::Signup => "signup",
         }
     }
 
@@ -93,17 +102,18 @@ impl Purpose {
         match stored {
             "link" => Self::Link,
             "step_up" => Self::StepUp,
+            "signup" => Self::Signup,
             _ => Self::Login,
         }
     }
 
-    /// Linking and the step-up need a new sign-in at the provider: the person
-    /// at the keyboard proves who they are, not an old session at the
-    /// provider (a shared computer).
+    /// Linking, the step-up and a sign-up need a new sign-in at the provider:
+    /// the person at the keyboard proves who they are, not an old session at
+    /// the provider (a shared computer).
     fn freshness(self) -> Freshness {
         match self {
             Self::Login => Freshness::Any,
-            Self::Link | Self::StepUp => Freshness::NewSignIn,
+            Self::Link | Self::StepUp | Self::Signup => Freshness::NewSignIn,
         }
     }
 }
@@ -116,6 +126,7 @@ async fn begin(
     purpose: Purpose,
     user_id: Option<Uuid>,
     session_id: Option<Uuid>,
+    signup: Option<db::oidc::Signup<'_>>,
 ) -> Result<Response, ApiError> {
     let oidc = state.oidc.as_ref().ok_or(ApiError::NotFound)?;
     let started = oidc.start(purpose.freshness()).await.map_err(|error| {
@@ -134,6 +145,7 @@ async fn begin(
             purpose: purpose.as_str(),
             user_id,
             session_id,
+            signup,
         },
     )
     .await?;
@@ -184,7 +196,37 @@ pub async fn start(
         Some(token) => db::sessions::id_by_token(&state.pool, &token.hash()).await?,
         None => None,
     };
-    begin(&state, "/", Purpose::Login, None, previous).await
+    begin(&state, "/", Purpose::Login, None, previous, None).await
+}
+
+/// Starts a sign-up through the provider with an invitation (checked by the
+/// caller, along with the username). The callback creates the account; until
+/// then the invitation stays open. Errors return to `/invite`. The session
+/// this browser has, if any, ends when the account is made.
+pub(crate) async fn begin_signup(
+    state: &AppState,
+    headers: &HeaderMap,
+    invitation_id: Uuid,
+    username: &str,
+    display_name: Option<&str>,
+) -> Result<Response, ApiError> {
+    let previous = match state.auth.cookie.read(headers) {
+        Some(token) => db::sessions::id_by_token(&state.pool, &token.hash()).await?,
+        None => None,
+    };
+    begin(
+        state,
+        "/invite",
+        Purpose::Signup,
+        None,
+        previous,
+        Some(db::oidc::Signup {
+            invitation_id,
+            username,
+            display_name,
+        }),
+    )
+    .await
 }
 
 /// What the provider sends back. Unknown parameters (such as `session_state`)
@@ -225,6 +267,10 @@ enum Refused {
     /// Step-up: the provider vouched for an identity that is not one of the
     /// user's.
     OtherIdentity,
+    /// Sign-up: the invitation was used, revoked or expired meanwhile.
+    InvitationInvalid,
+    /// Sign-up: someone took the username meanwhile.
+    UsernameTaken,
 }
 
 impl Refused {
@@ -238,6 +284,8 @@ impl Refused {
             Self::AlreadyLinked => "already_linked",
             Self::SignedOut => "signed_out",
             Self::OtherIdentity => "other_identity",
+            Self::InvitationInvalid => "invitation_invalid",
+            Self::UsernameTaken => "username_taken",
         }
     }
 }
@@ -255,9 +303,10 @@ struct Outcome {
 /// linking and `?oidc=step_up` after a step-up, and with `?oidc_error=<code>`
 /// when not (`invalid_state`, `denied`, `failed`, `unavailable`, `not_linked`,
 /// `already_linked`, `signed_out`, `other_identity`; a sign-in reports on
-/// `/login`). A sign-in gets a new session (no second-factor step) and ends
-/// the one the browser had; linking replaces the session with a new one (same
-/// step-up time).
+/// `/login`; a sign-up with an invitation also `invitation_invalid` and
+/// `username_taken`, on `/invite`). A sign-in or sign-up gets a new session
+/// (no second-factor step) and ends the one the browser had; linking replaces
+/// the session with a new one (same step-up time).
 #[utoipa::path(
     get,
     path = "/auth/oidc/callback",
@@ -342,6 +391,8 @@ fn return_path(stored: &str) -> &'static str {
     match stored {
         "/security" => "/security",
         "/setup" => "/setup",
+        "/admin" => "/admin",
+        "/invite" => "/invite",
         _ => "/",
     }
 }
@@ -444,6 +495,19 @@ async fn handle_callback(
     if purpose == Purpose::Login {
         return sign_in(state, client, headers, &verified, flow.session_id).await;
     }
+    if purpose == Purpose::Signup {
+        let (Some(invitation_id), Some(username)) =
+            (flow.invitation_id, flow.signup_username.as_deref())
+        else {
+            return refused(state, client, None, fail(Refused::Failed)).await;
+        };
+        let signup = db::oidc::Signup {
+            invitation_id,
+            username,
+            display_name: flow.signup_display_name.as_deref(),
+        };
+        return sign_up(state, client, headers, &verified, &signup, flow.session_id).await;
+    }
     let (Some(user_id), Some(session_id)) = (flow.user_id, flow.session_id) else {
         // The session that started it has ended (the flow lost it).
         return refused(state, client, flow.user_id, fail(Refused::SignedOut)).await;
@@ -480,7 +544,7 @@ async fn sign_in(
     let linked = db::oidc::find_identity(&state.pool, &identity.issuer, &identity.subject).await?;
     // Never by e-mail or name: an identity that is not linked signs nobody in.
     // `OIDC_SIGNUP=invited`: an account through the provider needs an
-    // invitation; M0.13 adds that flow (purpose `signup`), this one stays.
+    // invitation (purpose `signup`, see `sign_up`).
     let Some(linked) = linked.filter(|linked| !linked.disabled) else {
         return refused(
             state,
@@ -519,6 +583,92 @@ async fn sign_in(
     .await?;
     tx.commit().await?;
     tracing::info!(user_id = %linked.user_id, "login (single sign-on)");
+    Ok(Outcome {
+        location: "/".to_owned(),
+        session: Some(token),
+    })
+}
+
+/// Finishes a sign-up with an invitation: creates the account (no password)
+/// with the username chosen on the invitation page, links the identity, uses
+/// up the invitation and signs the new user in, all in one transaction. The
+/// session the browser had (the flow kept it) ends. Its step-up time is the
+/// provider's `auth_time`, as at a sign-in.
+async fn sign_up(
+    state: &AppState,
+    client: ClientIp,
+    headers: &HeaderMap,
+    verified: &Verified,
+    signup: &db::oidc::Signup<'_>,
+    previous: Option<Uuid>,
+) -> Result<Outcome, Failure> {
+    let identity = &verified.identity;
+    let fail = |refused: Refused| Failure::Refused("/invite", refused);
+    let mut tx = state.pool.begin().await?;
+    // An identity that has an account already is refused (`already_linked`):
+    // the person signs in with that account instead of making a second one.
+    if db::oidc::find_identity(&mut *tx, &identity.issuer, &identity.subject)
+        .await?
+        .is_some()
+    {
+        drop(tx);
+        return refused(state, client, None, fail(Refused::AlreadyLinked)).await;
+    }
+    let Some(invitation) = db::invitations::lock_open_by_id(&mut tx, signup.invitation_id).await?
+    else {
+        drop(tx);
+        return refused(state, client, None, fail(Refused::InvitationInvalid)).await;
+    };
+    // Typed on the invitation page; else the provider's `name` if it passes
+    // the same checks; else the username.
+    let display_name = signup
+        .display_name
+        .map(str::to_owned)
+        .or_else(|| check_display_name(verified.name.as_deref()).ok().flatten())
+        .unwrap_or_else(|| signup.username.to_owned());
+    let Some(user_id) = db::users::create(&mut *tx, signup.username, &display_name, None).await?
+    else {
+        drop(tx);
+        return refused(state, client, None, fail(Refused::UsernameTaken)).await;
+    };
+    let Some(identity_id) = db::oidc::link(
+        &mut *tx,
+        user_id,
+        &identity.issuer,
+        &identity.subject,
+        verified.label.as_deref(),
+    )
+    .await?
+    else {
+        drop(tx);
+        return refused(state, client, None, fail(Refused::AlreadyLinked)).await;
+    };
+    use_up(&mut tx, &invitation, user_id, "oidc", client).await?;
+    if let Some(previous) = previous {
+        db::sessions::delete(&mut *tx, previous).await?;
+    }
+    db::oidc::touch_identity(&mut *tx, identity_id, verified.label.as_deref()).await?;
+    db::login_failures::remember_network(&mut tx, user_id, client.network()).await?;
+    let token = Token::generate();
+    let (_, session_id) = open_session(
+        state,
+        &mut tx,
+        &token,
+        user_id,
+        AuthMethod::Oidc,
+        headers,
+        client,
+        json!({ "method": AuthMethod::Oidc.as_str(), "via": "invitation" }),
+    )
+    .await?;
+    db::sessions::set_authenticated_at(
+        &mut *tx,
+        session_id,
+        verified.auth_time.unwrap_or(OffsetDateTime::UNIX_EPOCH),
+    )
+    .await?;
+    tx.commit().await?;
+    tracing::info!(%user_id, "sign-up with an invitation (single sign-on)");
     Ok(Outcome {
         location: "/".to_owned(),
         session: Some(token),
@@ -735,6 +885,8 @@ pub enum OidcReturn {
     Security,
     /// The first-run wizard.
     Setup,
+    /// The administration (users, invitations).
+    Admin,
 }
 
 impl OidcReturn {
@@ -742,6 +894,7 @@ impl OidcReturn {
         match self {
             Self::Security => "/security",
             Self::Setup => "/setup",
+            Self::Admin => "/admin",
         }
     }
 }
@@ -790,6 +943,7 @@ pub async fn start_link(
         Purpose::Link,
         Some(user.id()),
         Some(user.session_id()),
+        None,
     )
     .await
 }
@@ -838,6 +992,7 @@ pub async fn start_step_up(
         Purpose::StepUp,
         Some(user.id()),
         Some(user.session_id()),
+        None,
     )
     .await
 }

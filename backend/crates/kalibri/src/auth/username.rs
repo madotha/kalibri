@@ -26,6 +26,46 @@ pub fn failure_key(typed: &str) -> String {
     canonical(typed).unwrap_or_else(|| typed.trim().to_ascii_lowercase())
 }
 
+/// Names that sound official, refused for new accounts made through an
+/// invitation. *Why: nobody should pose as the instance or its operator.*
+/// Existing accounts (the first admin is `admin`) are not affected.
+const RESERVED: &[&str] = &[
+    "admin",
+    "administrator",
+    "admins",
+    "root",
+    "system",
+    "sysadmin",
+    "superuser",
+    "kalibri",
+    "support",
+    "help",
+    "helpdesk",
+    "security",
+    "owner",
+    "operator",
+    "moderator",
+    "staff",
+    "official",
+    "postmaster",
+    "webmaster",
+    "hostmaster",
+    "abuse",
+    "noreply",
+    "no-reply",
+    "api",
+    "null",
+    "undefined",
+    "anonymous",
+    "nobody",
+];
+
+/// Whether a (canonical) username is kept back for new accounts.
+#[must_use]
+pub fn is_reserved(username: &str) -> bool {
+    RESERVED.contains(&username)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -47,5 +87,15 @@ mod tests {
         assert_eq!(canonical("a@b"), None);
         assert_eq!(failure_key(" ADMIN "), "admin");
         assert_eq!(failure_key("Jürgen"), "jürgen");
+    }
+
+    #[test]
+    fn official_names_are_reserved() {
+        for name in ["admin", "kalibri", "support", "no-reply"] {
+            assert!(is_reserved(name), "{name}");
+        }
+        assert!(!is_reserved("sam"));
+        // Canonical names only: the caller lower-cases first.
+        assert!(!is_reserved("Admin"));
     }
 }

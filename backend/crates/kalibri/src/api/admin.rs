@@ -2,7 +2,8 @@
 //! (the guard checks the prefix, the handlers take [`AdminUser`]). So far the
 //! instance settings (with the switches "second factor required" and who may
 //! use the password form, both behind a step-up) and the end of the first-run
-//! wizard; the user list and invitations come with M0.13.
+//! wizard. The user list is in [`super::users`], invitations in
+//! [`super::invitations`].
 
 use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
