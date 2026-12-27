@@ -2,5 +2,16 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"app_name": "Kalibri",
 	"home_intro": "Inventar, Munition und Schiesstage an einem Ort.",
-	"language_label": "Sprache"
+	"language_label": "Sprache",
+	"login_title": "Anmelden",
+	"login_username": "Benutzername",
+	"login_password": "Passwort",
+	"login_submit": "Anmelden",
+	"login_failed": "Benutzername oder Passwort stimmt nicht.",
+	"home_signed_in": "Angemeldet als {name}",
+	"sign_out": "Abmelden",
+	"error_retry": "Zu viele Versuche. Bitte in {seconds} Sekunden noch einmal.",
+	"error_retry_later": "Der Server ist gerade ausgelastet. Bitte gleich noch einmal.",
+	"error_network": "Keine Verbindung zum Server.",
+	"error_unknown": "Etwas ist schiefgegangen. Bitte noch einmal versuchen."
 }

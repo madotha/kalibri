@@ -15,7 +15,14 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
     .unwrap();
     assert_eq!(
         tables,
-        ["audit_log", "instance_settings", "sessions", "users"]
+        [
+            "audit_log",
+            "instance_settings",
+            "login_failures",
+            "login_known_networks",
+            "sessions",
+            "users"
+        ]
     );
 }
 

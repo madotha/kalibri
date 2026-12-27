@@ -5,4 +5,7 @@ mod common;
 mod config_exit;
 mod database;
 mod health;
+mod sessions;
+mod sign_in;
 mod static_app;
+mod throttle;

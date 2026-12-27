@@ -2,5 +2,16 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"app_name": "Kalibri",
 	"home_intro": "Inventory, ammunition and shooting days in one place.",
-	"language_label": "Language"
+	"language_label": "Language",
+	"login_title": "Sign in",
+	"login_username": "Username",
+	"login_password": "Password",
+	"login_submit": "Sign in",
+	"login_failed": "Username or password is not right.",
+	"home_signed_in": "Signed in as {name}",
+	"sign_out": "Sign out",
+	"error_retry": "Too many attempts. Please try again in {seconds} seconds.",
+	"error_retry_later": "The server is busy. Please try again in a moment.",
+	"error_network": "No connection to the server.",
+	"error_unknown": "Something went wrong. Please try again."
 }

@@ -28,3 +28,9 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   serves `frontend/build`.
 - Gates: `./dev check`, `test`, `audit` (cargo-deny with `backend/deny.toml`, npm audit), `fmt` and `ci`, which
   prints the time of each step and records the checked tree for the `pre-push` hook.
+- Password sign-in (`POST /api/v1/auth/login`, `/auth/logout`): Argon2id, enumeration-safe answers, a session
+  cookie `__Host-kalibri_session` (`SameSite=Strict`) that ends after 7 days without use and after 30 days in
+  any case, the cross-site check on every changing request, rate limits and sign-in pauses per account and
+  client network (`TRUSTED_PROXIES` for the address behind a reverse proxy), and audit entries with the client
+  address (full for 30 days, then shortened). `GET /api/v1/me`, the list of one's own sessions with "end" and
+  "end all others". A plain sign-in page in the web app.

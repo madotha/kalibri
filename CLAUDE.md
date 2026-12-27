@@ -78,6 +78,8 @@ second user.
 
 - API tests are one program, `backend/crates/kalibri/tests/server/main.rs`: add a new test file as a `mod` line
   there, never as its own file under `tests/`.
+- API tests hash passwords with the cheap test hasher (`common::auth_app`, `create_user`; `Hasher::cheap_for_tests`
+  exists only in debug builds). Only tests about the hash itself or the timing of answers use `Hashing::Real`.
 
 ## Languages
 

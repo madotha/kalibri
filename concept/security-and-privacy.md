@@ -102,6 +102,40 @@ replaces the recovery slot.
 | API tokens | None | Every token is one more secret to lose |
 | Passkeys | Not planned (B-20) | |
 
+Decided in M0.8 (password sign-in, ported from Gefuel):
+
+- Passwords: Argon2id with Gefuel's parameters (64 MiB, 3 passes, 1 lane, 16-byte salt, 32-byte output); a
+  stored hash with other parameters is redone at the next sign-in. At most 2 hashes run at once, 32 wait, a
+  wait of more than 5 seconds answers `503 busy` with `Retry-After`. The API tests use the cheapest
+  parameters through a function that exists only in debug builds; the tests of the hash itself and of the
+  timing keep the real ones.
+- Enumeration-safe: an unknown username, a wrong password, a disabled account and an account without a
+  password get the same `401 invalid_credentials` (same body, same headers) after the same work (one Argon2id
+  check, against a dummy hash when there is no real one). Unknown names are counted and paused like real
+  ones.
+- Session: 32 random bytes in `__Host-kalibri_session` (`Path=/`, `HttpOnly`, `Secure`, `SameSite=Strict`,
+  `Max-Age` 30 days); the database keeps only the SHA-256. Development on the same machine (`PUBLIC_URL` with
+  `http://` at a loopback address: `localhost`, `127.0.0.0/8`, `[::1]`) uses `kalibri_session` without `Secure`,
+  because browsers refuse `__Host-` without it. Anything laxer than production depends on that loopback test in
+  one place (`origin.rs`), never on "the URL starts with `http://`"; `PUBLIC_URL` refuses `http://` anywhere
+  else. A later "plain HTTP at a private address" mode hooks in there. Every sign-in creates a new
+  session and ends the one the browser sent (no planted session is adopted); two cookies with the name count
+  as none; a cookie that leads to no live session is removed. Use extends the 7 days (written at most once a
+  minute), never past the 30. The session list shows only the user's own sessions (device, sign-in, last
+  use); "end" for one, "end all others" for the rest; a foreign session ID answers `404`.
+- CSRF as in Gefuel: a changing request needs `Sec-Fetch-Site: same-origin`, or without that header an
+  `Origin` that is the origin of `PUBLIC_URL`, compared parsed (scheme, host, port as a number, default port
+  dropped), not as text; neither header with a session cookie is refused; a browser that says
+  cross-site is refused even without a cookie (no sign-in CSRF); bodies only `application/json` (at most 64
+  KiB); no CORS headers. On top of that `SameSite=Strict` (Gefuel: `Lax`).
+- Throttling as in Gefuel: sign-in 10 per minute per client network (IPv4 address or IPv6 /64), 30 per IPv6
+  /48, 60 for the instance; after 5 failures in a row per account and network a pause of 1 minute, doubling
+  up to 15; 20 failures per account and hour pause the account for 15 minutes, except from networks it signed
+  in from in the last 90 days (kept as hashes in `login_known_networks`), so strangers cannot lock the owner
+  out. Every API request: 600 per minute per network before the session lookup, 300 per minute per session.
+  Refusals are `429 too_many_requests` with `Retry-After`. The client address comes from `X-Forwarded-For`
+  only when the peer is in `TRUSTED_PROXIES` (right-most address that is not a trusted proxy).
+
 ### 4.2 Authorisation
 
 - Deny by default: a route without a guard fails a test.
@@ -202,6 +236,14 @@ blocked). Only switches with the careful default:
 
 Each user sees their own entries (Mehr → Sicherheit), an admin the account and instance entries of everyone, never
 inventory actions of others. Entries are kept 400 days.
+
+Client address (decided in M0.8): an entry made for a request keeps the **full** client address for 30 days,
+then only its network (IPv4 /24, IPv6 /48). *Why: failed sign-ins from outside are exactly what the owner wants
+to see, and to block, while they are recent; after a month the network still says "from outside" or "from
+home", but the log is no longer a 400-day record of where the owner was.* The shortening runs with every new
+entry until the job runner exists (a partial index keeps it cheap). The typed username of a failed sign-in is
+never stored (it may be a password typed into the wrong field); the entry names the account only when it
+exists. The technical log names the client address of a failed sign-in, for tools like fail2ban.
 
 ## 10. Legal context (product context, not advice)
 

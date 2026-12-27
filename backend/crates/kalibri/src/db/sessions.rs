@@ -1,0 +1,183 @@
+//! `sessions`: server-side sign-in sessions, looked up by the SHA-256 of the token.
+
+use sqlx::{PgExecutor, PgPool};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::auth::session::{ABSOLUTE_LIFETIME, IDLE_LIFETIME, TOUCH_INTERVAL};
+
+fn days(duration: time::Duration) -> i32 {
+    i32::try_from(duration.whole_days()).expect("lifetime in days fits i32")
+}
+
+/// A new session; returns its ID. It ends [`ABSOLUTE_LIFETIME`] from now at the latest.
+pub async fn create(
+    executor: impl PgExecutor<'_>,
+    token_hash: &[u8],
+    user_id: Uuid,
+    state: &str,
+    auth_method: &str,
+    user_agent: Option<&str>,
+) -> Result<Uuid, sqlx::Error> {
+    sqlx::query_scalar!(
+        "INSERT INTO sessions (token_hash, user_id, state, auth_method, authenticated_at,
+                               last_seen_at, idle_expires_at, absolute_expires_at, user_agent)
+         VALUES ($1, $2, $3, $4, now(), now(),
+                 now() + make_interval(days => $5), now() + make_interval(days => $6), $7)
+         RETURNING id",
+        token_hash,
+        user_id,
+        state,
+        auth_method,
+        days(IDLE_LIFETIME),
+        days(ABSOLUTE_LIFETIME),
+        user_agent,
+    )
+    .fetch_one(executor)
+    .await
+}
+
+/// A live session and the user it belongs to.
+#[derive(Debug, Clone)]
+pub struct Found {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub auth_method: String,
+    pub authenticated_at: OffsetDateTime,
+    pub last_seen_at: OffsetDateTime,
+    pub username: String,
+    pub is_admin: bool,
+    pub must_change_password: bool,
+    pub now: OffsetDateTime,
+}
+
+/// The signed-in session for a token hash, if it has not expired (idle or
+/// absolute) and its user is not disabled. A session waiting for its second
+/// factor (M0.11) is not signed in.
+pub async fn find(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Found>, sqlx::Error> {
+    sqlx::query_as!(
+        Found,
+        r#"SELECT s.id, s.user_id, s.auth_method, s.authenticated_at, s.last_seen_at,
+                  u.username, u.is_admin, u.must_change_password, now() AS "now!"
+           FROM sessions s JOIN users u ON u.id = s.user_id
+           WHERE s.token_hash = $1
+             AND s.state = 'active'
+             AND s.idle_expires_at > now()
+             AND s.absolute_expires_at > now()
+             AND u.disabled_at IS NULL"#,
+        token_hash,
+    )
+    .fetch_optional(pool)
+    .await
+}
+
+/// Records use and extends the idle lifetime (never past the absolute end).
+/// Written at most once per [`TOUCH_INTERVAL`].
+pub async fn touch(pool: &PgPool, found: &Found) -> Result<(), sqlx::Error> {
+    if found.now - found.last_seen_at < TOUCH_INTERVAL {
+        return Ok(());
+    }
+    sqlx::query!(
+        "UPDATE sessions
+         SET last_seen_at = now(),
+             idle_expires_at = LEAST(now() + make_interval(days => $2), absolute_expires_at)
+         WHERE id = $1",
+        found.id,
+        days(IDLE_LIFETIME),
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Ends the session with this token hash, whatever its state: someone signs in
+/// again with the same browser.
+pub async fn delete_by_token(
+    executor: impl PgExecutor<'_>,
+    token_hash: &[u8],
+) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM sessions WHERE token_hash = $1", token_hash)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// Ends a session.
+pub async fn delete(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM sessions WHERE id = $1", id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// Ends a session of `user_id`; false when there is no such session of theirs.
+pub async fn delete_own(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    user_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query!(
+        "DELETE FROM sessions WHERE id = $1 AND user_id = $2",
+        id,
+        user_id
+    )
+    .execute(executor)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Ends every session of a user but `keep` ("sign out everywhere else"). Returns
+/// how many were ended.
+pub async fn delete_others_of_user(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+    keep: Uuid,
+) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query!(
+        "DELETE FROM sessions WHERE user_id = $1 AND id <> $2",
+        user_id,
+        keep
+    )
+    .execute(executor)
+    .await?;
+    Ok(done.rows_affected())
+}
+
+/// Removes a user's expired sessions (they no longer work anyway).
+pub async fn purge_expired_of_user(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM sessions
+         WHERE user_id = $1 AND (idle_expires_at <= now() OR absolute_expires_at <= now())",
+        user_id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct Listed {
+    pub id: Uuid,
+    pub auth_method: String,
+    pub authenticated_at: OffsetDateTime,
+    pub last_seen_at: OffsetDateTime,
+    pub user_agent: Option<String>,
+}
+
+/// The user's live sessions, most recently used first.
+pub async fn list_of_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<Listed>, sqlx::Error> {
+    sqlx::query_as!(
+        Listed,
+        "SELECT id, auth_method, authenticated_at, last_seen_at, user_agent
+         FROM sessions
+         WHERE user_id = $1 AND state = 'active'
+           AND idle_expires_at > now() AND absolute_expires_at > now()
+         ORDER BY last_seen_at DESC, id DESC",
+        user_id
+    )
+    .fetch_all(pool)
+    .await
+}

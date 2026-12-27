@@ -13,6 +13,11 @@ use sqlx::{
 
 use crate::config::Config;
 
+pub mod audit;
+pub mod login_failures;
+pub mod sessions;
+pub mod users;
+
 /// The migrations, embedded in the binary. Forward only; they run at startup
 /// under sqlx's advisory lock, so several instances can start together.
 ///

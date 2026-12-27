@@ -320,7 +320,9 @@ which largest remainder avoids.
 | Table | Fields | Notes |
 |---|---|---|
 | `import_batches` | `kind`, `file_name`, `created_at`, `summary jsonb`, `undone_at` | Every imported row carries `import_batch_id`, so a batch can be undone |
-| `audit_log` | `at`, `user_id`, `action`, `target` (text, `kind:id`), `ip`, `details jsonb` | Sign-ins, failed sign-ins, settings, exports, imports, revealing all serial numbers, key events. Never field contents |
+| `audit_log` | `at`, `user_id`, `action`, `target` (text, `kind:id`), `ip`, `details jsonb` | Sign-ins, failed sign-ins, settings, exports, imports, revealing all serial numbers, key events. Never field contents. `ip`: the full client address for 30 days, then its /24 or /48 ([security-and-privacy.md](security-and-privacy.md) 9) |
+| `login_failures` | `username_hash` (SHA-256 of the typed name), `client_network` (IPv4 address or IPv6 /64), `at` | Failed sign-ins for the pauses, kept one day; a row is reserved before the password is checked |
+| `login_known_networks` | `user_id`, `network_hash`, `last_success_at` | Networks an account signed in from, as hashes, kept 90 days: exempt from the account-wide pause |
 | `key_slots` | `kind` (`file`, `recovery`), `wrapped_key`, `params` | The wrapped data key ([security-and-privacy.md](security-and-privacy.md) 3) |
 
 No table stores files: there are no attachments.

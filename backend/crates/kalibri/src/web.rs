@@ -1,6 +1,6 @@
 //! The HTTP layer: router, request context (ID, logging), server start.
 
-use std::{sync::Arc, time::Instant};
+use std::{net::SocketAddr, sync::Arc, time::Instant};
 
 use axum::{
     Extension, Router,
@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::{
     api,
+    auth::Auth,
     config::Config,
     db,
     error::REQUEST_ID,
@@ -26,14 +27,24 @@ use crate::{
 pub struct AppState {
     pub config: Arc<Config>,
     pub pool: PgPool,
+    pub auth: Arc<Auth>,
 }
 
 impl AppState {
     #[must_use]
     pub fn new(config: Config, pool: PgPool) -> Self {
+        let auth = Auth::new(&config.public_origin);
+        Self::with_auth(config, pool, auth)
+    }
+
+    /// With the given authentication state (tests use a manual limiter clock and
+    /// the cheap test hasher).
+    #[must_use]
+    pub fn with_auth(config: Config, pool: PgPool, auth: Auth) -> Self {
         Self {
             config: Arc::new(config),
             pool,
+            auth: Arc::new(auth),
         }
     }
 }
@@ -51,7 +62,7 @@ pub fn try_router(state: AppState) -> std::io::Result<Router> {
         app_csp: None,
         hsts: state.config.public_url.starts_with("https://"),
     };
-    let mut app = Router::new().nest("/api/v1", api::router());
+    let mut app = Router::new().nest("/api/v1", api::router(&state));
     app = if let Some(dir) = &state.config.static_dir {
         let files = StaticApp::load(dir)?;
         policy.app_csp = Some(security::app_csp(&files.index_html));
@@ -105,12 +116,19 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error + Sen
     let bind_addr = config.bind_addr;
     db::migrate(&pool).await?;
     tracing::info!("database ready, migrations applied");
-    let app = try_router(AppState::new(config, pool))?;
+    let state = AppState::new(config, pool);
+    // The dummy hash for unknown users is made now, not at the first sign-in.
+    state.auth.hasher.warm_up().await?;
+    let app = try_router(state)?;
     let listener = TcpListener::bind(bind_addr).await?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    // The peer address is needed for the client IP (rate limits, sign-in pauses).
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
     Ok(())
 }
 

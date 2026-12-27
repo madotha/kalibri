@@ -1,0 +1,223 @@
+//! The app's one public origin (`PUBLIC_URL`), parsed once: scheme, host, port.
+//!
+//! The one place that decides what is allowed for development: plain `http://`
+//! only on a **loopback** origin (`localhost`, `127.0.0.0/8`, `[::1]`), never
+//! merely because the URL starts with `http://`. The session cookie
+//! ([`crate::auth::session::SessionCookie`]) and the cross-site check
+//! ([`crate::csrf`]) both ask [`Origin`], so a later mode (plain HTTP at a
+//! private address) hooks in here and nowhere else.
+
+use std::{fmt, net::IpAddr};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scheme {
+    Http,
+    Https,
+}
+
+impl Scheme {
+    fn default_port(self) -> u16 {
+        match self {
+            Self::Http => 80,
+            Self::Https => 443,
+        }
+    }
+}
+
+/// A web origin: scheme, lower-case host (IPv6 in brackets) and port as a
+/// number (the default port filled in), so two spellings of one origin compare
+/// equal and nothing else does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    pub scheme: Scheme,
+    pub host: String,
+    pub port: u16,
+}
+
+const ORIGIN_ONLY: &str = "must be an origin only: scheme, host and optional port, no path";
+
+impl Origin {
+    /// Parses `scheme://host[:port]`; one trailing `/` is accepted (a URL as
+    /// people type it). Only `http` and `https`.
+    pub fn parse(value: &str) -> Result<Self, &'static str> {
+        let (scheme, rest) = value
+            .trim()
+            .split_once("://")
+            .ok_or("must start with https:// (http:// is allowed only for a loopback address)")?;
+        let scheme = match scheme.to_ascii_lowercase().as_str() {
+            "https" => Scheme::Https,
+            "http" => Scheme::Http,
+            _ => return Err("must be https:// (http:// is allowed only for a loopback address)"),
+        };
+        let authority = rest.strip_suffix('/').unwrap_or(rest).to_ascii_lowercase();
+        if authority.is_empty()
+            || authority.contains(['/', '?', '#', '@', '\\'])
+            || authority.contains(|c: char| c.is_whitespace() || c.is_control())
+        {
+            return Err(ORIGIN_ONLY);
+        }
+        let (host, port) = if authority.starts_with('[') {
+            let (host, after) = authority.split_once(']').ok_or(ORIGIN_ONLY)?;
+            let host = format!("{host}]");
+            let inner = &host[1..host.len() - 1];
+            if inner.parse::<std::net::Ipv6Addr>().is_err() {
+                return Err(ORIGIN_ONLY);
+            }
+            match after {
+                "" => (host, None),
+                _ => (host, Some(after.strip_prefix(':').ok_or(ORIGIN_ONLY)?)),
+            }
+        } else {
+            match authority.split_once(':') {
+                Some((host, port)) => (host.to_owned(), Some(port)),
+                None => (authority.clone(), None),
+            }
+        };
+        if host.is_empty() || host.contains(':') && !host.starts_with('[') {
+            return Err(ORIGIN_ONLY);
+        }
+        let port = match port {
+            None => scheme.default_port(),
+            Some(text) if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) => {
+                text.parse::<u16>().map_err(|_| ORIGIN_ONLY)?
+            }
+            Some(_) => return Err(ORIGIN_ONLY),
+        };
+        if port == 0 {
+            return Err(ORIGIN_ONLY);
+        }
+        Ok(Self { scheme, host, port })
+    }
+
+    /// `localhost`, an address in `127.0.0.0/8`, or `[::1]`.
+    #[must_use]
+    pub fn is_loopback(&self) -> bool {
+        let bare = self.host.trim_start_matches('[').trim_end_matches(']');
+        self.host == "localhost" || bare.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    }
+
+    /// Whether plain HTTP is allowed for this origin: development on this
+    /// machine only. Everything laxer than production (a cookie without
+    /// `Secure` and `__Host-`) depends on this, never on the scheme alone.
+    #[must_use]
+    pub fn is_local_development(&self) -> bool {
+        self.scheme == Scheme::Http && self.is_loopback()
+    }
+
+    /// Whether an `Origin` header names this origin. `null`, garbage or any
+    /// path never does.
+    #[must_use]
+    pub fn matches_header(&self, header: &[u8]) -> bool {
+        let Ok(text) = std::str::from_utf8(header) else {
+            return false;
+        };
+        // Browsers send no path, not even `/`.
+        !text.ends_with('/') && Self::parse(text).is_ok_and(|origin| origin == *self)
+    }
+}
+
+/// As browsers serialise it: no default port, no trailing slash.
+impl fmt::Display for Origin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let scheme = match self.scheme {
+            Scheme::Http => "http",
+            Scheme::Https => "https",
+        };
+        write!(f, "{scheme}://{}", self.host)?;
+        if self.port != self.scheme.default_port() {
+            write!(f, ":{}", self.port)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn origin(text: &str) -> Origin {
+        Origin::parse(text).unwrap()
+    }
+
+    #[test]
+    fn spellings_of_one_origin_are_equal() {
+        let plain = origin("https://kalibri.example.org");
+        for same in [
+            "https://kalibri.example.org/",
+            "HTTPS://Kalibri.Example.ORG:443",
+            "https://kalibri.example.org:0443",
+        ] {
+            assert_eq!(origin(same), plain, "{same}");
+        }
+        assert_eq!(plain.to_string(), "https://kalibri.example.org");
+        assert_eq!(
+            origin("https://kalibri.example.org:8443").to_string(),
+            "https://kalibri.example.org:8443"
+        );
+        assert_eq!(
+            origin("https://[2001:DB8::1]:443").to_string(),
+            "https://[2001:db8::1]"
+        );
+        assert_ne!(origin("http://localhost"), origin("https://localhost"));
+        assert_ne!(origin("http://localhost:8080"), origin("http://localhost"));
+    }
+
+    #[test]
+    fn not_an_origin() {
+        for bad in [
+            "a.example",
+            "ftp://a.example",
+            "https://a.example/app",
+            "https://user@a.example",
+            "https://a.example:",
+            "https://a.example:99999",
+            "https://a.example:0",
+            "https://a.example:8a",
+            "https://[nope]",
+            "https://::1",
+            "https://",
+        ] {
+            assert!(Origin::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn plain_http_only_on_loopback() {
+        for local in [
+            "http://localhost:8080",
+            "http://127.0.0.1",
+            "http://127.1.2.3:5173",
+            "http://[::1]:8080",
+        ] {
+            assert!(origin(local).is_local_development(), "{local}");
+        }
+        for other in [
+            "http://192.168.1.5", // repo-check: allow (test fixture)
+            "http://10.0.0.1",    // repo-check: allow (test fixture)
+            "http://localhost.example.org",
+            "http://127.0.0.1.example.org",
+            "http://[::2]",
+            "https://localhost",
+        ] {
+            assert!(!origin(other).is_local_development(), "{other}");
+        }
+    }
+
+    #[test]
+    fn origin_headers() {
+        let public = origin("https://kalibri.example.org");
+        assert!(public.matches_header(b"https://kalibri.example.org"));
+        assert!(public.matches_header(b"https://kalibri.example.org:443"));
+        for other in [
+            &b"null"[..],
+            b"https://evil.example",
+            b"https://kalibri.example.org.evil.example",
+            b"http://kalibri.example.org",
+            b"https://kalibri.example.org:8443",
+            b"https://kalibri.example.org/",
+            b"\xff",
+        ] {
+            assert!(!public.matches_header(other), "{other:?}");
+        }
+    }
+}

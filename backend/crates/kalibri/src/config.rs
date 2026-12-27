@@ -8,7 +8,10 @@ use std::{fmt, net::SocketAddr, path::PathBuf};
 use ipnet::IpNet;
 use tracing::level_filters::LevelFilter;
 
-use crate::secret::Secret;
+use crate::{
+    origin::{Origin, Scheme},
+    secret::Secret,
+};
 
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
 
@@ -25,6 +28,8 @@ pub enum LogFormat {
 pub struct Config {
     /// The one public origin, without a trailing slash, e.g. `https://example.org`.
     pub public_url: String,
+    /// The same, parsed: what the cookie and the cross-site check go by.
+    pub public_origin: Origin,
     /// `PUBLIC_URL` was not set and [`DEFAULT_PUBLIC_URL`] is used.
     pub public_url_is_default: bool,
     /// `postgres://...`, usually with the password.
@@ -85,7 +90,7 @@ impl Config {
 
         let public_url_is_default = get("PUBLIC_URL").is_none();
         let public_url = match get("PUBLIC_URL") {
-            None => Some(DEFAULT_PUBLIC_URL.to_owned()),
+            None => Some(Origin::parse(DEFAULT_PUBLIC_URL).expect("valid default")),
             Some(value) => parse_public_url(value.trim())
                 .map_err(|message| fail("PUBLIC_URL", message))
                 .ok(),
@@ -175,7 +180,8 @@ impl Config {
                 Some(log_format),
                 Some(static_dir),
             ) => Ok(Self {
-                public_url,
+                public_url: public_url.to_string(),
+                public_origin: public_url,
                 public_url_is_default,
                 database_url,
                 bind_addr,
@@ -225,38 +231,14 @@ fn parse_static_dir(value: Option<&str>) -> Result<Option<PathBuf>, &'static str
     }
 }
 
-/// `https://host[:port]` only; plain `http://` is accepted for localhost.
-/// Returns the origin as browsers serialise it in `Origin`: scheme and host
-/// lower-case, no default port (443, 80), no trailing slash.
-fn parse_public_url(value: &str) -> Result<String, &'static str> {
-    const ORIGIN_ONLY: &str = "must be an origin only: scheme, host and optional port, no path";
-    let (scheme, rest) = value
-        .split_once("://")
-        .ok_or("must start with https:// (http://localhost is allowed for development)")?;
-    let scheme = scheme.to_ascii_lowercase();
-    let authority = rest.strip_suffix('/').unwrap_or(rest).to_ascii_lowercase();
-    let authority = authority.as_str();
-    if authority.is_empty()
-        || authority.contains(['/', '?', '#', '@'])
-        || authority.contains(char::is_whitespace)
-    {
-        return Err(ORIGIN_ONLY);
+/// `https://host[:port]` only; plain `http://` is accepted only for a loopback
+/// origin (see [`Origin::is_local_development`]).
+fn parse_public_url(value: &str) -> Result<Origin, &'static str> {
+    let origin = Origin::parse(value)?;
+    if origin.scheme == Scheme::Http && !origin.is_local_development() {
+        return Err("must be https:// (http:// is allowed only for a loopback address)");
     }
-    let host = if authority.starts_with('[') {
-        authority
-            .split_once(']')
-            .map_or(authority, |(host, _)| host)
-    } else {
-        authority.split(':').next().unwrap_or(authority)
-    };
-    match scheme.as_str() {
-        "https" => {}
-        "http" if host == "localhost" => {}
-        _ => return Err("must be https:// (http:// is allowed only for localhost)"),
-    }
-    let default_port = if scheme == "https" { ":443" } else { ":80" };
-    let authority = authority.strip_suffix(default_port).unwrap_or(authority);
-    Ok(format!("{scheme}://{authority}"))
+    Ok(origin)
 }
 
 fn parse_networks(value: &str) -> Result<Vec<IpNet>, String> {
@@ -349,32 +331,41 @@ mod tests {
 
     #[test]
     fn public_url_rules() {
+        let url = |value| parse_public_url(value).map(|origin| origin.to_string());
         assert_eq!(
-            parse_public_url("https://a.example/"),
+            url("https://a.example/"),
             Ok("https://a.example".to_owned())
         );
         assert_eq!(
-            parse_public_url("https://a.example:8443"),
+            url("https://a.example:8443"),
             Ok("https://a.example:8443".to_owned())
         );
         assert_eq!(
-            parse_public_url("http://localhost:5173"),
+            url("http://localhost:5173"),
             Ok("http://localhost:5173".to_owned())
         );
         // As browsers send it in `Origin`.
         assert_eq!(
-            parse_public_url("HTTPS://Kalibri.Example.ORG:443/"),
+            url("HTTPS://Kalibri.Example.ORG:443/"),
             Ok("https://kalibri.example.org".to_owned())
         );
         assert_eq!(
-            parse_public_url("http://LocalHost:80"),
+            url("http://LocalHost:80"),
             Ok("http://localhost".to_owned())
         );
         assert_eq!(
-            parse_public_url("https://[2001:DB8::1]:443"),
+            url("https://[2001:DB8::1]:443"),
             Ok("https://[2001:db8::1]".to_owned())
         );
+        assert_eq!(
+            url("http://127.0.0.1:8080"),
+            Ok("http://127.0.0.1:8080".to_owned())
+        );
+        assert_eq!(url("http://[::1]"), Ok("http://[::1]".to_owned()));
         assert!(parse_public_url("http://a.example").is_err());
+        // Plain HTTP at a private address is not development on this machine.
+        assert!(parse_public_url("http://192.168.1.5").is_err()); // repo-check: allow (test fixture)
+        assert!(parse_public_url("http://localhost.example.org").is_err());
         assert!(parse_public_url("https://a.example/app").is_err());
         assert!(parse_public_url("https://user@a.example").is_err());
         assert!(parse_public_url("a.example").is_err());
