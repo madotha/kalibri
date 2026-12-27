@@ -83,6 +83,8 @@ recovery-kit*
 /deploy/postgres/
 /deploy/backup/
 /deploy/secrets/
+# Test installs of ./dev e2e (removed at the end; ./dev clean removes leftovers)
+/.e2e/
 data/
 *.db
 *.db-*
@@ -141,7 +143,7 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `DEV_PORT` | `8080` | Host port of `./dev serve`, bound to `127.0.0.1` |
 | `DATABASE_URL` | unset | Only to point the server at another PostgreSQL |
 | `COMPOSE_PROJECT_NAME` | unset: `kalibri-dev`, in a git worktree `kalibri-dev-<folder>` | Name of the dev containers, volumes and network |
-| `DEV_SUBNET` | unset: a `/24` per project name from the range in `dev` | Range of the dev network; every Docker network has an explicit one |
+| `DEV_SUBNET` | unset: a `/24` per project name from the range in `dev` | The checkout's range: the dev network takes its first half, the test install of `./dev e2e` the second (its `web` and `internal` networks); every Docker network has an explicit one |
 | `CARGO_BUILD_JOBS`, `DEV_RUST_CPUS`, `DEV_RUST_MEMORY`, `DEV_NODE_CPUS`, `DEV_NODE_MEMORY` | `4`, `4`, `4g`, `2`, `2g` | Limits of the tool containers |
 | `DEV_MIN_FREE_GB` | `8` | Heavy commands refuse to start with less free space on Docker's disk |
 | `DEV_CI_WARN_MIN`, `DEV_CI_MOST_MIN` | `15`, `20` | Test time of `./dev ci` above which it warns (minutes) |
@@ -149,18 +151,21 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `PUBLIC_URL` | `http://localhost:8080` | The one public origin; `https://` except for localhost |
 | `BIND_ADDR` | `0.0.0.0:8080` | Inside the container |
 | `KALIBRI_BIND`, `KALIBRI_PORT` | `127.0.0.1`, `8080` | Where compose publishes the port |
-| `TRUSTED_PROXIES` | empty | CIDR ranges whose `X-Forwarded-For` is trusted |
+| `TRUSTED_PROXIES` | empty; in `compose.yaml` the `web` network (`KALIBRI_SUBNET`) | CIDR ranges whose `X-Forwarded-For` is trusted |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | `error` to `trace`; `json` or `text` |
 | `SECRET_KEY` | public development key, accepted on localhost only | Protects second factors; else read from or generated into `secrets/secret_key` |
 | `DATA_KEY` | unset | Wraps the data key; else `secrets/data_key`, generated at the first start |
-| `SECRETS_DIR` | `/secrets` | |
+| `SECRETS_DIR` | `/secrets` | Generated keys, and `db_password` written by the install's `init` |
+| `DATABASE_PASSWORD` | unset: `SECRETS_DIR/db_password` if there is one | Password of the database user when `DATABASE_URL` holds none |
+| `DB_PASSWORD` | unset: `init` generates `secrets/db_password` | Install only: the database password, passed to the database and as `DATABASE_PASSWORD` to the app |
 | `INITIAL_ADMIN_PASSWORD` | empty | Password of the first `admin` (must be changed at the first sign-in). Empty: a random one is printed once to the log. Ignored once there is an account |
 | `REQUIRE_SECOND_FACTOR` | unset | Unset: the instance setting decides (on by default); `off` forces it off for an instance that is local only |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_SIGNUP` | empty | Single sign-on; off unless the first three are set; sign-up `invited` |
 | `KALIBRI_BACKUP_RECIPIENTS` | empty | `age` public keys for the dumps; empty: a key pair is generated |
 | `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY` | `30`, `12` | |
 | `POSTGRES_PATH`, `BACKUP_PATH`, `SECRETS_PATH` | `./postgres`, `./backup`, `./secrets` | Bind mounts of an install |
-| `KALIBRI_SUBNET`, `KALIBRI_INTERNAL_SUBNET` | private ranges | Explicit subnets of the compose networks |
+| `KALIBRI_SUBNET`, `KALIBRI_INTERNAL_SUBNET` | private ranges in `compose.yaml`, changeable | Explicit subnets of the install's networks `web` and `internal` |
+| `KALIBRI_VERSION`, `KALIBRI_IMAGE` | `0`, `ghcr.io/…/kalibri:<version>` | Image of the install: the tag follows the newest 0.x release; a full version pins it; `KALIBRI_IMAGE` names a self-built image |
 | `DEFAULT_LANGUAGE` | `de` | Language of the instance at the first start (`de` or `en`), for everyone who has not picked one; afterwards the instance setting decides |
 
 There is no key that turns on a third-party request.
@@ -191,7 +196,19 @@ The levels and what each tests: [architecture.md](architecture.md) 8.
 Each part of `ci` joins with the step that builds it. Since M0.7: tool images, `check`, `test` and `audit`;
 `--full` adds `cargo test -- --include-ignored`: the sign-in timing with real Argon2, a wall-clock test that the
 short run and `./dev test` leave out (the short run checks that every refused sign-in computes exactly one hash).
-Until the workflows exist (M0.19), `./dev ci --full` is run by hand before a release. The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
+Until the workflows exist (M0.19), `./dev ci --full` is run by hand before a release. Since M0.14 both runs also build
+the production image (`./dev image`, a build step) and run `./dev upgrade-check` and `./dev e2e` (test steps), in that
+order, only when the image was built; the hardening checks are in `e2e`, so they are part of every gate before a merge
+and a release. `e2e` installs `deploy/compose.yaml` alone in an empty directory under `.e2e/` (no settings file;
+`compose.e2e.yaml` only takes the port away) and checks: the port on `127.0.0.1:8080` by default, the smoke checks
+(`scripts/smoke.sh`), user, read-only root, capabilities, `no-new-privileges`, limits, core dumps and networks of the
+running containers seen with `docker inspect` and `/proc`, the generated secrets (owners, modes, not in the log),
+sign-in with the first password, a restart and an update that keep key and data. `upgrade-check` starts the previous
+release (the newest `vX.Y.Z` tag, image from GHCR or `UPGRADE_FROM_IMAGE`), fills it through its API
+(`scripts/upgrade-api.sh`), updates to this checkout and goes back again, as in Gefuel; until `0.1.0` exists it starts
+instead from the schema of the first migration (applied with `sqlx-cli`) filled by SQL, updates it and checks rows,
+constraints, instance settings and the two sessions, without a way back. Both remove everything they created,
+also on failure. The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
 the browser tests from M0.16, `openapi` in `check` from M0.9, `actionlint` once there are workflows (M0.19).
 `./dev ci` stops at the first failure (`--keep-going` runs the rest), prints the time of each step, warns when the
 test time of a short run is above `DEV_CI_WARN_MIN` (15) and `DEV_CI_MOST_MIN` (20) minutes, and records the tree

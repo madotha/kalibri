@@ -21,7 +21,7 @@ use crate::{
     first_run,
     origin::{self, Origin, Scheme},
     secret::Secret,
-    secrets_dir::{self, SECRET_KEY_FILE, Source},
+    secrets_dir::{self, DB_PASSWORD_FILE, SECRET_KEY_FILE, Source},
 };
 
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
@@ -63,6 +63,9 @@ pub struct Config {
     pub public_url_is_default: bool,
     /// `postgres://...`, usually with the password.
     pub database_url: Secret<String>,
+    /// Where the database password came from, for the startup log (never the
+    /// value); `None`: there is none.
+    pub database_password_source: Option<Source>,
     /// 32 random bytes; protects the second factors (sub-keys seal the TOTP
     /// secrets and key the recovery code hashes). Changing it makes every
     /// enrolled second factor unusable (users then need
@@ -158,14 +161,14 @@ impl Config {
                 .ok(),
         };
 
-        let database_url = parse_database_url(get("DATABASE_URL").as_deref())
-            .map_err(|message| fail("DATABASE_URL", message))
-            .ok();
-
         let secrets_dir = PathBuf::from(get("SECRETS_DIR").map_or_else(
             || DEFAULT_SECRETS_DIR.to_owned(),
             |dir| dir.trim().to_owned(),
         ));
+
+        let database_url = read_database_url(&get, &secrets_dir)
+            .map_err(|message| fail("DATABASE_URL", &message))
+            .ok();
         let local = public_url
             .as_ref()
             .is_some_and(Origin::is_local_development);
@@ -301,7 +304,7 @@ impl Config {
         ) {
             (
                 Some(public_url),
-                Some(database_url),
+                Some((database_url, database_password_source)),
                 Some((secret_key, secret_key_source)),
                 Some(second_factor_off),
                 Some(bind_addr),
@@ -317,6 +320,7 @@ impl Config {
                 public_origin: public_url,
                 public_url_is_default,
                 database_url,
+                database_password_source,
                 secret_key,
                 secret_key_source,
                 second_factor_off,
@@ -356,6 +360,11 @@ impl Config {
             ),
             source => tracing::info!(source = %source, "SECRET_KEY loaded"),
         }
+        if let Some(source) = &self.database_password_source {
+            tracing::info!(source = %source, "database password loaded");
+        } else {
+            tracing::info!("no database password set; connecting without one");
+        }
         if self.second_factor_off {
             tracing::warn!(
                 "REQUIRE_SECOND_FACTOR=off: no account has to set up a second factor, whatever the \
@@ -365,15 +374,39 @@ impl Config {
     }
 }
 
-/// Required. The value is never echoed: it usually holds the password.
-pub fn parse_database_url(value: Option<&str>) -> Result<Secret<String>, &'static str> {
-    let value = value
-        .ok_or("required, e.g. postgres://user:password@host:5432/dbname")?
-        .trim();
+/// `DATABASE_URL` (required), with the password filled in when the URL has
+/// none: from `DATABASE_PASSWORD`, else from the file `db_password` in
+/// `SECRETS_DIR` (written by the install's `init` step). Also used by
+/// `kalibri admin`. Messages never contain the URL or the password.
+pub fn read_database_url(
+    get: &impl Fn(&str) -> Option<String>,
+    secrets_dir: &Path,
+) -> Result<(Secret<String>, Option<Source>), String> {
+    let Some(value) = get("DATABASE_URL").map(|url| url.trim().to_owned()) else {
+        return Err("required, e.g. postgres://user:password@host:5432/dbname".to_owned());
+    };
     if !(value.starts_with("postgres://") || value.starts_with("postgresql://")) {
-        return Err("must start with postgres:// or postgresql://");
+        return Err("must start with postgres:// or postgresql://".to_owned());
     }
-    Ok(Secret::new(value.to_owned()))
+    let parsed = openidconnect::url::Url::parse(&value).ok();
+    if parsed.as_ref().is_some_and(|url| url.password().is_some()) {
+        return Ok((Secret::new(value), Some(Source::Env("DATABASE_URL"))));
+    }
+    let password = match get("DATABASE_PASSWORD") {
+        Some(password) => Some((password, Source::Env("DATABASE_PASSWORD"))),
+        None => secrets_dir::read(secrets_dir, DB_PASSWORD_FILE)?,
+    };
+    let Some((password, source)) = password else {
+        return Ok((Secret::new(value), None));
+    };
+    let mut url = parsed.ok_or("is not a valid URL")?;
+    if url.username().is_empty() || url.set_password(Some(&password)).is_err() {
+        return Err(format!(
+            "needs a user name and host to add the password from the {source} \
+             (e.g. postgres://kalibri@db:5432/kalibri)"
+        ));
+    }
+    Ok((Secret::new(url.into()), Some(source)))
 }
 
 /// `SECRET_KEY` (never echoed): the environment wins; else the file in
@@ -647,6 +680,59 @@ mod tests {
         let config = Config::from_lookup(lookup(&[("DATABASE_URL", url), NO_DIR])).unwrap();
         assert_eq!(config.database_url.expose(), url);
         assert!(!format!("{config:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn database_password_precedence() {
+        let dir = crate::secrets_dir::tests::TempDir::new("config-db-password");
+        std::fs::write(dir.0.join(DB_PASSWORD_FILE), "from-file\n").unwrap();
+        let resolve =
+            |pairs: &[(&str, &str)], secrets: &Path| read_database_url(&lookup(pairs), secrets);
+        let none = Path::new(NO_DIR.1);
+        // 1. A password in the URL wins.
+        let (url, source) = resolve(
+            &[
+                ("DATABASE_URL", "postgres://kalibri:in-url@db:5432/kalibri"),
+                ("DATABASE_PASSWORD", "from-env"),
+            ],
+            dir.0.as_path(),
+        )
+        .unwrap();
+        assert_eq!(url.expose(), "postgres://kalibri:in-url@db:5432/kalibri");
+        assert_eq!(source, Some(Source::Env("DATABASE_URL")));
+        // 2. Then DATABASE_PASSWORD, encoded for the URL.
+        let (url, source) =
+            resolve(&[DB, ("DATABASE_PASSWORD", "p@ss/w:rd")], dir.0.as_path()).unwrap();
+        assert_eq!(
+            url.expose(),
+            "postgres://kalibri:p%40ss%2Fw%3Ard@db:5432/kalibri"
+        );
+        assert_eq!(source, Some(Source::Env("DATABASE_PASSWORD")));
+        // 3. Then the file in SECRETS_DIR.
+        let (url, source) = resolve(&[DB], dir.0.as_path()).unwrap();
+        assert_eq!(url.expose(), "postgres://kalibri:from-file@db:5432/kalibri");
+        assert_eq!(source, Some(Source::File(dir.0.join(DB_PASSWORD_FILE))));
+        // 4. Else no password at all (also without the folder).
+        let (url, source) = resolve(&[DB], none).unwrap();
+        assert_eq!(url.expose(), DB.1);
+        assert_eq!(source, None);
+        // A password that cannot go into the URL is reported without the password.
+        let error = resolve(
+            &[
+                ("DATABASE_URL", "postgres:///kalibri"),
+                ("DATABASE_PASSWORD", "hunter2-hunter2"),
+            ],
+            none,
+        )
+        .unwrap_err();
+        assert!(!error.contains("hunter2"), "{error}");
+        // An empty file is an error, not "no password".
+        std::fs::write(dir.0.join(DB_PASSWORD_FILE), "\n").unwrap();
+        assert!(
+            resolve(&[DB], dir.0.as_path())
+                .unwrap_err()
+                .contains("empty")
+        );
     }
 
     #[test]

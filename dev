@@ -60,14 +60,37 @@ Checks
                   frontend production build. Arguments go to cargo test
   audit           Dependency audit: cargo-deny (licences, advisories, sources;
                   backend/deny.toml) and npm audit (all npm packages). Needs network access
-  ci              The gate before a squash merge: build, check, test, audit, with the time
-                  of each step; it stops at the first failure. A successful run on a clean
-                  checkout records the tree hash in <git-common-dir>/kalibri-ci-ok, which
-                  the pre-push hook asks for.
+  image           Build the production image for this machine's architecture
+                  (deploy/docker/Dockerfile), tagged kalibri:dev
+  e2e             Builds the production image and installs it as the wiki says:
+                  deploy/compose.yaml alone in an empty directory (under .e2e/),
+                  `docker compose up -d` without settings (deploy/compose.e2e.yaml only
+                  takes the port away; the checks use the install's network, on the
+                  second half of DEV_SUBNET). Checks: port on 127.0.0.1 by default, smoke
+                  (scripts/smoke.sh: health, sign-in page, headers), hardening of the
+                  running containers (user, read-only, capabilities, no-new-privileges,
+                  limits, networks), generated secrets (modes, owners, not in the log),
+                  sign-in with the first password, restart and update keep key and data.
+                  Removes everything at the end, also on failure or Ctrl-C
+  upgrade-check [version] [image]
+                  Is the update from the previous release safe? Starts the image of that
+                  release (default: the newest vX.Y.Z tag in this history that is not the
+                  version in preparation; pulled if missing, or UPGRADE_FROM_IMAGE) on an
+                  empty database, fills it through its API with made-up data (two users,
+                  an open and a used invitation), starts this checkout's image on the same
+                  database and checks rows, constraints, sessions and sign-in; then the
+                  previous image again, which must still start and work (the way back).
+                  Before the first release: the schema of the first migration, filled by
+                  SQL, then this checkout's image (no way back to check).
+                  Builds kalibri:dev first unless an image is given; no network, no port;
+                  removes its containers and data at the end, also on Ctrl-C
+  ci              The gate before a squash merge: build, check, test, audit, production
+                  image, upgrade-check, e2e, with the time of each step; it stops at the
+                  first failure. A successful run on a clean checkout records the tree
+                  hash in <git-common-dir>/kalibri-ci-ok, which the pre-push hook asks for.
                   --full        the full check, needed for a release: also runs the tests
                                 marked ignored (today the sign-in timing with real
-                                Argon2); the image and browser tests join with M0.14
-                                and M0.16
+                                Argon2); the browser tests join with M0.16
                   --keep-going  run every step, also after a failure
 
 Repository
@@ -77,11 +100,12 @@ Repository
 Housekeeping
   queue           Who has the build lock and who waits, since when (exit code 1: someone
                   waits longer than DEV_QUEUE_WARN_MIN, default 30 minutes)
-  clean           Remove this checkout's Rust build cache (frees disk; the next build is slower)
+  clean           Remove this checkout's Rust build cache (frees disk; the next build is
+                  slower) and test installs that an interrupted ./dev e2e left in .e2e/
 
   help            Show this help
 
-Not there yet (concept/build-plan.md): e2e (M0.14).
+Not there yet (concept/build-plan.md): restore-check (M0.15).
 USAGE
 }
 
@@ -215,6 +239,486 @@ audit_all() {
   run_tool node npm audit
 }
 
+# --- Production image, test install (e2e) and update check ----------------------------
+
+# The production image built from this checkout. One tag for every checkout: the build
+# lock lets only one of them build and use it at a time.
+DEV_IMAGE=kalibri:dev
+
+# Where releases are published (the image of deploy/compose.yaml).
+RELEASE_IMAGE=ghcr.io/madotha/kalibri
+
+# Builds the production image for the host architecture (BuildKit).
+image_build() {
+  docker build --quiet --build-arg "BUILD_JOBS=$(env_value CARGO_BUILD_JOBS 4)" \
+    -f deploy/docker/Dockerfile -t "$DEV_IMAGE" . >/dev/null
+  echo "Built $DEV_IMAGE ($(docker image inspect "$DEV_IMAGE" --format '{{.Size}}' | awk '{printf "%.1f MB", $1 / 1000000}'))"
+}
+
+# A new, empty directory for a test install, inside this checkout (.e2e/, ignored by
+# git; ./dev clean removes what an interrupted run left there).
+#
+# Its folders (postgres/, secrets/) are always reached through their own bind mounts,
+# never through the parent directory: on Linux that is the same, but Docker Desktop
+# keeps folders that do not exist on the host inside its VM, with real owners like on a
+# server, while the parent directory exists on the host and is shared from it.
+install_dir() {
+  mkdir -p "$ROOT/.e2e"
+  mktemp -d "$ROOT/.e2e/install.XXXXXX"
+}
+
+# Empties folders of an install that belong to the containers' users, as root in a
+# container (the host user may not delete them). The empty folders stay, open to
+# everyone, so the host user can remove them.
+install_wipe() { # <install dir> <folder>...
+  local dir="$1" mounts=() p
+  shift
+  for p in "$@"; do mounts+=(-v "$dir/$p:/install/$p"); done
+  docker run --rm --network none -u 0 "${mounts[@]}" --entrypoint sh "$CURL_IMAGE" \
+    -c 'find /install -mindepth 2 -delete && chmod 0777 /install/*'
+}
+
+# Removes an install's containers, networks and folders, then its directory.
+install_remove() { # <install dir> <compose command...>
+  local dir="$1"
+  shift
+  "$@" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  install_wipe "$dir" postgres secrets >/dev/null 2>&1 || true
+  rm -rf -- "$dir"
+}
+
+e2e_cleanup() {
+  trap - EXIT INT TERM
+  [[ -n "${E2E_DIR:-}" ]] || return 0
+  install_remove "$E2E_DIR" "${E2E_COMPOSE[@]}"
+  E2E_DIR=
+}
+
+# ./dev e2e: the production image, installed the way the wiki says: deploy/compose.yaml
+# alone in an empty directory, `docker compose up -d` without a settings file. Only the
+# image and the subnets (the third and fourth quarter of DEV_SUBNET) come from the
+# environment, and compose.e2e.yaml publishes no port (the checks reach the app over
+# the install's network). Then: smoke checks, the hardening of the running containers
+# seen from outside, the generated secrets, sign-in with the first password, a restart
+# and an update (every container recreated) that keep key and data. Everything is
+# removed at the end, also on failure or Ctrl-C.
+e2e_all() {
+  echo "==> e2e: production image"
+  image_build
+  local failed=0 project="${COMPOSE_PROJECT_NAME}-e2e"
+  E2E_DIR="$(install_dir)"
+  cp deploy/compose.yaml "$E2E_DIR/compose.yaml"
+  E2E_COMPOSE=(env "KALIBRI_IMAGE=$DEV_IMAGE" "KALIBRI_SUBNET=$E2E_SUBNET" "KALIBRI_INTERNAL_SUBNET=$E2E_INTERNAL_SUBNET"
+    docker compose --progress quiet -p "$project" --project-directory "$E2E_DIR"
+    -f "$E2E_DIR/compose.yaml" -f "$ROOT/deploy/compose.e2e.yaml")
+  local e2e=("${E2E_COMPOSE[@]}")
+  trap e2e_cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  ok() { echo "  ok   $*"; }
+  bad() { echo "  FAIL $*" >&2; failed=1; }
+  # Runs a command on the install's secrets as root (they belong to the containers' users).
+  peek() {
+    docker run --rm --network none -u 0 -v "$E2E_DIR/secrets:/install/secrets:ro" \
+      --entrypoint sh "$CURL_IMAGE" -c "$1"
+  }
+  # Runs scripts/smoke.sh, or curl, in a container on the install's `web` network.
+  on_web() { docker run --rm --network "${project}_web" -v "$ROOT/scripts:/scripts:ro" "$@"; }
+
+  echo "==> e2e: the defaults of compose.yaml (no settings)"
+  local config
+  config="$(env -u KALIBRI_BIND -u KALIBRI_PORT docker compose -f "$E2E_DIR/compose.yaml" --project-directory "$E2E_DIR" config app 2>&1 || true)"
+  if grep -q 'host_ip: 127.0.0.1' <<<"$config" && grep -q 'published: "8080"' <<<"$config"; then
+    ok "the port is published on 127.0.0.1:8080 only"
+  else
+    bad "the port is not published on 127.0.0.1:8080 by default"
+  fi
+
+  echo "==> e2e: docker compose up -d in an empty directory ($DEV_IMAGE)"
+  if ! "${e2e[@]}" up -d --wait --wait-timeout 180 app; then
+    "${e2e[@]}" logs --tail 50 >&2 || true
+    return 1
+  fi
+  echo "==> e2e: smoke checks"
+  on_web --entrypoint sh "$CURL_IMAGE" /scripts/smoke.sh http://app:8080 || failed=1
+
+  echo "==> e2e: container hardening, seen from outside"
+  local service id
+  e2e_expect() { # <label> <inspect template> <expected>
+    local got
+    got="$(docker inspect "$id" --format "$2")"
+    if [[ "$got" == "$3" ]]; then ok "$service: $1 ($got)"; else bad "$service: $1: expected $3, got $got"; fi
+  }
+  for service in app db; do
+    id="$("${e2e[@]}" ps -q "$service")"
+    e2e_expect "read-only root filesystem" '{{.HostConfig.ReadonlyRootfs}}' true
+    e2e_expect "all capabilities dropped" '{{.HostConfig.CapDrop}}' '[ALL]'
+    e2e_expect "no added capabilities" '{{.HostConfig.CapAdd}}' '[]'
+    e2e_expect "no-new-privileges" '{{.HostConfig.SecurityOpt}}' '[no-new-privileges:true]'
+    e2e_expect "not privileged" '{{.HostConfig.Privileged}}' false
+    case "$service" in
+      app) e2e_expect "memory and process limits" '{{.HostConfig.Memory}} {{.HostConfig.PidsLimit}}' '268435456 128' ;;
+      db) e2e_expect "memory and process limits" '{{.HostConfig.Memory}} {{.HostConfig.PidsLimit}}' '536870912 200' ;;
+    esac
+    e2e_expect "health check status" '{{.State.Health.Status}}' healthy
+  done
+  service=app id="$("${e2e[@]}" ps -q app)"
+  e2e_expect "runs as a non-root numeric user" '{{.Config.User}}' 65532:65532
+  e2e_expect "no core dumps" '{{range .HostConfig.Ulimits}}{{.Name}}={{.Soft}}/{{.Hard}}{{end}}' core=0/0
+  e2e_expect "on the web and internal networks" '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "${project}_internal ${project}_web "
+  # The running process, not just the configuration.
+  local uid
+  uid="$(docker run --rm --pid "container:$id" --network none --entrypoint sh "$CURL_IMAGE" -c 'cat /proc/1/status' | awk '/^Uid:/ {print $2}')"
+  if [[ "$uid" == 65532 ]]; then ok "app: process 1 runs as uid $uid"; else bad "app: process 1 runs as uid $uid"; fi
+  service=db id="$("${e2e[@]}" ps -q db)"
+  e2e_expect "runs as postgres, not root" '{{.Config.User}}' 70:70
+  e2e_expect "publishes no port" '{{len .HostConfig.PortBindings}}' 0
+  e2e_expect "only on the internal network" '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "${project}_internal "
+  [[ "$(docker network inspect "${project}_internal" --format '{{.Internal}}')" == true ]] \
+    && ok "the database network has no way out" || bad "the database network is not internal"
+  [[ "$(docker network inspect "${project}_web" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}')" == "$E2E_SUBNET" ]] \
+    && ok "the web network is on KALIBRI_SUBNET" || bad "the web network is not on KALIBRI_SUBNET"
+
+  echo "==> e2e: generated secrets"
+  local modes key log password
+  modes="$(peek 'stat -c "%n %a %u:%g" /install/secrets /install/secrets/secret_key /install/secrets/db_password' 2>&1 || true)"
+  grep -qx '/install/secrets 711 65532:65532' <<<"$modes" && ok "secrets/: mode 711, owned by the app" || bad "secrets/: $modes"
+  if grep -qx '/install/secrets/secret_key 600 65532:65532' <<<"$modes"; then
+    ok "secret_key: mode 600, owned by the app"
+  elif grep -qx '/install/secrets/secret_key 600 0:0' <<<"$modes" && [[ "$(docker info --format '{{.OperatingSystem}}')" == *"Docker Desktop"* ]]; then
+    # Docker Desktop's file share reports files that a container user creates as root's;
+    # the app reads it after the restart below, so it is its own. On Linux the owner shows.
+    ok "secret_key: mode 600 (owner as Docker Desktop's file share reports it: 0:0)"
+  else
+    bad "secret_key: $(grep secret_key <<<"$modes")"
+  fi
+  grep -qx '/install/secrets/db_password 440 70:65532' <<<"$modes" && ok "db_password: mode 440, postgres and the app's group" || bad "db_password: $modes"
+  key="$(peek 'cat /install/secrets/secret_key')"
+  [[ "$(printf '%s' "$key" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" == 32 ]] && ok "secret_key holds 32 bytes" || bad "secret_key is not 32 bytes of base64"
+  log="$("${e2e[@]}" logs app 2>&1)"
+  grep -q 'generated a new one and saved it' <<<"$log" && ok "the log says the key was generated" || bad "no log line about the generated key"
+  grep -q '"source":"file /secrets/db_password"' <<<"$log" && ok "the app read the database password from secrets/" || bad "no log line about the database password file"
+  grep -q 'PUBLIC_URL is not set' <<<"$log" && ok "the log hints at PUBLIC_URL" || bad "no PUBLIC_URL hint in the log"
+  grep -qF "$key" <<<"$log" && bad "the key is in the log" || ok "the key is not in the log"
+  grep -qF "$(peek 'cat /install/secrets/db_password')" <<<"$log" && bad "the database password is in the log" || ok "the database password is not in the log"
+  password="$( { grep -o 'with the password [A-Za-z0-9]*' <<<"$log" || true; } | tail -n 1 | awk '{print $4}')"
+  [[ -n "$password" ]] && ok "the first admin password is in the log (KALIBRI FIRST RUN)" || bad "no generated admin password in the log"
+
+  # sign_in <label>: the first admin signs in with the generated password (passed in the
+  # environment of the subshell only, so it is on no command line and not in the install).
+  sign_in() {
+    local status
+    status="$(export INITIAL_ADMIN_PASSWORD="$password"; on_web -e INITIAL_ADMIN_PASSWORD --entrypoint sh "$CURL_IMAGE" -c \
+      'curl -sS --max-time 30 -o /dev/null -w "%{http_code}" -H "Origin: http://localhost:8080" -H "Content-Type: application/json" \
+        --data "{\"username\":\"admin\",\"password\":\"$INITIAL_ADMIN_PASSWORD\"}" http://app:8080/api/v1/auth/login' 2>&1 || true)"
+    [[ "$status" == 200 ]] && ok "admin signs in with the first password ($1)" || bad "admin cannot sign in ($1): $status"
+  }
+  [[ -z "$password" ]] || sign_in "first start"
+
+  echo "==> e2e: restart keeps the key"
+  "${e2e[@]}" up -d --wait --wait-timeout 120 --force-recreate app || bad "restart"
+  [[ "$(peek 'cat /install/secrets/secret_key')" == "$key" ]] && ok "same secret_key after a restart" || bad "secret_key changed"
+  # Into a variable first: grep -q stops reading early, which fails the pipe under pipefail.
+  log="$("${e2e[@]}" logs app 2>&1)"
+  grep -q '"source":"file /secrets/secret_key"' <<<"$log" && ok "the key was read from the file" || bad "the restarted app did not read the key file"
+
+  echo "==> e2e: update (every container removed and created again; the folders stay)"
+  "${e2e[@]}" down >/dev/null 2>&1 || bad "down"
+  "${e2e[@]}" up -d --wait --wait-timeout 120 app || bad "update"
+  [[ -z "$password" ]] || sign_in "after the update: account and database password kept"
+
+  e2e_cleanup
+  [[ $failed -eq 0 ]] || { echo "e2e: FAILED" >&2; return 1; }
+  echo "e2e: passed"
+}
+
+# --- Update check (upgrade-check) -------------------------------------------------
+# A throwaway database and app: the database container has no network at all, the app
+# and the curl container join its network namespace, so they reach each other on
+# localhost and nothing else, and no port, network or subnet is needed. The data lives in
+# the container's anonymous volume, which goes with it; nothing is written on the host.
+# The names carry this process's id, so throwaway_remove only meets what this run created.
+
+# throwaway_start <label> [docker run flags for the database...]
+throwaway_start() {
+  THROWAWAY="${COMPOSE_PROJECT_NAME}-$1-$$"
+  shift
+  trap throwaway_remove EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  # New for every run; exported for `docker run -e NAME`, so they are on no command line.
+  export POSTGRES_PASSWORD SECRET_KEY INITIAL_ADMIN_PASSWORD DATABASE_PASSWORD DATABASE_URL
+  POSTGRES_PASSWORD="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
+  DATABASE_PASSWORD="$POSTGRES_PASSWORD"
+  DATABASE_URL="postgres://kalibri:$POSTGRES_PASSWORD@127.0.0.1:5432/kalibri"
+  INITIAL_ADMIN_PASSWORD="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
+  SECRET_KEY="$(head -c 32 /dev/urandom | base64)"
+  # The install's PostgreSQL. No log: its error details can quote rows.
+  local image i
+  image="$(sed -n 's/^ *image: \(postgres:.*\)$/\1/p' deploy/compose.yaml | sed -n 1p)"
+  docker run -d --name "$THROWAWAY-db" --network none --log-driver none \
+    --memory 512m --cpus 2 --pids-limit 200 --shm-size 128m \
+    -e POSTGRES_USER=kalibri -e POSTGRES_DB=kalibri -e POSTGRES_PASSWORD "$@" "$image" >/dev/null || return 1
+  # The checks run in here; /state (in memory) keeps their passwords and cookies.
+  docker run -d --name "$THROWAWAY-curl" --init --network "container:$THROWAWAY-db" --memory 64m --pids-limit 32 \
+    --cap-drop ALL --read-only --tmpfs /tmp:size=8m,mode=1777 --tmpfs /state:size=8m,mode=1777 \
+    -e INITIAL_ADMIN_PASSWORD -v "$ROOT/scripts:/scripts:ro" \
+    --entrypoint sleep "$CURL_IMAGE" infinity >/dev/null || return 1
+  # Over TCP: during its first start the image listens on the socket only.
+  for (( i = 0; i < 60; i++ )); do
+    docker exec "$THROWAWAY-db" pg_isready -q -h 127.0.0.1 -U kalibri -d kalibri 2>/dev/null && return 0
+    sleep 1
+  done
+  echo "  FAIL the throwaway database did not start within 60 s" >&2
+  return 1
+}
+
+throwaway_remove() {
+  trap - EXIT INT TERM
+  [[ -n "${THROWAWAY:-}" ]] || return 0
+  docker rm -fv "$THROWAWAY-app" "$THROWAWAY-curl" "$THROWAWAY-db" >/dev/null 2>&1 || true
+  THROWAWAY=
+}
+
+throwaway_sql() { # <query>
+  docker exec "$THROWAWAY-db" psql -X -q -A -t -v ON_ERROR_STOP=1 -U kalibri -d kalibri -c "$1"
+}
+
+# Cuts what could quote a value of a row out of error messages.
+hide_values() {
+  sed -E -e '/DETAIL:|CONTEXT:|Command was:|KALIBRI FIRST RUN/d' \
+    -e 's/(invalid input|out of range|too long|malformed)([^:]*): .*/\1\2: (value hidden)/' -e 's/^/       /'
+}
+
+# throwaway_app <image>: (re)starts the app with this image on the database and waits
+# until it is healthy (at most 120 s). On failure its errors are in APP_ERROR.
+# REQUIRE_SECOND_FACTOR=off: the check is about the data; the second factor has its own tests.
+throwaway_app() {
+  local state="" i log
+  APP_ERROR=
+  if docker container inspect "$THROWAWAY-app" >/dev/null 2>&1; then
+    docker stop --time 10 "$THROWAWAY-app" >/dev/null
+    docker rm -v "$THROWAWAY-app" >/dev/null
+  fi
+  # Hardened and limited like the app in deploy/compose.yaml.
+  docker run -d --name "$THROWAWAY-app" --network "container:$THROWAWAY-db" \
+    --memory 256m --cpus 2 --pids-limit 128 --read-only --tmpfs /tmp:size=16m --cap-drop ALL \
+    --security-opt no-new-privileges:true --ulimit core=0 --health-interval 2s \
+    -e DATABASE_URL=postgres://kalibri@127.0.0.1:5432/kalibri -e DATABASE_PASSWORD -e SECRET_KEY \
+    -e INITIAL_ADMIN_PASSWORD -e PUBLIC_URL=http://localhost:8080 -e LOG_FORMAT=json \
+    -e REQUIRE_SECOND_FACTOR=off \
+    "$1" >/dev/null || { APP_ERROR="       docker could not start $1"; return 1; }
+  for (( i = 0; i < 120; i++ )); do
+    state="$(docker inspect "$THROWAWAY-app" --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}')"
+    case "$state" in
+      "running healthy") return 0 ;;
+      running*|created*) sleep 1 ;;
+      *) break ;;
+    esac
+  done
+  log="$(docker logs "$THROWAWAY-app" 2>&1 || true)"
+  APP_ERROR="$( { grep '"level":"ERROR"' <<<"$log" || tail -n 5 <<<"$log"; } | hide_values)"
+  return 1
+}
+
+# throwaway_check <script in scripts/> <arguments...>: runs it against the app.
+throwaway_check() {
+  local script="$1"; shift
+  docker exec "$THROWAWAY-curl" sh "/scripts/$script" "$@"
+}
+
+# One line "<table> <number of rows>" per table, without sqlx's own.
+row_counts() {
+  throwaway_sql "SELECT c.relname || ' ' || (xpath('/row/n/text()', query_to_xml(
+      format('SELECT count(*) AS n FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind = 'r' AND n.nspname = 'public' AND c.relname <> '_sqlx_migrations'
+    ORDER BY c.relname"
+}
+
+applied_migrations() {
+  throwaway_sql "SELECT version FROM _sqlx_migrations WHERE success ORDER BY version"
+}
+
+count_lines() { grep -c . <<<"$1" || true; }
+
+# compare_counts <counts before> <counts after> <migrations before>: every table is still
+# there with as many rows. Exceptions: audit_log may grow (the app writes to it), and a
+# migration that changes rows on purpose names each table in a comment line:
+#   -- migrate-check: rows may change: <table>
+compare_counts() {
+  local file version table before after announced="" bad=0
+  [[ -n "$1" ]] || { echo "  FAIL there was no table before the update" >&2; return 1; }
+  for file in backend/migrations/*.sql; do
+    version="$(basename "$file")"; version="${version%%_*}"
+    grep -qx "$version" <<<"$3" \
+      || announced+="$(sed -n 's/^-- migrate-check: rows may change: *\([a-z0-9_]*\) *$/\1/p' "$file")"$'\n'
+  done
+  while read -r table before; do
+    after="$(awk -v t="$table" '$1 == t {print $2}' <<<"$2")"
+    [[ "$after" != "$before" ]] || continue
+    if grep -qx "$table" <<<"$announced"; then
+      echo "  ok   $table: $before rows before, ${after:-table gone} after (announced by a migration)"
+    elif [[ "$table" == audit_log && -n "$after" ]] && (( after > before )); then
+      echo "  ok   $table: $before rows before, $after after (the app adds entries)"
+    else
+      echo "  FAIL $table: $before rows before, ${after:-table gone} after, and no migration announces it" >&2
+      bad=1
+    fi
+  done <<<"$1"
+  (( bad == 1 )) || echo "  ok   no rows lost or added in the $(count_lines "$1") tables from before"
+  return "$bad"
+}
+
+# Every constraint is validated and every index usable.
+check_constraints() {
+  local invalid
+  invalid="$(throwaway_sql "SELECT 'constraint ' || conname || ' on ' || conrelid::regclass FROM pg_constraint WHERE NOT convalidated
+    UNION ALL SELECT 'index ' || indexrelid::regclass FROM pg_index WHERE NOT indisvalid")" || return 1
+  if [[ -n "$invalid" ]]; then
+    echo "  FAIL not valid: ${invalid//$'\n'/, }" >&2
+    return 1
+  fi
+  echo "  ok   all constraints and indexes are valid"
+}
+
+# The newest release (tag vX.Y.Z) in the history of HEAD that is not the version in
+# preparation, without its "v".
+previous_release() {
+  local own
+  own="$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p;}' backend/Cargo.toml)"
+  git tag --list 'v*' --merged HEAD --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+    | grep -vxF "v${own%-dev}" | sed -n '1s/^v//p'
+}
+
+# ./dev upgrade-check [version] [image]: see the help.
+upgrade_check() {
+  local version="${1:-}" image="${2:-}" failed=0 started=$SECONDS previous="" from
+  version="${version#v}"
+  [[ -n "$version" ]] || version="$(previous_release || true)"
+  if [[ -n "$version" ]]; then
+    previous="${UPGRADE_FROM_IMAGE:-$RELEASE_IMAGE:$version}"
+    # The image of a full version never changes, so one that is already here will do.
+    if ! docker image inspect "$previous" >/dev/null 2>&1 && ! docker pull --quiet "$previous" >/dev/null; then
+      echo "upgrade-check: cannot pull $previous (no network, or no such release; UPGRADE_FROM_IMAGE names" >&2
+      echo "    an image built from its tag instead)" >&2
+      return 1
+    fi
+  fi
+  if [[ -z "$image" ]]; then
+    image_build || return 1
+    image="$DEV_IMAGE"
+  fi
+  if [[ -n "$previous" ]]; then
+    from="$version"
+    upgrade_check_run "$version" "$previous" "$image" || failed=1
+  else
+    from="the first migration, no release yet"
+    upgrade_check_baseline "$image" || failed=1
+  fi
+  throwaway_remove
+  [[ $failed -eq 0 ]] || { echo "upgrade-check: FAILED (from $from, $((SECONDS - started)) s)" >&2; return 1; }
+  echo "upgrade-check: passed (from $from, $((SECONDS - started)) s)"
+}
+
+# The update from a release: filled through its API, updated, checked, and back again.
+upgrade_check_run() { # <version> <previous image> <new image>
+  local failed=0 url=http://localhost:8080 rows_before rows_after done_before done_after
+  echo "==> upgrade-check: release $1 on an empty database, filled through its API"
+  throwaway_start upgrade-check || return 1
+  if ! throwaway_app "$2"; then
+    printf '%s\n' "  FAIL release $1 does not start:" "$APP_ERROR" >&2
+    return 1
+  fi
+  throwaway_check upgrade-api.sh setup "$url" /state || return 1
+  { rows_before="$(row_counts)" && done_before="$(applied_migrations)"; } || return 1
+
+  echo "==> upgrade-check: update to this checkout ($3)"
+  if ! throwaway_app "$3"; then
+    printf '%s\n' "  FAIL this checkout does not start on the data of $1:" "$APP_ERROR" >&2
+    return 1
+  fi
+  { rows_after="$(row_counts)" && done_after="$(applied_migrations)"; } || return 1
+  echo "  ok   healthy; $(( $(count_lines "$done_after") - $(count_lines "$done_before") )) migrations applied"
+  compare_counts "$rows_before" "$rows_after" "$done_before" || failed=1
+  check_constraints || failed=1
+  throwaway_check smoke.sh "$url" || failed=1
+  throwaway_check upgrade-api.sh verify "$url" /state || failed=1
+
+  echo "==> upgrade-check: back to release $1 on the updated database"
+  if ! throwaway_app "$2"; then
+    printf '%s\n' "  FAIL release $1 does not start on the updated database:" "$APP_ERROR" >&2
+    return 1
+  fi
+  echo "  ok   healthy"
+  throwaway_check smoke.sh "$url" || failed=1
+  throwaway_check upgrade-api.sh verify "$url" /state || failed=1
+  return "$failed"
+}
+
+# Until the first release there is no previous image to start. The baseline instead is
+# the schema of the first migration (applied with sqlx-cli from the Rust tool image, which
+# records it as the app would), filled by SQL with made-up rows: two accounts with a
+# session each, the instance name, an audit entry. This checkout's image then has to
+# migrate it, keep every row and constraint, pass the smoke checks and know both
+# sessions. There is no way back to check without a previous image.
+upgrade_check_baseline() { # <new image>
+  local failed=0 url=http://localhost:8080 first rust_image rows_before rows_after done_before done_after
+  local who token sql=""
+  first="$(basename "$(ls backend/migrations/*.sql | sort | head -n 1)")"
+  first="${first%%_*}"
+  rust_image="$("${COMPOSE[@]}" --profile tools config --images rust)"
+  docker image inspect "$rust_image" >/dev/null 2>&1 || build_tools >/dev/null || return 1
+  echo "==> upgrade-check: no release yet; the schema of the first migration ($first), filled by SQL"
+  throwaway_start upgrade-check || return 1
+  if ! docker run --rm --network "container:$THROWAWAY-db" --user "$HOST_UID:$HOST_GID" -e DATABASE_URL \
+    -v "$ROOT/backend/migrations:/migrations:ro" "$rust_image" \
+    sqlx migrate run --source /migrations --target-version "$first" >/dev/null; then
+    echo "  FAIL sqlx-cli could not apply the first migration" >&2
+    return 1
+  fi
+  for who in admin user; do
+    token="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
+    printf '%s' "$token" | docker exec -i "$THROWAWAY-curl" sh -c "cat > /state/$who.token"
+    sql+="WITH u AS (INSERT INTO users (username, display_name, password_hash, is_admin, password_changed_at)
+      VALUES ('$( [[ $who == admin ]] && echo admin || echo upgrade-user )', 'Upgrade $who', 'not-a-hash', $( [[ $who == admin ]] && echo true || echo false ), now())
+      RETURNING id)
+    INSERT INTO sessions (token_hash, user_id, state, auth_method, authenticated_at, last_seen_at, idle_expires_at, absolute_expires_at, user_agent)
+      SELECT sha256(convert_to('$token', 'UTF8')), id, 'active', 'password', now(), now(), now() + interval '7 days', now() + interval '30 days', 'upgrade-check'
+      FROM u;"$'\n'
+  done
+  sql+="UPDATE instance_settings SET instance_name = 'Upgrade check', setup_completed_at = now(), default_language = 'en';
+    INSERT INTO audit_log (user_id, action, target, details) SELECT id, 'upgrade_check.seed', 'user:' || id, '{}' FROM users WHERE username = 'admin';"
+  # On stdin: the session tokens are on no command line.
+  if ! docker exec -i "$THROWAWAY-db" psql -X -q -v ON_ERROR_STOP=1 -U kalibri -d kalibri >/dev/null 2>&1 <<<"$sql"; then
+    echo "  FAIL the made-up rows do not fit the first migration" >&2
+    return 1
+  fi
+  { rows_before="$(row_counts)" && done_before="$(applied_migrations)"; } || return 1
+  echo "  ok   $(count_lines "$rows_before") tables, $(count_lines "$done_before") migration"
+
+  echo "==> upgrade-check: update to this checkout ($1)"
+  if ! throwaway_app "$1"; then
+    printf '%s\n' "  FAIL this checkout does not start on the data of the first migration:" "$APP_ERROR" >&2
+    return 1
+  fi
+  { rows_after="$(row_counts)" && done_after="$(applied_migrations)"; } || return 1
+  echo "  ok   healthy; $(( $(count_lines "$done_after") - $(count_lines "$done_before") )) migrations applied"
+  compare_counts "$rows_before" "$rows_after" "$done_before" || failed=1
+  check_constraints || failed=1
+  if [[ "$(throwaway_sql "SELECT instance_name || ' ' || default_language FROM instance_settings")" == "Upgrade check en" ]]; then
+    echo "  ok   instance settings kept"
+  else
+    echo "  FAIL instance settings changed" >&2
+    failed=1
+  fi
+  throwaway_check smoke.sh "$url" || failed=1
+  throwaway_check upgrade-api.sh sessions "$url" /state || failed=1
+  echo "  note no way back checked: there is no previous image. From 0.1.0 on this check starts the"
+  echo "       previous release, fills it through its API, updates, and starts that release again."
+  return "$failed"
+}
+
 # ./dev ci: the gate, short or full (see the help). Every step is a ./dev command of its
 # own, so its errors end it whatever this function does with the result.
 CI_KIND=short CI_KEEP=0 CI_FAILED="" CI_TIMES="" CI_TEST_S=0
@@ -261,9 +765,13 @@ ci_all() {
   [[ "$CI_KIND" != full ]] || test_args=(-- --include-ignored)
   ci_step "test" test test ${test_args[@]+"${test_args[@]}"}
   ci_step "audit" test audit
+  ci_step "production image" build image
+  # Without the image the rest would test an old one.
+  if [[ "$CI_FAILED" != *"production image"* ]]; then
+    ci_step "upgrade-check" test upgrade-check "" "$DEV_IMAGE"
+    ci_step "e2e" test e2e
+  fi
   # Later steps of concept/build-plan.md join here, the slowest last:
-  #   M0.14  ci_step "production image" build image, then ci_step "e2e" test e2e (and
-  #          upgrade-check) only if the image was built
   #   M0.15  ci_step "restore-check" test restore-check
   #   M0.16  browser tests in e2e: a selection by change in the short run, all with --full
 
@@ -413,7 +921,7 @@ fmt_ready() {
   done
   name="${COMPOSE_PROJECT_NAME}_default"
   have="$(docker network inspect "$name" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"
-  [[ -z "$have" || "$have" == "$DEV_SUBNET" ]] || return 1
+  [[ -z "$have" || "$have" == "$DEV_NETWORK_SUBNET" ]] || return 1
   run_tool node sh -c 'test node_modules/.package-lock.json -nt package-lock.json' >/dev/null 2>&1
 }
 
@@ -441,14 +949,15 @@ heavy_status() {
   return "$late"
 }
 
-# A dev network from before (with another DEV_SUBNET) sits on another range: take the
-# stack down, volumes stay, and it comes back on the right one.
+# A dev network from before (with another DEV_SUBNET, or the whole /24 as before M0.14)
+# sits on another range: take the stack down, volumes stay, and it comes back on the
+# right one.
 check_network() {
   local name have
   name="${COMPOSE_PROJECT_NAME}_default"
   have="$(docker network inspect "$name" --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null || true)"
-  [[ -n "$have" && "$have" != "$DEV_SUBNET" ]] || return 0
-  echo "==> network: $name is on $have, moving it to $DEV_SUBNET" >&2
+  [[ -n "$have" && "$have" != "$DEV_NETWORK_SUBNET" ]] || return 0
+  echo "==> network: $name is on $have, moving it to $DEV_NETWORK_SUBNET" >&2
   "${COMPOSE[@]}" down >/dev/null 2>&1 || true
   if docker network inspect "$name" >/dev/null 2>&1; then
     echo "==> network: $name is still in use on $have; stop what uses it, then try again." >&2
@@ -467,15 +976,24 @@ cmd="${1:-help}"
 COMPOSE_PROJECT_NAME="$(env_value COMPOSE_PROJECT_NAME "$(default_project)")"
 export COMPOSE_PROJECT_NAME
 
-# The dev network's range, the same for a project every time: DEV_SUBNET, else one of
+# The checkout's /24, the same for a project every time: DEV_SUBNET, else one of
 # 10.215.0 to 10.215.31 by the project's name, so parallel checkouts rarely overlap
-# (when two do, set DEV_SUBNET in the .env of one of them).
+# (when two do, set DEV_SUBNET in the .env of one of them). The dev network takes its
+# first half; the test install of ./dev e2e its third and fourth quarter (its `web` and
+# `internal` networks), so both can run side by side.
 DEV_SUBNET="$(env_value DEV_SUBNET "")"
 if [[ -z "$DEV_SUBNET" ]]; then
   project_sum="$(printf '%s\n' "$COMPOSE_PROJECT_NAME" | cksum)"
   DEV_SUBNET="10.215.$((${project_sum%% *} % 32)).0/24" # repo-check: allow
 fi
-export DEV_SUBNET
+if [[ ! "$DEV_SUBNET" =~ ^([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})\.0/24$ ]]; then
+  echo "DEV_SUBNET must be a /24 ending in .0/24, e.g. 10.99.1.0/24; it is $DEV_SUBNET" >&2 # repo-check: allow
+  exit 2
+fi
+DEV_NETWORK_SUBNET="${BASH_REMATCH[1]}.0/25"
+E2E_SUBNET="${BASH_REMATCH[1]}.128/26"
+E2E_INTERNAL_SUBNET="${BASH_REMATCH[1]}.192/26"
+export DEV_NETWORK_SUBNET
 
 lock_paths
 
@@ -485,7 +1003,7 @@ lock_paths
 # Heavy commands run in a child process while this one holds the lock, so a command's
 # own traps cannot remove the lock's release.
 case "$cmd" in
-  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|ci)
+  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|image|e2e|upgrade-check|ci)
     if [[ -z "${KALIBRI_NO_LOCK:-}" && -z "${KALIBRI_HEAVY_LOCK_HELD:-}" ]]; then
       if [[ "$cmd" == fmt ]] && fmt_ready; then
         # A lock of this checkout only: two fmt runs must not rewrite the same files.
@@ -527,10 +1045,17 @@ case "$cmd" in
   hooks)  install_hooks ;;
   queue)  heavy_status ;;
   clean)
-    # Only this checkout's build cache and stopped tool containers; the database stays.
+    # Only this checkout's build cache, stopped tool containers and what an interrupted
+    # ./dev e2e left behind; the database stays.
     "${COMPOSE[@]}" --profile tools rm -f -s rust node >/dev/null 2>&1 || true
     volume="${COMPOSE_PROJECT_NAME}_cargo-target"
     docker volume rm "$volume" >/dev/null 2>&1 && echo "Removed $volume" || echo "No build cache to remove ($volume)"
+    for leftover in "$ROOT"/.e2e/install.*; do
+      [[ -d "$leftover" ]] || continue
+      install_remove "$leftover" docker compose -p "${COMPOSE_PROJECT_NAME}-e2e" -f "$ROOT/deploy/compose.yaml"
+      echo "Removed the test install $(basename "$leftover")"
+    done
+    rmdir "$ROOT/.e2e" 2>/dev/null || true
     ;;
   serve)
     if [[ ! -f frontend/build/index.html ]]; then
@@ -545,7 +1070,10 @@ case "$cmd" in
   test)   test_all "$@" ;;
   audit)  audit_all ;;
   ci)     ci_all ;;
-  e2e)    later M0.14 ;;
+  image)  image_build ;;
+  e2e)    e2e_all ;;
+  upgrade-check) upgrade_check "$@" ;;
+  restore-check) later M0.15 ;;
   help|-h|--help) usage ;;
   *)      echo "Unknown command: $cmd" >&2; echo >&2; usage >&2; exit 1 ;;
 esac

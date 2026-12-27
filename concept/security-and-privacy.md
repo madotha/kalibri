@@ -410,8 +410,10 @@ blocked). Only switches with the careful default:
   - Unknown app paths get `index.html` (client-side routing); unknown `/api` paths, missing files and path
     traversal get a `404`. Precompressed `.br` and `.gz` files of the build are sent to browsers that take them.
 - Containers: read-only root file system, all capabilities dropped, `no-new-privileges`, non-root, memory and PID
-  limits, the database on an internal network without a route out; the app's network also has no route out unless
-  OIDC is configured.
+  limits, no core dumps, the database on an internal network without a route out. Decided in M0.14: the app's own
+  network (`web`) cannot be internal, because Docker publishes a port only from a network with a route out; instead
+  the app makes no outgoing request except to the OIDC provider when one is configured (no other code path opens a
+  connection), and the browser test guard of M0.16 checks the browser side.
 - The port is published on `127.0.0.1` only by default. Reaching the app from a phone is the installer's decision:
   the home network, a VPN, or a reverse proxy with HTTPS. The guide describes the three and what each exposes.
 

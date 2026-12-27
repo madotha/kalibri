@@ -95,9 +95,10 @@ volumes:
 
 # An explicit range: with an automatic one Docker takes the next free private range, and
 # once its usual ones are used up that can be the local network of the machine, which cuts
-# every container off from it. ./dev picks one per COMPOSE_PROJECT_NAME.
+# every container off from it. ./dev picks one per COMPOSE_PROJECT_NAME (the first half
+# of DEV_SUBNET).
 networks:
   default:
     ipam:
       config:
-        - subnet: ${DEV_SUBNET:-10.215.0.0/24} # repo-check: allow
+        - subnet: ${DEV_NETWORK_SUBNET:-10.215.0.0/25} # repo-check: allow

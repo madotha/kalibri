@@ -24,6 +24,8 @@ recovery-kit*
 /deploy/postgres/
 /deploy/backup/
 /deploy/secrets/
+# Test installs of ./dev e2e (removed at the end; ./dev clean removes leftovers)
+/.e2e/
 data/
 *.db
 *.db-*

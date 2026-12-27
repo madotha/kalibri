@@ -95,7 +95,7 @@ fi
 # 3. Real-world data. Spreadsheets are looked for on disk, ignored ones too: real files do not
 # belong into the checkout at all.
 sheets="$( {
-  find . \( -name .git -o -name node_modules -o -name target -o -path ./testdata -o -path ./.claude/worktrees \) -prune -o \
+  find . \( -name .git -o -name node_modules -o -name target -o -path ./testdata -o -path ./.claude/worktrees -o -path ./.e2e \) -prune -o \
     -type f \( -iname '*.xlsx' -o -iname '*.xlsm' -o -iname '*.xls' -o -iname '*.ods' -o -iname '*.csv' -o -iname '*.tsv' \) -print | sed 's|^\./||'
   printf '%s\n' "$all" | grep -i -E '\.(xlsx|xlsm|xls|ods|csv|tsv)$' | grep -v '^testdata/' || true
 } | sort -u)"

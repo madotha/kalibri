@@ -105,6 +105,17 @@ As in Gefuel: distroless base pinned by digest, non-root, `read_only`, `cap_drop
 `tmpfs` for `/tmp`, memory and PID limits, health check as a subcommand, database on an internal network.
 `./dev e2e` checks these properties on the running containers.
 
+Built in M0.14 (ported from Gefuel 0.13.2):
+
+| Part | What |
+|---|---|
+| Image (`deploy/docker/Dockerfile`) | Three stages: the SvelteKit build (Node), the release build of `kalibri` (Rust, queries from `backend/.sqlx`), and `gcr.io/distroless/cc-debian13:nonroot` with only `/app/kalibri` and `/app/public`. All bases pinned by tag and digest, the same Node and Rust as the dev images. User `65532:65532`, no shell, `HEALTHCHECK` runs `kalibri healthcheck` |
+| `init` | The PostgreSQL image as root with only `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, no network: `postgres/` → `70:70` mode 700, `secrets/` → `65532` mode 711, `secrets/db_password` written once (32 letters and digits, or `DB_PASSWORD`), `70:65532` mode 440. Changes nothing when everything is in place, so it runs at every `up` |
+| `app` | `read_only`, `tmpfs /tmp` (16 MB), `cap_drop: [ALL]`, `no-new-privileges`, user `65532`, no core dumps, 256 MB, 128 processes; on `web` and `internal`; port `${KALIBRI_BIND:-127.0.0.1}:${KALIBRI_PORT:-8080}`; `secrets/` is its only writable folder (`secret_key`, generated at the first start, mode 600) |
+| `db` | PostgreSQL 18 pinned like the dev database, user `70`, `read_only` with `tmpfs` for `/tmp` and `/run/postgresql`, `cap_drop: [ALL]`, `no-new-privileges`, 512 MB, 200 processes; only on `internal` (`internal: true`), never published |
+| Networks | `web` and `internal` with explicit private subnets (`KALIBRI_SUBNET`, `KALIBRI_INTERNAL_SUBNET`, documented as changeable); `TRUSTED_PROXIES` defaults to the `web` subnet, which is where a proxy on the host (through the bridge gateway) or in a container on `web` comes from |
+| Install, update | Install: `compose.yaml` alone, `docker compose up -d`. Update: `docker compose pull && docker compose up -d`. The image tag `0` follows the newest 0.x release (`KALIBRI_VERSION`, `KALIBRI_IMAGE`) |
+
 ## 4. Backend
 
 | Topic | Decision |

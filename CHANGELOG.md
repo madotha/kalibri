@@ -15,6 +15,8 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 - Development tooling: `./dev fmt` no longer waits for the build lock, and the sign-in timing test with real
   Argon2 runs in `./dev ci --full` only; the short run still checks that every refused sign-in computes exactly
   one hash.
+- Development tooling: `DEV_SUBNET` is now the checkout's `/24`; the dev network takes its first half (an
+  existing dev network moves there by itself, its data stays) and the test install of `./dev e2e` the second.
 
 ### Added
 
@@ -95,3 +97,18 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   role, reset the password (a one-time password shown once) or the second factor; each with the step-up and an
   audit entry. There is always at least one enabled admin. Pages "Verwaltung" (invitations and users) and
   "Einladung".
+- Image and install (M0.14, ported from Gefuel): the production image (`deploy/docker/Dockerfile`: the server and
+  the built web app on distroless, base images pinned by tag and digest, user 65532, no shell, `kalibri
+  healthcheck` as its health check) and `deploy/compose.yaml`: install with `docker compose up -d` in an empty
+  folder, update with `docker compose pull && docker compose up -d`. A one-shot `init` service gives `postgres/`
+  and `secrets/` their owners and writes `secrets/db_password` once; the app generates `secrets/secret_key`. The
+  containers run read-only, without capabilities, with `no-new-privileges`, memory and process limits and no core
+  dumps; the database is on an internal network; the port is published on `127.0.0.1:8080` only
+  (`KALIBRI_BIND`, `KALIBRI_PORT`), and both networks have explicit private subnets (`KALIBRI_SUBNET`,
+  `KALIBRI_INTERNAL_SUBNET`). The server reads the database password from `DATABASE_PASSWORD` or
+  `SECRETS_DIR/db_password` when `DATABASE_URL` holds none (so does `kalibri admin`). `deploy/.env.example` lists
+  the settings of an install; wiki pages for installation (asks for disk encryption) and updates.
+- `./dev image`, `./dev e2e` (the install from an empty folder: smoke checks, hardening of the running containers
+  seen from outside, generated secrets, sign-in, restart and update) and `./dev upgrade-check` (the previous
+  release, or before the first release the schema of the first migration, updated to this checkout with every
+  row, constraint and session kept); `./dev ci` runs all three.

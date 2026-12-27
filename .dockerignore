@@ -1,0 +1,47 @@
+# Only what the image build needs gets into the build context (deploy/docker/Dockerfile).
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+.repo-check.local
+*.local
+*.key
+*.pem
+*.age
+secrets/
+recovery-kit*
+# Version control, editor files, local worktrees
+.git
+.claude
+.github
+.vscode
+.idea
+.DS_Store
+# Build output and dependencies (rebuilt inside the image)
+backend/target
+frontend/node_modules
+frontend/build
+frontend/.svelte-kit
+frontend/src/lib/paraglide
+frontend/test-results
+frontend/playwright-report
+# Not needed in the image (test installs of ./dev e2e among them)
+.e2e
+concept
+deploy
+docs
+scripts
+testdata
+data
+**/*.dump
+**/*.sql.gz
+logs
+*.log
+*.xlsx
+*.xlsm
+*.xls
+*.ods
+*.csv
+*.tsv
+*.pdf
+TODO.md

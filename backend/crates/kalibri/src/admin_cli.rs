@@ -343,12 +343,15 @@ pub async fn main(args: &[String]) -> ExitCode {
     }
 }
 
-/// Only `DATABASE_URL` is needed (and never printed).
+/// Only `DATABASE_URL` is needed (and never printed); its password may come
+/// from `DATABASE_PASSWORD` or `SECRETS_DIR/db_password`, as for the server.
 async fn connect() -> Result<PgPool, String> {
-    let value = std::env::var("DATABASE_URL")
-        .ok()
-        .filter(|v| !v.trim().is_empty());
-    let url = crate::config::parse_database_url(value.as_deref())
+    let get = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    let secrets_dir = get("SECRETS_DIR").map_or_else(
+        || std::path::PathBuf::from(crate::config::DEFAULT_SECRETS_DIR),
+        |dir| std::path::PathBuf::from(dir.trim()),
+    );
+    let (url, _) = crate::config::read_database_url(&get, &secrets_dir)
         .map_err(|message| format!("DATABASE_URL: {message}"))?;
     let options = PgConnectOptions::from_str(url.expose())
         .map_err(|_| "DATABASE_URL is not a valid URL".to_owned())?;

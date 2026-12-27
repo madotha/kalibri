@@ -1,0 +1,143 @@
+# Installation
+
+Kalibri runs as two containers (the app and PostgreSQL) with Docker Compose, on amd64 and arm64: a PC, a small ARM
+board or a NAS with Docker will do.
+
+> **Before the first release (0.1.0)** there is no published image yet. Build it from a clone of the repository first,
+> see [Build the image yourself](#build-the-image-yourself), and set `KALIBRI_IMAGE` as described there.
+
+## Before you start: encrypt the disk
+
+Kalibri keeps a list of weapons, ammunition and who took part in which event. Serial numbers and private notes are
+encrypted by the app itself, but everything else (what you own, stock, prices, sessions) is in the database in clear,
+so that it can be summed and sorted. Someone who takes the server, or only its disk, can read all of it unless the disk
+is encrypted.
+
+**Put the folder with `compose.yaml` on an encrypted disk or volume** (for example LUKS on Linux, FileVault on macOS,
+BitLocker on Windows, or the encrypted volumes of your NAS). Without disk encryption a stolen server gives away the
+whole inventory.
+
+## Install
+
+All you need is Docker with Compose and one file. In an empty folder:
+
+```
+mkdir kalibri && cd kalibri
+curl -fsSLO https://github.com/madotha/kalibri/releases/latest/download/compose.yaml
+docker compose up -d
+docker compose logs app | grep "KALIBRI FIRST RUN"     # the password of the first admin
+```
+
+Open <http://localhost:8080> and sign in as `admin` with that password; you choose a new one right away. On a server
+without a browser, forward the port first: `ssh -L 8080:localhost:8080 <server>`.
+
+No settings file is needed: the database password and `SECRET_KEY` are generated at the first start. The app answers on
+`127.0.0.1:8080` only, so nothing is reachable from other machines until you decide otherwise (see
+[Reach it from other devices](#reach-it-from-other-devices)).
+
+## What is stored where
+
+Everything the install keeps is in two folders next to `compose.yaml`:
+
+| Folder | What | Back it up? |
+|---|---|---|
+| `postgres/` | The database | Yes, as a dump of the database |
+| `secrets/` | `db_password` and `secret_key`, generated unless set in `.env` | **Yes, together with the database** |
+
+The folders belong to the containers' users (PostgreSQL: 70, the app: 65532); read them with `sudo`.
+
+`secret_key` protects the second factor (the secrets of authenticator apps and the recovery codes) in the database.
+Without it no such code works any more, and every user has to set up the second factor again.
+
+## Settings
+
+Put a `.env` next to `compose.yaml`; the example explains every setting, grouped from "just try it" to a full setup:
+
+```
+curl -fsSL -o .env https://github.com/madotha/kalibri/releases/latest/download/env.example
+# edit .env, then:
+docker compose up -d
+```
+
+`PUBLIC_URL` must be exactly the address people type: `https://`, the host, the port if it is not 443, no path.
+Kalibri cannot run below a path such as `https://example.com/kalibri`.
+
+## Reach it from other devices
+
+Kalibri speaks plain HTTP and does not handle certificates. Choose one of these:
+
+| Shape | How | What it exposes |
+|---|---|---|
+| Local only (default) | Nothing to do: the port is on `127.0.0.1` | Nothing; only this machine |
+| Home network | A reverse proxy with HTTPS and a certificate for a name in your network, `PUBLIC_URL` set to that address | The sign-in page, to every device at home |
+| VPN | As the home network; the phone reaches it through WireGuard or a similar VPN | The same, plus to whoever is in the VPN |
+| Internet | A reverse proxy with HTTPS, `PUBLIC_URL` set, the second factor required (the default) | The sign-in page, to everyone. Only if you really need it |
+
+The phone needs HTTPS to install Kalibri as an app.
+
+The proxy must pass the client's address in `X-Forwarded-For`; Kalibri uses it for its limits on sign-in attempts and
+believes it only from the addresses in `TRUSTED_PROXIES`.
+
+| Where the proxy runs | What to set |
+|---|---|
+| On the same host | Nothing: the app listens on `127.0.0.1:8080`. Another port: `KALIBRI_PORT` |
+| In a container on the same host | Nothing in `.env`: connect the proxy's container to the network `kalibri_web`; the app is `app:8080` there |
+| On another machine | `KALIBRI_BIND` to an address of this host on a private network, and `TRUSTED_PROXIES` to the proxy's address |
+
+The default of `TRUSTED_PROXIES` is the subnet of the network `kalibri_web`, which fits the first two.
+
+Caddy sets the header by itself:
+
+```
+kalibri.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+nginx needs it spelled out:
+
+```
+location / {
+	proxy_pass http://127.0.0.1:8080;
+	proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+To check the way through the proxy: `curl https://kalibri.example.com/api/v1/health` answers `{"status":"ok"}`.
+
+## Networks
+
+`compose.yaml` gives its two networks fixed private ranges, so Docker never picks one that overlaps your home network:
+`web` (where the proxy reaches the app) and `internal` (the database; no way out). When one of them clashes with a
+network on your host, set `KALIBRI_SUBNET` or `KALIBRI_INTERNAL_SUBNET` in `.env` to another free private range.
+
+## Your own changes to compose.yaml
+
+Leave `compose.yaml` as it is, so you can replace it with the one of a newer release. Put changes, such as another
+network for your proxy, into a file `compose.override.yaml` next to it, which Docker Compose reads by itself.
+
+## Build the image yourself
+
+From a clone of the repository:
+
+```
+docker build -f deploy/docker/Dockerfile -t kalibri:local .
+```
+
+Set `KALIBRI_IMAGE=kalibri:local` in `.env` and start it as above. The clone's `deploy/compose.yaml` and
+`deploy/.env.example` are the same files as `compose.yaml` and `env.example` of a release.
+
+## How the containers are secured
+
+They run with a read-only root file system, without capabilities and without a way to gain privileges, with memory and
+process limits, and not as root. The app's image has no shell. The database is not published, and its network has no
+way out. The app stores nothing on disk but a generated `secret_key`.
+
+## Update
+
+See [Updates](Updates.md).
+
+## Remove it
+
+`docker compose down` stops and removes the containers; the folders stay. Delete them only when you no longer need the
+data.
