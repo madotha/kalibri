@@ -38,7 +38,7 @@ are the same.
 | T10 | Supply chain | A dependency or an action | Lock files, `cargo deny`, `npm audit`, actions pinned by SHA, image by digest, weekly rebuild, no script from a CDN | |
 | T11 | Data loss (disk failure, wrong update, lost key) | | Nightly backups with retention, a restore that is tested in CI, the recovery kit, updates that can be taken back | A lost recovery kit together with a lost server means class A is gone; said in the wizard |
 | T12 | The public repository | The code and its history | No personal data, no real inventory, no hostnames; repo checks and the push hook ([repo-and-process.md](repo-and-process.md)) | |
-| T13 | A draft left on a shared or lost device | The browser's storage | Drafts hold no class A; they are deleted on save, discard and sign-out; the phone's own lock is the protection | Lines of an unsaved session (weapon, product, counts) |
+| T13 | A draft left on a shared or lost device | The browser's storage | Drafts hold no class A and never a password; they are deleted on save, discard and sign-out; the phone's own lock is the protection | Lines of an unsaved session (weapon, product, counts) |
 
 ## 3. Encryption at rest
 
@@ -136,12 +136,48 @@ Decided in M0.8 (password sign-in, ported from Gefuel):
   Refusals are `429 too_many_requests` with `Retry-After`. The client address comes from `X-Forwarded-For`
   only when the peer is in `TRUSTED_PROXIES` (right-most address that is not a trusted proxy).
 
+Decided in M0.10 (first run, ported from Gefuel):
+
+- First start: when `users` is empty, the server creates `admin` (instance admin, must change the password) in one
+  transaction under an advisory lock, so instances starting together create exactly one. The password is
+  `INITIAL_ADMIN_PASSWORD` (checked with the rules below at start-up; never logged) or 20 random characters (57
+  letters and digits without look-alikes, about 116 bits), written once to stdout as one line marked
+  `KALIBRI FIRST RUN`, in the log format, past the log level, not through the log layer: the only secret the
+  server ever prints. Only the Argon2id hash is stored. The first start also sets the instance language from
+  `DEFAULT_LANGUAGE`.
+- Unlike Gefuel, a later start never replaces an unused generated password: an existing account is never touched
+  by a start. While an admin still has to change a first or reset password, each start logs (without a secret) that
+  `kalibri admin reset-password <username>` gives a new one. *Why: one way to a new password, by whoever controls
+  the host, instead of a password that changes with every restart.*
+- New passwords (change, reset, `INITIAL_ADMIN_PASSWORD`): 12 to 128 characters, no composition rules, not on the
+  shipped list of common passwords (compared case-insensitively), not the username, not one character repeated; a
+  change also refuses the current password. The rules are checked before any password check, so a refused rule
+  costs no Argon2id run and counts towards no pause.
+- `POST /api/v1/me/password` needs the current password, counted and paused like a sign-in (per account ID); ten
+  wrong ones in one session end it. A change ends **every** session of the account and starts a new one for the
+  browser that made it. An admin may pick another username in the same step (first run: away from the guessable
+  `admin`); others may not. `must_change_password` is cleared only by this route.
+- The wizard is the normal app for a signed-in admin (no setup endpoint without a session): `GET`/`PUT
+  /api/v1/admin/instance` (name, default language) and `POST /api/v1/admin/setup/complete`
+  (`setup_completed_at`, idempotent). `GET /api/v1/me` says `setup_pending` to admins until then.
+- `kalibri admin reset-password <user> [--password-stdin]` on the host: a generated (shown only on that terminal)
+  or given password, `must_change_password`, all sessions of the user ended, the user's pauses lifted. It prints
+  nothing about other users and needs only `DATABASE_URL`. Gefuel's `reset-totp` and `enable-password-login` come
+  with M0.11 and M0.12.
+- Audit: `first_run_admin_created` (detail: generated or from the environment, the language),
+  `password_changed` (forced or not, how many other sessions ended), `password_change_failed`, `password_reset`
+  (via the command), `username_changed` (from, to), `session_ended` (reason), `instance_settings_changed` (the new
+  values), `setup_completed`. Never a password.
+- Classes: no new column. The passwords of a change are class C on the way in (only their hash is stored; never
+  logged, audited or kept in a draft); `setup_pending`, the instance name and language are class C (instance
+  settings, no inventory data).
+
 ### 4.2 Authorisation
 
 - Deny by default: a route without a guard fails a test. Every route is in one of three routers: public (a short,
   explicit list: health and sign-in today), signed in, or admin (under `/api/v1/admin/`). One layer on the whole API
   refuses anything not public without a session (`401`), admin routes to non-admins (`403`), and everything but
-  sign-out (and, from M0.10, the password change) to a session that must change its password; the handlers repeat
+  sign-out and the password change to a session that must change its password; the handlers repeat
   the check through their extractor (`CurrentUser`, `AdminUser`).
 - Every domain query takes the inventory from the session, never from the request.
 - An ID of another inventory answers `404`, exactly like an unknown ID.

@@ -2,7 +2,7 @@
 //! `login_known_networks` (networks with a successful sign-in, kept 90 days).
 
 use ipnet::IpNet;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
 use crate::auth::throttle::{Failures, lock_key, network_hash};
@@ -97,6 +97,18 @@ pub async fn release(
         network,
     )
     .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Forgets every failure under these keys: an operator reset the password
+/// (`kalibri admin reset-password`), so the pauses are lifted.
+pub async fn forget(executor: impl PgExecutor<'_>, keys: &[Vec<u8>]) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM login_failures WHERE username_hash = ANY($1)",
+        keys
+    )
+    .execute(executor)
     .await?;
     Ok(())
 }

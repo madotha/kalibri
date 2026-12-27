@@ -9,6 +9,8 @@ use ipnet::IpNet;
 use tracing::level_filters::LevelFilter;
 
 use crate::{
+    auth::password::{self, Rejected},
+    first_run,
     origin::{Origin, Scheme},
     secret::Secret,
 };
@@ -17,6 +19,9 @@ const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
 
 /// `PUBLIC_URL` when it is not set: the quick start on this machine.
 pub const DEFAULT_PUBLIC_URL: &str = "http://localhost:8080";
+
+/// Languages the app ships texts for; the first is the default.
+pub const LANGUAGES: [&str; 2] = ["de", "en"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogFormat {
@@ -42,6 +47,12 @@ pub struct Config {
     /// The built web app (`SvelteKit` static build with `index.html`). `None`:
     /// the server answers the API only.
     pub static_dir: Option<PathBuf>,
+    /// The first admin's password at the first start (`INITIAL_ADMIN_PASSWORD`).
+    /// `None`: a generated one is printed once.
+    pub initial_admin_password: Option<Secret<String>>,
+    /// The instance's language at the first start (`DEFAULT_LANGUAGE`); later
+    /// the instance setting decides.
+    pub default_language: String,
 }
 
 /// One invalid or missing setting.
@@ -162,6 +173,42 @@ impl Config {
             .map_err(|message| fail("STATIC_DIR", message))
             .ok();
 
+        // Never echoed. The same rules as any new password, so the first sign-in
+        // is not refused for a password the app itself accepted.
+        let initial_admin_password = match get("INITIAL_ADMIN_PASSWORD") {
+            None => Some(None),
+            Some(value) => match password::check_new(&value, first_run::ADMIN_USERNAME) {
+                Ok(()) => Some(Some(Secret::new(value))),
+                Err(rejected) => {
+                    fail(
+                        "INITIAL_ADMIN_PASSWORD",
+                        match rejected {
+                            Rejected::TooShort => {
+                                "must have at least 12 characters (or leave it empty to get a generated one)"
+                            }
+                            Rejected::TooLong => "must have at most 128 characters",
+                            Rejected::TooCommon => "is a common password; choose another one",
+                            Rejected::SameAsUsername => "must not be the username",
+                        },
+                    );
+                    None
+                }
+            },
+        };
+
+        let default_language = match get("DEFAULT_LANGUAGE") {
+            None => Some(LANGUAGES[0].to_owned()),
+            Some(value) => {
+                let value = value.trim().to_ascii_lowercase();
+                if LANGUAGES.contains(&value.as_str()) {
+                    Some(value)
+                } else {
+                    fail("DEFAULT_LANGUAGE", "must be de or en");
+                    None
+                }
+            }
+        };
+
         match (
             public_url,
             database_url,
@@ -170,6 +217,8 @@ impl Config {
             log_level,
             log_format,
             static_dir,
+            initial_admin_password,
+            default_language,
         ) {
             (
                 Some(public_url),
@@ -179,6 +228,8 @@ impl Config {
                 Some(log_level),
                 Some(log_format),
                 Some(static_dir),
+                Some(initial_admin_password),
+                Some(default_language),
             ) => Ok(Self {
                 public_url: public_url.to_string(),
                 public_origin: public_url,
@@ -189,6 +240,8 @@ impl Config {
                 log_level,
                 log_format,
                 static_dir,
+                initial_admin_password,
+                default_language,
             }),
             _ => Err(ConfigError(problems)),
         }
@@ -208,7 +261,7 @@ impl Config {
 }
 
 /// Required. The value is never echoed: it usually holds the password.
-fn parse_database_url(value: Option<&str>) -> Result<Secret<String>, &'static str> {
+pub fn parse_database_url(value: Option<&str>) -> Result<Secret<String>, &'static str> {
     let value = value
         .ok_or("required, e.g. postgres://user:password@host:5432/dbname")?
         .trim();
@@ -295,6 +348,8 @@ mod tests {
         assert_eq!(config.log_level, LevelFilter::INFO);
         assert_eq!(config.log_format, LogFormat::Json);
         assert_eq!(config.static_dir, None);
+        assert!(config.initial_admin_password.is_none());
+        assert_eq!(config.default_language, "de");
         let config =
             Config::from_lookup(lookup(&[("PUBLIC_URL", "https://kalibri.example.org"), DB]))
                 .unwrap();
@@ -312,6 +367,8 @@ mod tests {
             ("LOG_LEVEL", "loud"),
             ("LOG_FORMAT", "xml"),
             ("STATIC_DIR", "/nonexistent-kalibri-build"),
+            ("INITIAL_ADMIN_PASSWORD", "short-pw"),
+            ("DEFAULT_LANGUAGE", "fr"),
         ]))
         .unwrap_err();
         let variables: Vec<_> = error.0.iter().map(|p| p.variable).collect();
@@ -324,9 +381,48 @@ mod tests {
                 "TRUSTED_PROXIES",
                 "LOG_LEVEL",
                 "LOG_FORMAT",
-                "STATIC_DIR"
+                "STATIC_DIR",
+                "INITIAL_ADMIN_PASSWORD",
+                "DEFAULT_LANGUAGE"
             ]
         );
+    }
+
+    #[test]
+    fn initial_admin_password_follows_the_password_rules_and_is_never_echoed() {
+        for (value, message) in [
+            ("short-pw", "at least 12 characters"),
+            ("password1234", "common password"),
+            ("Admin", "at least 12"),
+        ] {
+            let error =
+                Config::from_lookup(lookup(&[DB, ("INITIAL_ADMIN_PASSWORD", value)])).unwrap_err();
+            assert_eq!(error.0[0].variable, "INITIAL_ADMIN_PASSWORD");
+            assert!(error.to_string().contains(message), "{error}");
+            assert!(!error.to_string().contains(value), "{error}");
+        }
+        let passphrase = "a long enough initial passphrase";
+        let config =
+            Config::from_lookup(lookup(&[DB, ("INITIAL_ADMIN_PASSWORD", passphrase)])).unwrap();
+        assert_eq!(
+            config
+                .initial_admin_password
+                .as_ref()
+                .map(|p| p.expose().as_str()),
+            Some(passphrase)
+        );
+        assert!(!format!("{config:?}").contains(passphrase));
+        // Empty counts as not set: generated.
+        let config = Config::from_lookup(lookup(&[DB, ("INITIAL_ADMIN_PASSWORD", "")])).unwrap();
+        assert!(config.initial_admin_password.is_none());
+    }
+
+    #[test]
+    fn default_language_is_one_of_the_apps() {
+        let config = Config::from_lookup(lookup(&[DB, ("DEFAULT_LANGUAGE", " EN ")])).unwrap();
+        assert_eq!(config.default_language, "en");
+        let error = Config::from_lookup(lookup(&[DB, ("DEFAULT_LANGUAGE", "de-CH")])).unwrap_err();
+        assert_eq!(error.0[0].variable, "DEFAULT_LANGUAGE");
     }
 
     #[test]

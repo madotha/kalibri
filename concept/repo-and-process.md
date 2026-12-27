@@ -154,14 +154,14 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `SECRET_KEY` | public development key, accepted on localhost only | Protects second factors; else read from or generated into `secrets/secret_key` |
 | `DATA_KEY` | unset | Wraps the data key; else `secrets/data_key`, generated at the first start |
 | `SECRETS_DIR` | `/secrets` | |
-| `INITIAL_ADMIN_PASSWORD` | empty | Empty: a random one is printed once to the log |
+| `INITIAL_ADMIN_PASSWORD` | empty | Password of the first `admin` (must be changed at the first sign-in). Empty: a random one is printed once to the log. Ignored once there is an account |
 | `REQUIRE_SECOND_FACTOR` | unset | Unset: the instance setting decides (on by default); `off` forces it off for an instance that is local only |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_SIGNUP` | empty | Single sign-on; off unless the first three are set; sign-up `invited` |
 | `KALIBRI_BACKUP_RECIPIENTS` | empty | `age` public keys for the dumps; empty: a key pair is generated |
 | `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY` | `30`, `12` | |
 | `POSTGRES_PATH`, `BACKUP_PATH`, `SECRETS_PATH` | `./postgres`, `./backup`, `./secrets` | Bind mounts of an install |
 | `KALIBRI_SUBNET`, `KALIBRI_INTERNAL_SUBNET` | private ranges | Explicit subnets of the compose networks |
-| `DEFAULT_LANGUAGE` | `de` | Language of the sign-in page and of new accounts |
+| `DEFAULT_LANGUAGE` | `de` | Language of the instance at the first start (`de` or `en`), for everyone who has not picked one; afterwards the instance setting decides |
 
 There is no key that turns on a third-party request.
 

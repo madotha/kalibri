@@ -1,11 +1,12 @@
-//! Command line entry: `kalibri` (serve), `kalibri healthcheck` and
-//! `kalibri openapi` (prints the API document; needs no configuration).
+//! Command line entry: `kalibri` (serve), `kalibri healthcheck`,
+//! `kalibri openapi` (prints the API document; needs no configuration) and
+//! `kalibri admin ...` (break-glass commands; need only `DATABASE_URL`).
 
 use std::process::ExitCode;
 
 use kalibri::{config::Config, healthcheck, logging, web};
 
-const USAGE: &str = "Usage: kalibri [serve | healthcheck | openapi]";
+const USAGE: &str = "Usage: kalibri [serve | healthcheck | openapi | admin <command>]";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -13,6 +14,7 @@ async fn main() -> ExitCode {
     match args.get(1).map(String::as_str) {
         None | Some("serve") => run(Command::Serve).await,
         Some("healthcheck") => run(Command::Healthcheck).await,
+        Some("admin") => kalibri::admin_cli::main(&args[2..]).await,
         Some("openapi") => {
             print!("{}", kalibri::api::openapi_json_text());
             ExitCode::SUCCESS

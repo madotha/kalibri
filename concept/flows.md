@@ -224,7 +224,7 @@ and buyers (for an insurance list).
 
 | Flow | Steps |
 |---|---|
-| First run | `docker compose up -d` → the log shows the first password once → sign in → change the password → set up the second factor → download the recovery kit (keys for data and backups, [security-and-privacy.md](security-and-privacy.md) 3.3) and confirm it is stored → language → optional import → overview |
+| First run | `docker compose up -d` → the log shows the first password once → sign in as `admin` → choose an own password (an admin may also pick another username here) → set up the second factor → download the recovery kit (keys for data and backups, [security-and-privacy.md](security-and-privacy.md) 3.3) and confirm it is stored → name and language of the instance → optional import → overview. Lost the first password: `kalibri admin reset-password admin` on the host. Built in M0.10: the password step and the name and language step; the others join with their steps (M0.11, M1.1 and M0.15, M1.13) |
 | Update | `docker compose pull && docker compose up -d`; the app migrates the database itself; the wiki says to take a backup first |
 | Overview (Übersicht) | Big button "Schiessen erfassen"; stock per calibre with low-stock marks; open tasks (unallocated rounds, items "zu ergänzen", accessories to assign, open settlements, boxes without price); last sessions; counts and values (hidden in discreet mode) |
 | Discreet mode | A switch in the top bar: masks values and totals, shows weapons by label or model only; stays on until switched off |

@@ -3,7 +3,9 @@
 	import { resolve } from '$app/paths';
 	import { api, failureOf } from '#lib/api/client.ts';
 	import { failureMessage } from '#lib/api/messages.ts';
+	import { dropDrafts } from '#lib/draft.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { lastLogin } from '#lib/session.svelte.ts';
 	import { Button, LanguageSwitch, Logo, TextField } from '#lib/ui/index.ts';
 
 	let username = $state('');
@@ -16,9 +18,14 @@
 		busy = true;
 		message = '';
 		try {
-			await api.login({ username, password });
+			const me = await api.login({ username, password });
 			password = '';
-			await goto(resolve('/'));
+			// Another account's drafts never show up here.
+			dropDrafts(me.id);
+			// The password page needs the account: while the password must change, the server refuses GET /me.
+			lastLogin.me = me;
+			// The layout sends the account on: a new password first, then the wizard, else home.
+			await goto(resolve('/'), { invalidateAll: true });
 		} catch (error) {
 			message = failureMessage(failureOf(error));
 		} finally {

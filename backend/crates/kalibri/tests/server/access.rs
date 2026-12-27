@@ -20,9 +20,11 @@ use crate::common::{PASSWORD, Reply, auth_app, create_user, get_as, login, me, r
 /// reviewed change to this list.
 const PUBLIC: &[(&str, &str)] = &[("GET", "/api/v1/health"), ("POST", "/api/v1/auth/login")];
 
-/// What a session that must change its password may still call (M0.10 adds the
-/// password change).
-const PASSWORD_CHANGE: &[(&str, &str)] = &[("POST", "/api/v1/auth/logout")];
+/// What a session that must change its password may still call.
+const PASSWORD_CHANGE: &[(&str, &str)] = &[
+    ("POST", "/api/v1/me/password"),
+    ("POST", "/api/v1/auth/logout"),
+];
 
 /// Every (method, route template) in the generated document. Sign-out comes
 /// last, so walking the list with one session does not end it half way.
@@ -148,8 +150,7 @@ async fn admin_routes_answer_403_to_everyone_but_admins(pool: PgPool) {
     let app = auth_app(pool);
     let user = login(&app, "user", PASSWORD).await;
     let admin = login(&app, "admin", PASSWORD).await;
-    // No admin route exists before M0.10; then this walks them too. The guard's
-    // prefix check is tested on its own below.
+    // The guard's prefix check is also tested on its own below.
     for (method, path) in operations() {
         if listed(PUBLIC, &method, &path) {
             continue;

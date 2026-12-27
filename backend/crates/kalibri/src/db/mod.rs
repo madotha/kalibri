@@ -14,6 +14,7 @@ use sqlx::{
 use crate::config::Config;
 
 pub mod audit;
+pub mod instance;
 pub mod login_failures;
 pub mod sessions;
 pub mod users;

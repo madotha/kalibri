@@ -19,6 +19,7 @@ use crate::{
     config::Config,
     db,
     error::REQUEST_ID,
+    first_run,
     security::{self, SecurityPolicy},
     static_app::{self, StaticApp},
 };
@@ -110,13 +111,27 @@ async fn request_context(request: Request, next: Next) -> Response {
         .await
 }
 
-/// Connects, migrates, then listens: no request meets an old schema.
+/// Connects, migrates, makes sure there is an admin (first run), then listens:
+/// no request meets an old schema or an instance without an account.
 pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let pool = db::connect(&config).await?;
     let bind_addr = config.bind_addr;
     db::migrate(&pool).await?;
     tracing::info!("database ready, migrations applied");
     let state = AppState::new(config, pool);
+    let outcome = first_run::ensure_admin(
+        &state.pool,
+        &state.auth.hasher,
+        state.config.initial_admin_password.as_ref(),
+        &state.config.default_language,
+    )
+    .await?;
+    first_run::print_outcome(
+        &outcome,
+        state.config.log_format,
+        state.config.initial_admin_password.is_some(),
+    );
+    drop(outcome);
     // The dummy hash for unknown users is made now, not at the first sign-in.
     state.auth.hasher.warm_up().await?;
     let app = try_router(state)?;

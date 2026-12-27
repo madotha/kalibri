@@ -18,7 +18,7 @@
 //! network the owner has used before: the well-known username `admin` must
 //! not make it easy to lock the owner out. A stranger's network stays
 //! deny-by-default. Lost all known networks: `kalibri admin reset-password`
-//! (M0.10).
+//! lifts the pauses.
 
 use std::{
     hash::Hash,
@@ -212,6 +212,14 @@ impl Limiters {
 #[must_use]
 pub fn username_hash(typed: &str) -> Vec<u8> {
     Sha256::digest(super::username::failure_key(typed).as_bytes()).to_vec()
+}
+
+/// The key for wrong current passwords typed by a signed-in user (at a
+/// password change): counted and paused like sign-ins, but per account ID, so
+/// a rename does not reset the count.
+#[must_use]
+pub fn user_hash(user_id: Uuid) -> Vec<u8> {
+    Sha256::digest(format!("user:{user_id}").as_bytes()).to_vec()
 }
 
 /// How a known network is stored: never the address itself.

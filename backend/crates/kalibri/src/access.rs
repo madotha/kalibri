@@ -42,9 +42,11 @@ use crate::{
 pub const API_PREFIX: &str = "/api/v1";
 /// Admin routes: only instance admins.
 pub const ADMIN_PREFIX: &str = "/api/v1/admin/";
-/// What a session with `must_change_password` may still call. M0.10 adds the
-/// password change itself.
-pub const PASSWORD_CHANGE_ROUTES: &[(&str, &str)] = &[("POST", "/api/v1/auth/logout")];
+/// What a session with `must_change_password` may still call.
+pub const PASSWORD_CHANGE_ROUTES: &[(&str, &str)] = &[
+    ("POST", "/api/v1/me/password"),
+    ("POST", "/api/v1/auth/logout"),
+];
 
 /// The routes that need no session, as (method, full route template). Built
 /// from the `public` router, so the list and the routes cannot drift apart.
@@ -344,6 +346,10 @@ mod tests {
         let p = Some(&pending);
         assert_eq!(
             code(policy.decide(&Method::POST, Some("/api/v1/auth/logout"), p)),
+            "ok"
+        );
+        assert_eq!(
+            code(policy.decide(&Method::POST, Some("/api/v1/me/password"), p)),
             "ok"
         );
         assert_eq!(

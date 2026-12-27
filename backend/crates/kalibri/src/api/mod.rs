@@ -17,6 +17,7 @@ use crate::{
     web::AppState,
 };
 
+mod admin;
 mod auth_routes;
 pub mod extract;
 mod health;
@@ -40,7 +41,8 @@ const BODY_LIMIT: usize = 64 * 1024;
     tags(
         (name = "instance", description = "Public information about this instance"),
         (name = "auth", description = "Sign-in and sign-out"),
-        (name = "me", description = "The signed-in user's account and sessions"),
+        (name = "me", description = "The signed-in user's account, password and sessions"),
+        (name = "admin", description = "Instance administration (instance admins only)"),
     )
 )]
 struct ApiDoc;
@@ -59,15 +61,21 @@ fn authenticated() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(auth_routes::logout))
         .routes(routes!(me::me))
+        .routes(routes!(me::change_password))
         .routes(routes!(me::sessions))
         .routes(routes!(me::end_other_sessions))
         .routes(routes!(me::revoke_session))
 }
 
 /// Routes for instance admins, all under `/admin`; handlers take
-/// [`access::AdminUser`]. The first ones come with M0.10 and M0.13.
+/// [`access::AdminUser`].
 fn admin() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(
+            admin::instance_settings,
+            admin::update_instance_settings
+        ))
+        .routes(routes!(admin::complete_setup))
 }
 
 /// (method, full route template) of every operation in a document.

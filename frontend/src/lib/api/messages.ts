@@ -10,9 +10,48 @@ export function failureMessage(failure: Failure): string {
 			return failure.status === 429 && failure.seconds !== null
 				? m.error_retry({ seconds: failure.seconds })
 				: m.error_retry_later();
+		case 'password_change_required':
+			return m.error_password_change_required();
+		case 'validation':
+			// The fields say what is wrong.
+			return '';
 		case 'problem':
 			return failure.code === 'invalid_credentials' ? m.login_failed() : m.error_unknown();
 		default:
 			return m.error_unknown();
+	}
+}
+
+/** The sentence for a rejected field (`field`, `code` as the server sends them). */
+export function fieldMessage(field: string, code: string): string {
+	switch (`${field}:${code}`) {
+		case 'current_password:incorrect':
+			return m.field_current_password_incorrect();
+		case 'new_password:unchanged':
+			return m.field_new_password_unchanged();
+		case 'new_username:invalid':
+			return m.field_username_invalid();
+		case 'new_username:taken':
+			return m.field_username_taken();
+		case 'new_username:not_allowed':
+			return m.field_username_not_allowed();
+		case 'instance_name:invalid':
+			return m.field_text_invalid();
+		case 'default_language:unsupported':
+			return m.field_language_unsupported();
+	}
+	switch (code) {
+		case 'required':
+			return m.field_required();
+		case 'too_short':
+			return m.field_password_too_short();
+		case 'too_long':
+			return field.endsWith('password') ? m.field_password_too_long() : m.field_name_too_long();
+		case 'too_common':
+			return m.field_password_too_common();
+		case 'same_as_username':
+			return m.field_password_same_as_username();
+		default:
+			return m.field_invalid();
 	}
 }

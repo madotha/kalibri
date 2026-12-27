@@ -126,6 +126,33 @@ pub async fn delete_own(
     Ok(result.rows_affected() == 1)
 }
 
+/// Ends every session of a user (the password was reset). Returns how many.
+pub async fn delete_all_of_user(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query!("DELETE FROM sessions WHERE user_id = $1", user_id)
+        .execute(executor)
+        .await?;
+    Ok(done.rows_affected())
+}
+
+/// Counts a wrong current password typed in this session; returns the count
+/// (`i32::MAX` when the session is gone).
+pub async fn add_password_failure(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar!(
+        "UPDATE sessions SET password_failures = password_failures + 1 WHERE id = $1
+         RETURNING password_failures",
+        id
+    )
+    .fetch_optional(executor)
+    .await
+    .map(|count| count.unwrap_or(i32::MAX))
+}
+
 /// Ends every session of a user but `keep` ("sign out everywhere else"). Returns
 /// how many were ended.
 pub async fn delete_others_of_user(

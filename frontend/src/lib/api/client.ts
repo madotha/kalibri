@@ -4,7 +4,8 @@
  *
  * Same origin only (relative /api/v1 paths), JSON only, cookies sent by the browser. Errors arrive as
  * application/problem+json with a stable `code`; they are turned into a `Failure` the pages act on: 401 means
- * "sign in", 429 and 503 carry the seconds from Retry-After.
+ * "sign in", 403 password_change_required means "change the password first", 429 and 503 carry the seconds from
+ * Retry-After.
  */
 import type { components } from './schema';
 
@@ -13,6 +14,10 @@ type Schemas = components['schemas'];
 export type Me = Schemas['MeResponse'];
 export type ColorMode = Schemas['ColorMode'];
 export type LoginRequest = Schemas['LoginRequest'];
+export type ChangePassword = Schemas['ChangePassword'];
+/** The instance settings (admins only): the wizard and the administration. */
+export type InstanceSettings = Schemas['InstanceSettings'];
+export type UpdateInstanceSettings = Schemas['UpdateInstanceSettings'];
 /** One of the user's sessions. */
 export type SessionInfo = Schemas['SessionInfo'];
 export type EndedSessions = Schemas['EndedSessions'];
@@ -21,11 +26,13 @@ export type FieldError = Schemas['FieldError'];
 export type Failure =
 	/** No (valid) session: go to the sign-in page. */
 	| { kind: 'unauthorized'; code: string }
+	/** The session may only change its password (and sign out). */
+	| { kind: 'password_change_required' }
 	/** 429 (rate limit, sign-in pause) or 503 (busy, unavailable); retry after `seconds` if known. */
 	| { kind: 'retry'; status: number; code: string; seconds: number | null }
 	/** 422 with the rejected fields. */
 	| { kind: 'validation'; errors: FieldError[] }
-	/** Any other answer, e.g. invalid_credentials, cross_site, not_found, internal. */
+	/** Any other answer, e.g. invalid_credentials, forbidden, cross_site, not_found, internal. */
 	| { kind: 'problem'; status: number; code: string; requestId: string | null }
 	/** No answer at all (offline, server down, blocked). */
 	| { kind: 'network' };
@@ -73,6 +80,9 @@ export function toFailure(status: number, headers: Headers, body: unknown): Fail
 	if (status === 401 && code !== 'invalid_credentials') {
 		return { kind: 'unauthorized', code: code || 'unauthorized' };
 	}
+	if (status === 403 && code === 'password_change_required') {
+		return { kind: 'password_change_required' };
+	}
 	if (status === 429 || status === 503) {
 		return { kind: 'retry', status, code, seconds: parseRetryAfter(headers.get('retry-after')) };
 	}
@@ -87,8 +97,26 @@ export function toFailure(status: number, headers: Headers, body: unknown): Fail
 	};
 }
 
+/** Where a failure sends the user, if anywhere. */
+export function redirectFor(failure: Failure): '/login' | '/password' | null {
+	switch (failure.kind) {
+		case 'unauthorized':
+			return '/login';
+		case 'password_change_required':
+			return '/password';
+		default:
+			return null;
+	}
+}
+
+/** Field name to error code, for showing errors next to the inputs. */
+export function fieldErrors(failure: Failure): Record<string, string> {
+	if (failure.kind !== 'validation') return {};
+	return Object.fromEntries(failure.errors.map((e) => [e.field, e.code]));
+}
+
 export type Fetch = typeof fetch;
-type Method = 'GET' | 'POST' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 /** One API call. Throws ApiError for anything but a 2xx answer. */
 export async function request<T>(
@@ -138,5 +166,11 @@ export const api = {
 	logout: () => request<void>('POST', '/api/v1/auth/logout'),
 	sessions: () => request<SessionInfo[]>('GET', '/api/v1/me/sessions'),
 	endSession: (id: string) => request<void>('DELETE', sessionPath(id)),
-	endOtherSessions: () => request<EndedSessions>('POST', '/api/v1/me/sessions/end-others')
+	endOtherSessions: () => request<EndedSessions>('POST', '/api/v1/me/sessions/end-others'),
+	/** Ends every session of the account and answers with the cookie of a new one for this browser. */
+	changePassword: (body: ChangePassword) => request<void>('POST', '/api/v1/me/password', body),
+	instanceSettings: () => request<InstanceSettings>('GET', '/api/v1/admin/instance'),
+	updateInstanceSettings: (body: UpdateInstanceSettings) =>
+		request<InstanceSettings>('PUT', '/api/v1/admin/instance', body),
+	completeSetup: () => request<InstanceSettings>('POST', '/api/v1/admin/setup/complete')
 };

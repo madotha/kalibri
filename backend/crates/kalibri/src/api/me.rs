@@ -1,12 +1,12 @@
-//! `/me`: the signed-in user's account and sessions.
+//! `/me`: the signed-in user's account, password and sessions.
 
 use axum::{
     Json,
     extract::State,
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
@@ -14,15 +14,26 @@ use uuid::Uuid;
 
 use crate::{
     access::CurrentUser,
-    api::extract::ApiPath,
+    api::extract::{ApiJson, ApiPath},
+    auth::{
+        SessionState,
+        attempt::{self, Attempt, Kind},
+        password::{self, Verified},
+        session::{ABSOLUTE_LIFETIME, Token, short_user_agent},
+        throttle::user_hash,
+        username,
+    },
     client_ip::ClientIp,
     db::{self, audit::Action, users::Profile},
     error::{ApiError, ProblemDoc},
     web::AppState,
 };
 
+/// Wrong current passwords in one session before it is ended.
+pub const MAX_PASSWORD_FAILURES_PER_SESSION: i32 = 10;
+
 /// The signed-in user's own account. Later steps add what the app needs at its
-/// start (setup state, the second factor, the inventory).
+/// start (the second factor, the inventory).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MeResponse {
     pub id: Uuid,
@@ -35,6 +46,9 @@ pub struct MeResponse {
     /// The theme.
     #[schema(value_type = ColorMode)]
     pub color_mode: String,
+    /// An instance admin, and the first-run wizard is not finished: the app
+    /// shows the wizard.
+    pub setup_pending: bool,
 }
 
 /// The values of `color_mode` (the database allows only these), for the
@@ -58,6 +72,7 @@ impl From<Profile> for MeResponse {
             must_change_password: profile.must_change_password,
             language: profile.language,
             color_mode: profile.color_mode,
+            setup_pending: profile.setup_pending,
         }
     }
 }
@@ -207,4 +222,206 @@ pub async fn end_other_sessions(
     .await?;
     tx.commit().await?;
     Ok(Json(EndedSessions { ended }))
+}
+
+/// No `Debug`: the passwords must not end up in a log line by accident.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangePassword {
+    pub current_password: String,
+    pub new_password: String,
+    /// Instance admins only: a new username at the same time (first run:
+    /// another name than `admin`). Same rules as at sign-in: ASCII letters,
+    /// digits, `.`, `_`, `-`, 1 to 64 characters, stored in lower case. Empty
+    /// or left out: unchanged.
+    #[serde(default)]
+    pub new_username: Option<String>,
+}
+
+/// `POST /me/password`: a new password, typed with the current one. Ends every
+/// session of the user, including other devices, and starts a new one for this
+/// browser (new ID). The new password: 12 to 128 characters, not a common
+/// password, not the (new) username, not the current one. Wrong current
+/// passwords are paused like sign-ins; after 10 in one session the session
+/// ends (401). Instance admins may change their username in the same step.
+/// Allowed for a session that must change its password.
+#[utoipa::path(
+    post,
+    path = "/me/password",
+    tag = "me",
+    request_body = ChangePassword,
+    responses(
+        (status = 204, description = "Changed; sets the cookie of a new session"),
+        (status = 401, description = "`unauthorized`: not signed in, or the session ended after too many wrong current passwords", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`current_password`: `incorrect`; `new_password`: `too_short`, `too_long`, `too_common`, `same_as_username`, `unchanged`; `new_username`: `invalid`, `taken`, `not_allowed`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 429, description = "`too_many_requests`: rate limit or pause; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 503, description = "`busy`: too many password checks at once; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn change_password(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    client: ClientIp,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<ChangePassword>,
+) -> Result<Response, ApiError> {
+    let profile = db::users::profile(&state.pool, user.id())
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    // Rules first: they need no password check and reveal nothing.
+    let new_username = match body.new_username.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(_) if !profile.is_admin => return Err(ApiError::field("new_username", "not_allowed")),
+        Some(typed) => match username::canonical(typed) {
+            None => return Err(ApiError::field("new_username", "invalid")),
+            Some(name) if name == profile.username => None,
+            Some(name) => Some(name),
+        },
+    };
+    let username = new_username.as_deref().unwrap_or(&profile.username);
+    if let Err(rejected) = password::check_new(&body.new_password, username) {
+        return Err(ApiError::field("new_password", rejected.code()));
+    }
+    // Only admins get here; for them "taken" reveals nothing new. Checked
+    // again when renaming (a concurrent rename).
+    if let Some(name) = &new_username
+        && db::users::id_by_username(&state.pool, name)
+            .await?
+            .is_some()
+    {
+        return Err(ApiError::field("new_username", "taken"));
+    }
+    if body.current_password == body.new_password {
+        return Err(ApiError::field("new_password", "unchanged"));
+    }
+    // The strict rate limit comes before any password work.
+    let limited = attempt::limit(&state, client, Kind::PasswordChange).await?;
+    let stored = db::users::password_hash(&state.pool, user.id()).await?;
+    // Guessing the current password here is paused like sign-ins, counted per
+    // user; too many wrong guesses end the session. An account without a
+    // password (single sign-on, M0.12) is checked against the dummy hash and
+    // never matches.
+    let attempt = limited
+        .begin(&state, user_hash(user.id()), Some(user.id()))
+        .await?;
+    let verified = attempt
+        .unless_error(
+            &state,
+            state
+                .auth
+                .hasher
+                .verify(&body.current_password, stored.as_deref())
+                .await,
+        )
+        .await?;
+    if verified == Verified::No {
+        return Ok(wrong_password(&state, &user, attempt, "current_password").await);
+    }
+    let hash = attempt
+        .unless_error(&state, state.auth.hasher.hash(&body.new_password).await)
+        .await?;
+
+    let token = Token::generate();
+    let mut tx = state.pool.begin().await?;
+    // A concurrent change (or a sign-in rehash) in between: refuse, the user
+    // retries with the password that is now current.
+    let current = db::users::password_hash_for_update(&mut *tx, user.id()).await?;
+    if current != stored {
+        return Err(ApiError::field("current_password", "incorrect"));
+    }
+    attempt.succeeded(&mut tx).await?;
+    if let Some(name) = &new_username {
+        if !db::users::rename(&mut *tx, user.id(), name).await? {
+            return Err(ApiError::field("new_username", "taken"));
+        }
+        db::audit::record(
+            &mut tx,
+            Some(user.id()),
+            Action::UsernameChanged,
+            Some(("user", user.id())),
+            Some(client.0),
+            json!({ "from": profile.username, "to": name }),
+        )
+        .await?;
+    }
+    db::users::set_password(&mut *tx, user.id(), &hash).await?;
+    // Every device signs in again; this browser gets a new session.
+    let ended = db::sessions::delete_all_of_user(&mut *tx, user.id()).await?;
+    let session_id = db::sessions::create(
+        &mut *tx,
+        &token.hash(),
+        user.id(),
+        SessionState::Active.as_str(),
+        user.0.auth_method.as_str(),
+        short_user_agent(&headers).as_deref(),
+    )
+    .await?;
+    db::audit::record(
+        &mut tx,
+        Some(user.id()),
+        Action::PasswordChanged,
+        Some(("session", session_id)),
+        Some(client.0),
+        json!({ "forced": profile.must_change_password, "other_sessions_ended": ended.saturating_sub(1) }),
+    )
+    .await?;
+    tx.commit().await?;
+    tracing::info!(user_id = %user.id(), "password changed");
+
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(
+            header::SET_COOKIE,
+            state.auth.cookie.set(&token, ABSOLUTE_LIFETIME),
+        )],
+    )
+        .into_response())
+}
+
+/// Wrong password typed by a signed-in user (at a password change; later a
+/// step-up): counted for the pauses and audited; the answer names `field` as
+/// `incorrect`. After [`MAX_PASSWORD_FAILURES_PER_SESSION`] in one session,
+/// the session ends (401, and the cookie is removed).
+pub async fn wrong_password(
+    state: &AppState,
+    user: &CurrentUser,
+    attempt: Attempt,
+    field: &str,
+) -> Response {
+    let client = attempt.client();
+    let answer = attempt
+        .failed(state, ApiError::field(field, "incorrect"))
+        .await;
+    let session_id = user.session_id();
+    let ended: Result<bool, ApiError> = async {
+        let count = db::sessions::add_password_failure(&state.pool, session_id).await?;
+        if count < MAX_PASSWORD_FAILURES_PER_SESSION {
+            return Ok(false);
+        }
+        let mut tx = state.pool.begin().await?;
+        db::sessions::delete(&mut *tx, session_id).await?;
+        db::audit::record(
+            &mut tx,
+            Some(user.id()),
+            Action::SessionEnded,
+            Some(("session", session_id)),
+            Some(client.0),
+            json!({ "reason": "password_failures" }),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+    .await;
+    match ended {
+        Ok(true) => {
+            let mut response = ApiError::Unauthorized.into_response();
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, state.auth.cookie.clear());
+            response
+        }
+        Ok(false) => answer.into_response(),
+        Err(error) => error.into_response(),
+    }
 }

@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import { NumberInput, TextField } from './index.ts';
+import { ChoiceGroup, NumberInput, TextField } from './index.ts';
 
 // The fields are on no page yet: this keeps their markup honest until the browser tests of those steps cover them.
 describe('fields', () => {
@@ -22,5 +22,27 @@ describe('fields', () => {
 		expect(body).toContain(`id="${id}"`);
 		expect(body).not.toContain('aria-invalid');
 		expect(body).not.toContain('aria-describedby');
+	});
+});
+
+describe('choice group', () => {
+	it('is a group of native radio buttons with a legend, a hint and an error', () => {
+		const { body } = render(ChoiceGroup, {
+			props: {
+				label: 'Sprache',
+				options: [
+					{ value: 'de', label: 'Deutsch', lang: 'de' },
+					{ value: 'en', label: 'English', lang: 'en' }
+				],
+				value: 'en',
+				hint: 'H',
+				error: 'E'
+			}
+		});
+		expect(body).toMatch(/<legend[^>]*>Sprache<\/legend>/);
+		expect(body.match(/type="radio"/g)).toHaveLength(2);
+		expect(body).toMatch(/value="en"[^>]*checked/);
+		const id = /id="([^"]+)-error"/.exec(body)?.[1];
+		expect(body).toContain(`aria-describedby="${id}-error ${id}-hint"`);
 	});
 });

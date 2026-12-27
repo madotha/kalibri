@@ -39,3 +39,14 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   password can only sign out (`403 password_change_required`). A test walks every route. The API is described by
   an OpenAPI document generated from the code (`backend/openapi.json`, `./dev openapi`), the web app's API types
   are generated from it, and `./dev check` fails when either is stale.
+- First run: the first start creates the account `admin` (instance admin) with `INITIAL_ADMIN_PASSWORD` or a
+  generated password that is printed once to the log, in the line marked `KALIBRI FIRST RUN`; it must be changed
+  at the first sign-in, and until then that session can only change the password or sign out. `DEFAULT_LANGUAGE`
+  sets the instance's language at that start. `POST /api/v1/me/password` changes the password (12 to 128
+  characters, not a common password, not the username), ends every session of the account and lets an admin pick
+  another username at the same time; wrong current passwords are paused like sign-ins and ten of them end the
+  session. A wizard for admins (`/setup`: name and language of the instance; `GET`/`PUT /api/v1/admin/instance`,
+  `POST /api/v1/admin/setup/complete`) follows the new password; later steps add the second factor, the recovery
+  kit and the import to it. Forms keep a draft on the device, never a password. `kalibri admin reset-password
+  <user>` gives a user a new password on the host (generated, or from standard input), ends their sessions and
+  lifts their sign-in pauses.

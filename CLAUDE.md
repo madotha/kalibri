@@ -108,7 +108,7 @@ spelling (no ß).
 ## Phone and desktop
 
 44 px touch targets, 16 px inputs, numeric keypads. A new form is tried at 360 px and with the keyboard alone. Forms
-keep a draft on the device. Pull to refresh works in the installed PWA.
+keep a draft on the device through `src/lib/draft.ts`, never a password. Pull to refresh works in the installed PWA.
 
 ## Not in this app
 

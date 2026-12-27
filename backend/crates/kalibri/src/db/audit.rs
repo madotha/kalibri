@@ -1,5 +1,5 @@
-//! `audit_log`: sign-ins and sign-outs so far; later steps add their actions. Never
-//! secrets, never field contents.
+//! `audit_log`: sign-ins, sign-outs, the first run and password changes so far;
+//! later steps add their actions. Never secrets, never field contents.
 //!
 //! The client address is stored in full for 30 days, then shortened to its network
 //! (IPv4 /24, IPv6 /48): long enough to see where failed sign-ins came from, not a
@@ -29,6 +29,23 @@ pub enum Action {
     /// An attempt refused because of a pause (at most one entry per key and
     /// network and minute).
     AuthRefusedPaused,
+    /// The first start created the `admin` account (detail: whether the password
+    /// was generated or came from `INITIAL_ADMIN_PASSWORD`).
+    FirstRunAdminCreated,
+    /// The user set a new password (the session that did it is the target).
+    PasswordChanged,
+    /// A wrong current password at a password change.
+    PasswordChangeFailed,
+    /// An operator reset a password on the host (`kalibri admin reset-password`).
+    PasswordReset,
+    /// An admin picked another username (detail: from, to).
+    UsernameChanged,
+    /// The app ended a session (detail: why).
+    SessionEnded,
+    /// An admin saved the instance settings (detail: the new values).
+    InstanceSettingsChanged,
+    /// The first-run wizard was finished.
+    SetupCompleted,
 }
 
 impl Action {
@@ -43,6 +60,14 @@ impl Action {
             Self::OtherSessionsRevoked => "other_sessions_revoked",
             Self::AuthRateLimited => "auth_rate_limited",
             Self::AuthRefusedPaused => "auth_refused_paused",
+            Self::FirstRunAdminCreated => "first_run_admin_created",
+            Self::PasswordChanged => "password_changed",
+            Self::PasswordChangeFailed => "password_change_failed",
+            Self::PasswordReset => "password_reset",
+            Self::UsernameChanged => "username_changed",
+            Self::SessionEnded => "session_ended",
+            Self::InstanceSettingsChanged => "instance_settings_changed",
+            Self::SetupCompleted => "setup_completed",
         }
     }
 }

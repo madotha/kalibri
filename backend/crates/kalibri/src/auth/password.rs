@@ -1,9 +1,8 @@
-//! Password hashing (Argon2id), as in Gefuel.
+//! Password hashing (Argon2id) and the rules for new passwords, as in Gefuel.
 //!
 //! Hashing is slow on purpose. It runs on the blocking thread pool, at most
 //! [`MAX_CONCURRENT_HASHES`] at a time, so a flood of sign-ins cannot use up the
-//! memory (64 MiB per hash) or the async threads. The rules for new passwords
-//! come with the first password change (M0.10).
+//! memory (64 MiB per hash) or the async threads.
 
 use std::{
     sync::{
@@ -16,7 +15,7 @@ use std::{
 use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version};
 use tokio::sync::{OnceCell, Semaphore};
 
-use crate::error::ApiError;
+use crate::{error::ApiError, secret::Secret};
 
 /// Argon2id parameters: 64 MiB memory, 3 passes, 1 lane. The salt is 16 random
 /// bytes (the crate's default), the output 32 bytes.
@@ -31,6 +30,17 @@ pub const MAX_WAITING: usize = 32;
 pub const MAX_WAIT: Duration = Duration::from_secs(5);
 /// `Retry-After` for `busy`.
 const BUSY_RETRY_SECS: u64 = 5;
+
+/// Length of a generated password (first run, `kalibri admin reset-password`).
+pub const GENERATED_CHARS: usize = 20;
+/// Letters and digits without look-alikes (no `I`, `l`, `O`, `0`, `1`): 57
+/// characters, so 20 of them are about 116 bits.
+const GENERATED_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+pub const MIN_CHARS: usize = 12;
+pub const MAX_CHARS: usize = 128;
+
+static COMMON: &str = include_str!("common-passwords.txt");
 
 fn production_params() -> Params {
     Params::new(M_COST_KIB, T_COST, P_COST, None).expect("valid Argon2 parameters")
@@ -183,6 +193,25 @@ impl Hasher {
     }
 }
 
+/// A random password of [`GENERATED_CHARS`] characters from the operating
+/// system's CSPRNG (rejection sampling, so every character is equally likely).
+#[must_use]
+pub fn generate() -> Secret<String> {
+    let alphabet = GENERATED_ALPHABET.len();
+    let limit = 256 - 256 % alphabet;
+    let mut password = String::with_capacity(GENERATED_CHARS);
+    while password.len() < GENERATED_CHARS {
+        let mut bytes = [0u8; 32];
+        rand::fill(&mut bytes);
+        for byte in bytes.map(usize::from) {
+            if byte < limit && password.len() < GENERATED_CHARS {
+                password.push(char::from(GENERATED_ALPHABET[byte % alphabet]));
+            }
+        }
+    }
+    Secret::new(password)
+}
+
 fn needs_rehash(current: &Argon2, hash: &PasswordHash) -> bool {
     hash.algorithm.as_str() != "argon2id"
         || hash.version != Some(Version::V0x13.into())
@@ -193,9 +222,115 @@ fn needs_rehash(current: &Argon2, hash: &PasswordHash) -> bool {
         })
 }
 
+/// Why a new password is refused; the codes are part of the API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rejected {
+    TooShort,
+    TooLong,
+    TooCommon,
+    SameAsUsername,
+}
+
+impl Rejected {
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::TooShort => "too_short",
+            Self::TooLong => "too_long",
+            Self::TooCommon => "too_common",
+            Self::SameAsUsername => "same_as_username",
+        }
+    }
+}
+
+/// The rules for a new password: 12 to 128 characters, no composition rules,
+/// not a common password, not the username.
+pub fn check_new(password: &str, username: &str) -> Result<(), Rejected> {
+    let chars = password.chars().count();
+    if chars < MIN_CHARS {
+        return Err(Rejected::TooShort);
+    }
+    if chars > MAX_CHARS {
+        return Err(Rejected::TooLong);
+    }
+    let lower = password.to_lowercase();
+    if lower == username.to_lowercase() {
+        return Err(Rejected::SameAsUsername);
+    }
+    let mut first = lower.chars();
+    let one_character = first
+        .next()
+        .is_some_and(|c| lower.chars().all(|other| other == c));
+    if one_character || is_common(&lower) {
+        return Err(Rejected::TooCommon);
+    }
+    Ok(())
+}
+
+fn is_common(lower: &str) -> bool {
+    COMMON
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .any(|line| line == lower)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rules() {
+        assert_eq!(check_new("short", "u"), Err(Rejected::TooShort));
+        assert_eq!(check_new("elevenchars", "u"), Err(Rejected::TooShort));
+        assert_eq!(check_new("twelve chars", "u"), Ok(()));
+        assert_eq!(check_new(&"x".repeat(129), "u"), Err(Rejected::TooLong));
+        assert_eq!(
+            check_new(&"xy".repeat(64), "u"),
+            Ok(()),
+            "128 characters are allowed"
+        );
+        // Characters, not bytes: 12 umlauts are 24 bytes but 12 characters.
+        assert_eq!(check_new(&"ä".repeat(12), "u"), Err(Rejected::TooCommon));
+        assert_eq!(check_new("äöüäöüäöüäöü", "u"), Ok(()));
+        assert_eq!(check_new("äöü", "u"), Err(Rejected::TooShort));
+        assert_eq!(
+            check_new("Password1234", "u"),
+            Err(Rejected::TooCommon),
+            "case is ignored"
+        );
+        assert_eq!(check_new("KalibriAdmin1", "u"), Err(Rejected::TooCommon));
+        assert_eq!(
+            check_new("Long-Username-Here", "long-username-here"),
+            Err(Rejected::SameAsUsername)
+        );
+        assert_eq!(check_new("aaaaaaaaaaaaaaaa", "u"), Err(Rejected::TooCommon));
+    }
+
+    #[test]
+    fn the_list_is_clean() {
+        for line in COMMON.lines().filter(|l| !l.starts_with('#')) {
+            assert_eq!(line, line.trim(), "{line:?}");
+            assert_eq!(line, line.to_lowercase(), "{line:?}");
+            assert!(
+                line.chars().count() >= MIN_CHARS,
+                "{line:?} is too short to matter"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_passwords_are_random_and_follow_the_rules() {
+        let first = generate();
+        let second = generate();
+        assert_ne!(first.expose(), second.expose());
+        for password in [first, second] {
+            let password = password.expose();
+            assert_eq!(password.chars().count(), GENERATED_CHARS);
+            assert!(password.bytes().all(|b| GENERATED_ALPHABET.contains(&b)));
+            assert_eq!(check_new(password, "admin"), Ok(()));
+        }
+    }
 
     #[tokio::test]
     async fn hash_and_verify() {

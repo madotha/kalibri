@@ -2,10 +2,14 @@
 //! `tests/` would be a program of its own, compiled and linked separately.
 
 mod access;
+mod admin_cli;
 mod common;
 mod config_exit;
 mod database;
+mod first_run;
+mod first_run_log;
 mod health;
+mod password_change;
 mod sessions;
 mod sign_in;
 mod static_app;

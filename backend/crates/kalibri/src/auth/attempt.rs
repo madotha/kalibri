@@ -1,5 +1,5 @@
-//! One password check (a sign-in; later steps add the current password at a
-//! change, a step-up and second-factor codes) under the rate limits and pauses.
+//! One password check (a sign-in or the current password at a change; later
+//! steps add a step-up and second-factor codes) under the rate limits and pauses.
 //!
 //! 1. The strict rate limit (in memory).
 //! 2. Under an advisory lock on the key: if a pause is in force, refuse;
@@ -25,18 +25,22 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Login,
+    /// The current password typed at a password change.
+    PasswordChange,
 }
 
 impl Kind {
     fn as_str(self) -> &'static str {
         match self {
             Self::Login => "login",
+            Self::PasswordChange => "password_change",
         }
     }
 
     fn failed_action(self) -> Action {
         match self {
             Self::Login => Action::LoginFailed,
+            Self::PasswordChange => Action::PasswordChangeFailed,
         }
     }
 }

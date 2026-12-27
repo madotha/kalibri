@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, api, failureOf, parseRetryAfter, request, toFailure } from './client.ts';
+import {
+	ApiError,
+	api,
+	failureOf,
+	fieldErrors,
+	parseRetryAfter,
+	redirectFor,
+	request,
+	toFailure
+} from './client.ts';
 
 const headers = (entries: Record<string, string> = {}) => new Headers(entries);
 
@@ -16,6 +25,17 @@ describe('toFailure', () => {
 			code: 'unauthorized'
 		});
 		expect(toFailure(401, headers(), null)).toEqual({ kind: 'unauthorized', code: 'unauthorized' });
+	});
+
+	it('403 password_change_required sends to the password page, other 403s do not', () => {
+		const required = toFailure(403, headers(), { code: 'password_change_required' });
+		expect(required).toEqual({ kind: 'password_change_required' });
+		expect(redirectFor(required)).toBe('/password');
+		const forbidden = toFailure(403, headers(), { code: 'forbidden' });
+		expect(forbidden.kind).toBe('problem');
+		expect(redirectFor(forbidden)).toBeNull();
+		expect(redirectFor(toFailure(401, headers(), null))).toBe('/login');
+		expect(redirectFor({ kind: 'network' })).toBeNull();
 	});
 
 	it('rate limits and pauses carry Retry-After', () => {
@@ -37,6 +57,12 @@ describe('toFailure', () => {
 				errors: [{ field: 'body', code: 'invalid' }, { field: 1 }, 'x']
 			})
 		).toEqual({ kind: 'validation', errors: [{ field: 'body', code: 'invalid' }] });
+		const failure = toFailure(422, headers(), {
+			code: 'validation',
+			errors: [{ field: 'new_password', code: 'too_short' }]
+		});
+		expect(fieldErrors(failure)).toEqual({ new_password: 'too_short' });
+		expect(fieldErrors({ kind: 'network' })).toEqual({});
 	});
 });
 

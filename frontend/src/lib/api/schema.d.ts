@@ -4,6 +4,44 @@
  */
 
 export interface paths {
+    "/api/v1/admin/instance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /admin/instance`. */
+        get: operations["instance_settings"];
+        /** `PUT /admin/instance`: saves the settings. Audited with the new values. */
+        put: operations["update_instance_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/setup/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /admin/setup/complete`: finishes the first-run wizard (sets
+         *     `setup_completed_at`). Calling it again changes nothing.
+         */
+        post: operations["complete_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -80,6 +118,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /me/password`: a new password, typed with the current one. Ends every
+         *     session of the user, including other devices, and starts a new one for this
+         *     browser (new ID). The new password: 12 to 128 characters, not a common
+         *     password, not the (new) username, not the current one. Wrong current
+         *     passwords are paused like sign-ins; after 10 in one session the session
+         *     ends (401). Instance admins may change their username in the same step.
+         *     Allowed for a session that must change its password.
+         */
+        post: operations["change_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/sessions": {
         parameters: {
             query?: never;
@@ -141,6 +204,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description No `Debug`: the passwords must not end up in a log line by accident. */
+        ChangePassword: {
+            current_password: string;
+            new_password: string;
+            /**
+             * @description Instance admins only: a new username at the same time (first run:
+             *     another name than `admin`). Same rules as at sign-in: ASCII letters,
+             *     digits, `.`, `_`, `-`, 1 to 64 characters, stored in lower case. Empty
+             *     or left out: unchanged.
+             */
+            new_username?: string | null;
+        };
         /**
          * @description The values of `color_mode` (the database allows only these), for the
          *     `OpenAPI` document.
@@ -161,6 +236,17 @@ export interface components {
             /** @description Always `ok`. */
             status: string;
         };
+        /** @description The instance settings (admins only). */
+        InstanceSettings: {
+            /** @description Language for people who have not picked one (`de` or `en`). */
+            default_language: string;
+            instance_name: string;
+            /**
+             * Format: date-time
+             * @description When the first-run wizard was finished; `null` while it is not.
+             */
+            setup_completed_at?: string | null;
+        };
         /** @description No `Debug`: the password must not end up in a log line by accident. */
         LoginRequest: {
             password: string;
@@ -168,7 +254,7 @@ export interface components {
         };
         /**
          * @description The signed-in user's own account. Later steps add what the app needs at its
-         *     start (setup state, the second factor, the inventory).
+         *     start (the second factor, the inventory).
          */
         MeResponse: {
             /** @description The theme. */
@@ -180,6 +266,11 @@ export interface components {
             /** @description `None`: the instance default. */
             language?: string | null;
             must_change_password: boolean;
+            /**
+             * @description An instance admin, and the first-run wizard is not finished: the app
+             *     shows the wizard.
+             */
+            setup_pending: boolean;
             username: string;
         };
         /**
@@ -217,6 +308,16 @@ export interface components {
             signed_in_at: string;
             user_agent?: string | null;
         };
+        /** @description The settings of the wizard and the administration. */
+        UpdateInstanceSettings: {
+            /** @description `de` or `en`. */
+            default_language: string;
+            /**
+             * @description 1 to 100 characters (surrounding spaces are removed), no control or
+             *     invisible format characters.
+             */
+            instance_name: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -226,6 +327,133 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    instance_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettings"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: not an instance admin; `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_instance_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInstanceSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved; the settings now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettings"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: not an instance admin; `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `instance_name`: `required`, `too_long`, `invalid`; `default_language`: `unsupported` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    complete_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Finished; the settings now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettings"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: not an instance admin; `password_change_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -371,6 +599,64 @@ export interface operations {
             };
             /** @description `password_change_required` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePassword"];
+            };
+        };
+        responses: {
+            /** @description Changed; sets the cookie of a new session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in, or the session ended after too many wrong current passwords */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `current_password`: `incorrect`; `new_password`: `too_short`, `too_long`, `too_common`, `same_as_username`, `unchanged`; `new_username`: `invalid`, `taken`, `not_allowed` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `too_many_requests`: rate limit or pause; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `busy`: too many password checks at once; see `Retry-After` */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
