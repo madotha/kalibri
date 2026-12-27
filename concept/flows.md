@@ -1,0 +1,231 @@
+# Flows
+
+The core flows step by step. The phone is for the range, the PC for inventory, long sessions, settlement and
+import; every flow works on both, with one thumb on a 360 px wide screen and with the keyboard on a desktop.
+Screens are drawn in [design/](design/).
+
+## 1. Rules for every screen
+
+| Rule | Detail |
+|---|---|
+| Targets | 44 × 44 px at least, also for steppers and chips; checked by a test helper |
+| Inputs | 16 px font at least (no zoom on iOS); numeric keypad for counts (`inputmode="numeric"`), decimal keypad for money |
+| Navigation | Phone: bottom bar with Übersicht, Inventar, Munition, Schiessen, Mehr; a "+" button on every list. Desktop: side bar |
+| Refresh | Pulling down on a list or the overview reloads it, also in the installed PWA (R-51). Not inside an open form or picker, where it could be mistaken for scrolling |
+| Pickers | Last used first, then the rest by name; typing filters; an entry that does not exist is created from the picker ("+ Neuer Hersteller «…»") |
+| Numbers | Stepper with −/+ and direct typing; quick chips for typical values (box sizes 20, 25, 50; shots 5, 10, 25, 50) |
+| Saving | One primary button, fixed at the bottom on the phone; after saving, a toast with "Rückgängig" where undo is possible |
+| Drafts | A form that was started is kept on the device until saved or discarded: a lost connection, a reload, a refresh or a locked phone loses nothing (R-54). A draft never holds a serial number or a private note |
+| Desktop | Every form is usable with the keyboard alone: Tab order, Enter saves a row, type-ahead in pickers |
+| Sensitive values | Masked ("••••••") until tapped; hidden again after 30 seconds or when the page is left |
+| Language and formats | German or English per user; `1'234.50`, `26.12.2026`, CHF; the decimal keypad accepts comma and point |
+| Errors | Next to the field, in words; nothing is lost when the server refuses |
+| Empty states | Every empty list says what belongs there and has the button to add the first entry |
+
+## 2. Buying ammunition: N boxes at once
+
+Goal: ten identical boxes in under 30 seconds. Covers R-06 to R-08, R-24 to R-26.
+
+| # | Step | The app |
+|---|---|---|
+| 1 | Munition → "+" → "Kauf erfassen" | Opens the purchase form with today's date and the last vendor |
+| 2 | Pick the product (search by brand, calibre, description) | Fills rounds per box, price, article number and link from the product; shows "Nächste Nummer: #65" |
+| 2a | The product does not exist: "+ Neues Produkt" | Short form: Art, calibre, brand, description, rounds per box; calibre and brand are pickers that create on the fly. Its first box gets #1 |
+| 3 | Set "Anzahl Schachteln" (stepper, default 1) | Shows the numbers that will be given: "#65 bis #74" |
+| 4 | Check rounds per box and the price; toggle "pro Schachtel" / "pro Schuss" / "Total für alle" | Calculates the other values live; "Preis unbekannt" leaves it empty |
+| 5 | Optional: "Weiteres Produkt" adds another line to the same purchase; vendor, date, shipping, remark, lot number | |
+| 6 | "Speichern" | One transaction: purchase, boxes, numbers. Result screen lists the boxes with their numbers in large type, to write them on the boxes by hand |
+| 7 | Optional on the result screen: change a number, mark a box as already opened with rounds used | A used count creates an `opening` movement |
+
+Edge cases:
+- A number typed by hand that the product has already: refused with the box that has it.
+- Two devices saving at once: the product row is locked, both get different numbers.
+- A box bought used or partly empty: `rounds_initial` is what the full box holds, step 7 books what is missing.
+- Bolts and arrows: the same flow; a "box" is the pack as bought.
+
+## 3. Logging a session
+
+Covers R-11 to R-14, R-27 to R-31, R-52, R-54.
+
+### 3.1 On the phone, at the range
+
+Goal: three weapons in under 60 seconds.
+
+| # | Step | The app |
+|---|---|---|
+| 1 | Schiessen → "+" (also the big button on the overview) | New session with today's date, the last place and facility; "Wie letztes Mal" copies the lines of the last session there, with empty counts |
+| 2 | Add a line: pick the weapon | Active items of kind "shooting", own and borrowed ("Leihwaffe" badge), last used first. "Fremdwaffe" opens a text field for a one-off weapon |
+| 3 | Pick the ammunition | First the products in stock that fit the weapon's calibres (own calibre, then accepted ones), each with its stock ("320 Schuss, 7 Schachteln"); then the other products; last "Fremdmunition" (text for brand and description, calibre pre-filled from the weapon) |
+| 4 | Type the shots (stepper, chips, or "ganze Schachtel") | Shows from which boxes the rounds will be taken: "#64 (20 von 20), #65 (10 von 50)", oldest first, open boxes before sealed ones |
+| 5 | Optional per line: "Schachteln wählen" | List of the boxes of that product with remaining rounds; the user sets the count per box; the sum must match the line. Choosing a newer box while an older one has rounds left shows a hint ("#61 ist älter") and never blocks |
+| 6 | Optional per line: "ungefähr", remark (also for malfunctions); for reusable ammunition "verloren/defekt" instead of consumed | |
+| 7 | Repeat 2 to 6; a line can be duplicated (same weapon, other ammunition) | Running total of shots and cost at the bottom |
+| 8 | "Speichern" | One transaction: session, lines, movements. Toast: "3 Zeilen, 289 Schuss, CHF 74.20 gebucht" |
+
+Without a connection the draft stays on the phone; "Speichern" says so and works when the connection is back. There
+is no offline booking and no sync: what was not typed at the range is typed at home.
+
+### 3.2 On the desktop, many lines quickly
+
+For long sessions and for catching up at home. The same form, drawn as a table.
+
+| # | Step | The app |
+|---|---|---|
+| 1 | Schiessen → "+": date, place, facility in one row | Date accepts `26.12.` and arrow keys; place and facility with type-ahead |
+| 2 | Type a row: weapon, ammunition, shots, remark; Tab moves on, Enter adds the next row | Weapon and ammunition complete from a few letters; the next row starts with the weapon of the row above; the boxes that will be used show at the end of the row |
+| 3 | Optional per row: a key opens "Schachteln wählen", another toggles "ungefähr" | |
+| 4 | Ctrl+Enter saves; "Speichern und nächstes Schiessen" keeps place and facility for the next date | |
+
+Twenty rows are typed without touching the mouse. Pasting rows from a spreadsheet is not part of it (that is the
+import).
+
+### 3.3 Edge cases
+
+| Case | Behaviour |
+|---|---|
+| More shots than the stock of that product | The form says so and offers: lower the count, book what is there and keep the rest as "nicht zugeordnet" (an open task on the overview), or switch the rest to foreign ammunition |
+| The ammunition does not fit the weapon's calibres | A hint, no block |
+| A friend shot part of the box in his own gun | A second line with "Fremdwaffe" and the same ammunition: stock is booked, no weapon of the inventory is counted |
+| A borrowed weapon | Like an own one: booked and counted; it is not part of any value |
+| Count not known exactly | "ungefähr" on the line; a later stock count corrects the box with an adjustment |
+| Defective rounds | Booked out of the box with the reason "defekt" (box page), or mentioned in the remark |
+| Editing a saved session | Movements are reversed and booked again; if a box was emptied by a later session in the meantime, the difference becomes "nicht zugeordnet" |
+| Saving twice (double tap, retry after a timeout) | The draft's ID makes the second save a no-op |
+| The session belongs to an event | See 4: each line also has a participant |
+
+After saving, the weapon's page shows the new round count, and the ammunition overview the new stock.
+
+## 4. Event and settlement
+
+Goal: the existing settlement sheet without formulas; mostly done at the PC. Covers R-15, R-32 to R-38, R-53, R-55.
+
+| # | Step | The app |
+|---|---|---|
+| 1 | Mehr → Anlässe → "+": name, date, place, facility | New event in state "Entwurf" |
+| 2 | Type the participants' names | Completes from names of earlier events; the user is always part of it ("Ich"); the order is the column order |
+| 3 | "Schiessen erfassen": like flow 3, with a participant per line | Desktop: the matrix of the old sheet, boxes as rows and participants as columns. Phone: per ammunition (and weapon) one card with a stepper per participant. The boxes are booked as in flow 3 |
+| 4 | Section "Material bereitstellen / Reinigung" | Filled by the app: one row per weapon of the inventory used at the event, with its default amount; each amount can be changed for this event. Switch "mich einbeziehen" (on by default): off means the user's own shots do not count and the others carry the whole amount |
+| 5 | Section "Dienstleistungen": "Standmiete" and similar: description, quantity, rate, split | A facility with a rate pre-fills "Standmiete". Split: "nach Schüssen" (default) or "gleichmässig" with a tick per participant |
+| 6 | Section "Sonstiges": any other cost, split the same ways or as amounts typed per participant | |
+| 7 | Read the result | Table: lines × participants, Zwischentotal per section, Total per participant, Kontrollsumme 0.00. Boxes without price are flagged with a field to type one |
+| 8 | "Abschliessen" | Freezes the event (snapshot). Per participant a button "Text kopieren": a short statement for a chat, with the sections and the total |
+| 9 | Tick "bezahlt" per participant when the money has arrived | The event shows "offen: 2 von 3" until all are ticked |
+
+The copied text, for example:
+
+```
+Schiessen 12.09.2026, Schiessanlage Beispiel
+Alex: 56 Schuss
+Munition            CHF  35.39
+Standmiete          CHF  60.00
+Material/Reinigung  CHF  26.09
+Total               CHF 121.48
+```
+
+Edge cases:
+- Nobody with a weight shot and a line is split "nach Schüssen" (also: "mich einbeziehen" off and only the user
+  shot): the line asks for another split.
+- A participant with lines cannot be removed; the lines are reassigned first.
+- Reopening a final event: confirmation; the snapshot is discarded, "bezahlt" ticks stay.
+- An event without settlement (only to group sessions) is fine: steps 4 to 9 are skipped.
+- A print view and an XLSX of a settlement are not built (Later, on request).
+
+## 5. Inventory
+
+### 5.1 Adding an item (R-01 to R-05, R-16 to R-20, R-52)
+
+| # | Step | The app |
+|---|---|---|
+| 1 | Inventar → "+" | Form in two parts: "Was" and "Kauf" |
+| 2 | Art, Unterklasse, Hersteller, Modell; for a shooting item the calibre(s) | Pickers create on the fly; the Art decides which fields show (no calibre for a knife) |
+| 3 | Seriennummer, description, quantity | A serial number that exists already gives a hint with a link to the other item |
+| 4 | For a weapon, optional: "Leihwaffe" with the lender; starting round count or "Vorgeschichte unbekannt"; default amount for preparation | "Leihwaffe" hides the purchase part except the date ("seit") |
+| 5 | For an accessory, optional: "Zugeordnet zu" with a weapon | Creates the assignment from the purchase date or today |
+| 6 | Kauf: date, vendor, list price, paid price, link, article number | All optional |
+| 7 | "Speichern"; "Speichern und nächster" keeps Art, vendor and date for the next one | |
+
+### 5.2 The list (R-04)
+
+Search over manufacturer, model, description and label (never over the encrypted fields on the server; the serial
+number is found by typing it completely, through its keyed hash). Filter by Art, Unterklasse, calibre, status.
+Grouping by Art, with "Leihwaffen" and "Archiv" as groups of their own. Footer: count and sum of paid prices of the
+own, active items shown. Sorting by name, purchase date, price, last used, round count. A weapon's row shows how
+many accessories are assigned.
+
+### 5.3 Accessories on a weapon (R-05)
+
+On the weapon's page the section "Zubehör" lists what is assigned now, with the value as configured, and has
+"Zubehör zuordnen" (picker over free accessories, or "+ Neues Zubehör"). On an accessory's page: "Zugeordnet zu"
+with "ändern" (pick another weapon; the old assignment ends that day) and "entfernen". The dates are stored; a view
+of the history comes later.
+
+### 5.4 Disposing of an item (R-41)
+
+"Veräussern" on the item: kind (sold, given, returned for a borrowed weapon, handed in, destroyed, lost, stolen),
+date, price, buyer, remark. Buyer and remark are stored encrypted. The item moves to "Archiv", keeps its sessions
+and its page, and leaves every picker. Assigned accessories are asked about: go with it, or stay (their assignment
+ends on that date). "Rückgängig" restores it.
+
+### 5.5 Stock count (Inventur)
+
+Munition → a product → "Inventur": the boxes with their remaining rounds as steppers; the user types what is
+really in them; "Speichern" books one adjustment per changed box with the reason "Inventur". A box can also be
+booked out alone: "verschenkt/verkauft", "defekt", "verloren".
+
+## 6. Import of the existing file (R-39)
+
+Desktop flow. Step-up sign-in first, because it writes a lot at once. The real file (a few dozen items, a few hundred boxes and
+usage rows) is imported only on the friend's own instance; development uses generated, invented files with the
+same structure and oddities.
+
+| # | Step | The app |
+|---|---|---|
+| 1 | Mehr → Import → choose the file (`.xlsx`) | Reads it on the server in memory (never stored), lists the sheets with their headers |
+| 2 | Say what each sheet is: Inventar, Munition, Schiessdaten, or "überspringen" | Guessed from the headers of the known sheets ("Weapons & Tools", "Amunation", "Waffen Verbrauch") |
+| 3 | Map the columns to fields | Pre-filled for the known headers; unknown columns can go into the remark or be skipped |
+| 4 | Resolve the lists: each new value of Art, Unterklasse, Hersteller, Kaliber, Kaufort, Ort and Anlage is created, or mapped to an existing entry | Calibres: similar spellings are proposed as aliases of one calibre ("9mm Para/Luger" = "9mm Luger"); brands by their key ("GLOCK" = "Glock"); rows of an accessory Unterklasse under another Art (a suppressor under Schusswaffe) are proposed for the Art "Zubehör" |
+| 5 | Resolve the products: the distinct combinations of brand, calibre and description, with their box numbers | Descriptions that differ only in case, spaces or punctuation are proposed as one product; the user confirms or splits. **A number that appears twice within one product is listed here** and must be resolved: renumber one box, or keep them as two products |
+| 6 | Preview: every row with what will be created, warnings and errors | Nothing is written yet |
+| 7 | "Importieren" | One transaction per file, recorded as an import batch |
+| 8 | Result with counts and the link "Import rückgängig machen" | Undo deletes exactly the rows of the batch, as long as none was changed or used since |
+
+Rules per sheet:
+
+| Sheet | Rule |
+|---|---|
+| Inventar | One item per row. Empty serial number, price, link: stay empty. A date in the future gives a warning, not an error. Accessories are imported as items and are not assigned to a weapon (the sheet does not say to which); they show as the open task "Zubehör zuordnen" |
+| Munition | One box per row; the product comes from step 5. `InvNr` is kept as it is, although the old numbers were counted per brand and calibre; rows without a number get the next free numbers of their product in the order of purchase date, then row. Afterwards each product continues after its own highest number. Verschleiss becomes one `opening` movement. A price of "-" or empty is "unknown"; a price per piece without total is multiplied by Stück |
+| Schiessdaten | Rows with the same date, Ort and Anlage become one session. The weapon is matched by manufacturer, model and serial number: found, or the user chooses per distinct weapon "anlegen" (a new item marked "zu ergänzen"), "als Leihwaffe anlegen", "zuordnen" or "als Fremdwaffe". The ammunition is matched to a product, else kept as foreign ammunition text. **These lines do not book stock** (`books_stock = false`): the Munition sheet already holds the used rounds per box |
+| Any | Text that starts like a formula is imported as text. A file with more than 20 000 rows or 10 MB is refused |
+
+Re-importing the same file: rows that are identical to rows of an earlier batch are flagged "schon importiert" and
+skipped by default.
+
+The settlement sheets are not imported; they stay in Excel.
+
+## 7. Export (R-40)
+
+Mehr → Export, after a step-up sign-in. Every export is an audit entry.
+
+| Export | Format | Content |
+|---|---|---|
+| Inventar | CSV, XLSX | One row per item with all fields, serial numbers included (the dialog says so), with the weapon an accessory is assigned to |
+| Munition | CSV, XLSX | One row per box, with Stück, Verschleiss, Noch verfügbar, prices: the columns of the old sheet |
+| Buchungen | CSV, XLSX | Every movement |
+| Schiessdaten | CSV, XLSX | One row per line: the columns of the old sheet plus the boxes used |
+| Abrechnung | Text | Per participant, to copy (flow 4); the events are also in the JSON |
+| Alles | JSON | Every row of the inventory in a documented format; can be imported into an empty inventory |
+
+Rules: files are made on request and streamed, never kept on the server; `no-store`; text that starts like a
+formula is neutralised in CSV and XLSX; the option "ohne sensible Felder" leaves out serial numbers, notes, lenders
+and buyers (for an insurance list).
+
+## 8. First run and everyday
+
+| Flow | Steps |
+|---|---|
+| First run | `docker compose up -d` → the log shows the first password once → sign in → change the password → set up the second factor → download the recovery kit (keys for data and backups, [security-and-privacy.md](security-and-privacy.md) 3.3) and confirm it is stored → language → optional import → overview |
+| Update | `docker compose pull && docker compose up -d`; the app migrates the database itself; the wiki says to take a backup first |
+| Overview (Übersicht) | Big button "Schiessen erfassen"; stock per calibre with low-stock marks; open tasks (unallocated rounds, items "zu ergänzen", accessories to assign, open settlements, boxes without price); last sessions; counts and values (hidden in discreet mode) |
+| Discreet mode | A switch in the top bar: masks values and totals, shows weapons by label or model only; stays on until switched off |
+| Lists (Mehr → Listen) | Categories, calibres with aliases and thresholds, manufacturers, vendors, places and facilities: rename, merge, hide |

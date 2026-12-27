@@ -1,0 +1,56 @@
+#!/bin/sh
+# Kalibri pre-push hook. Installed by `./dev hooks` (before step M0.2: copy it to .git/hooks/ by hand).
+#
+# Rule 1: only `main` and tags may be pushed; development branches stay local.
+# Rule 2: pushing `main` requires that the pushed commit's tree was checked by
+#         `./dev ci`, short or --full (both record the tree hash in
+#         <git-common-dir>/kalibri-ci-ok; GitHub runs the full check after the push).
+#
+# While the pushed commit has no `./dev` script yet (it comes with step M0.2), there is no
+# `./dev ci` to ask: then only `main` may be pushed (no tags), from a clean checkout of exactly
+# that commit which passes scripts/repo-check.sh.
+#
+# Git feeds one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
+zero=0000000000000000000000000000000000000000
+record="$(git rev-parse --git-common-dir)/kalibri-ci-ok"
+top="$(git rev-parse --show-toplevel)"
+status=0
+
+refuse() { echo "pre-push: $*" >&2; status=1; }
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main | refs/tags/*) ;;
+    *)
+      refuse "refusing to push $remote_ref: only main and tags are pushed."
+      continue
+      ;;
+  esac
+  case "$local_sha" in
+    "$zero"*)
+      [ "$remote_ref" != refs/heads/main ] || refuse "refusing to delete main."
+      continue
+      ;;
+  esac
+  if git cat-file -e "$local_sha:dev" 2>/dev/null; then
+    case "$remote_ref" in refs/tags/*) continue ;; esac
+    tree="$(git rev-parse "$local_sha^{tree}" 2>/dev/null)" || {
+      refuse "cannot resolve the tree of $local_sha."
+      continue
+    }
+    if [ ! -f "$record" ] || ! grep -q "^$tree " "$record"; then
+      refuse "refusing to push main: tree $tree was not checked."
+      echo "          Run ./dev ci on exactly this commit (clean working tree), then push again." >&2
+    fi
+  else
+    if [ "$remote_ref" != refs/heads/main ]; then
+      refuse "refusing to push $remote_ref: without ./dev only main is pushed."
+    elif [ "$(git rev-parse HEAD)" != "$local_sha" ] || [ -n "$(git -C "$top" status --porcelain)" ]; then
+      refuse "refusing to push main: check out exactly this commit with a clean working tree."
+    elif ! sh "$top/scripts/repo-check.sh" </dev/null; then
+      refuse "refusing to push main: repo-check failed."
+    fi
+  fi
+done
+
+exit $status

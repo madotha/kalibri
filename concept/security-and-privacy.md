@@ -1,0 +1,202 @@
+# Security and privacy
+
+A list of firearms with serial numbers and the name of their owner is a target for theft and is legally sensitive.
+This app therefore goes further than its siblings. Requirements from the first line of code; every decision has its
+reason.
+
+The first line of defence is what the app does not hold: no storage place, no documents, no scans, no permit
+records, no photos, no persons list (decided 2026-12-27). What is not stored cannot leak.
+
+## 1. What is protected
+
+| Class | Data | Handling |
+|---|---|---|
+| A, secret | Serial numbers; private notes on items; the lender of a borrowed weapon; buyer and remark of a disposal | Encrypted in the application before they reach the database (section 3); masked on screen; never in lists, logs, caches or drafts |
+| B, private | What is owned (make, model, calibre), stock, prices, sessions, places, participants' names, settlements | Access control, encrypted backups, disk encryption of the server (asked for in the install guide); in the database in clear so that it can be summed and sorted |
+| C, account | Password hashes, second factors, sessions, audit log | As in Gefuel: Argon2id, second factors encrypted with `SECRET_KEY`, session tokens stored as hashes |
+
+Honest limit: class B in a leaked database still says that someone owns certain weapons, and the accounts table
+says who has an account. Class A keeps the fact a thief or a forger needs (which exact weapon) and the names of
+third persons out of it.
+
+## 2. Threat model
+
+The instance runs on the user's own server (F-33): the person who operates it and the person whose data it holds
+are the same.
+
+| # | Threat | What the attacker has | Defence | What remains |
+|---|---|---|---|---|
+| T1 | Stolen backup, or a backup in a cloud that leaks | Encrypted dump files | Backups are encrypted to a key that need not be on the server (section 5); class A is encrypted again inside | Nothing readable without the key |
+| T2 | Leaked database (dump without the keys, SQL injection, a copied database folder) | Tables | Class A is ciphertext; the key is not in the database. Queries are parameterised and compile-time checked | Class B is readable |
+| T3 | Stolen server, powered off | Disk with database and `secrets/` | Disk encryption of the server: the install guide asks for it and the go-live checklist ticks it. It covers classes A, B and C alike | Without disk encryption: everything. Said plainly in the install guide. Vault mode (B-19) would protect class A alone and is not planned |
+| T4 | Compromised account (phished or reused password, stolen unlocked phone) | A signed-in session | Second factor required for password accounts; short sessions; step-up sign-in for export, import, revealing all serial numbers, sign-in settings and deleting; serial numbers come one at a time from a rate-limited endpoint; session list with "sign out everywhere"; audit log shown to the user | What the screens show to a signed-in user, one item at a time |
+| T5 | Another account on the same instance | Their own account | Not expected (one user), but not left open: every query is bound to the user's inventory; unknown and foreign IDs answer the same `404`; a test tries every route with a second user | Nothing |
+| T6 | Someone else operating the server | Root on the host | Does not apply to the friend's instance. For anyone who lets another person host: the operator can read everything; the "about this instance" page and the wiki say so | Trust in the operator |
+| T7 | Shoulder-surfing at the range, a phone handed to someone | A look at the screen | Masked serial numbers, discreet mode, no values in the page title or notifications, a neutral name and icon are possible (design) | What the user opens on purpose |
+| T8 | Network attacker | Traffic | Not reachable from the internet by default; HTTPS required for anything but localhost; HSTS; cookies `Secure`, `HttpOnly`, `SameSite=Strict` | |
+| T9 | Malicious content (import file, pasted text, a link in "Kaufort") | Input | Strict CSP without inline scripts; output escaping by the framework; links only `http(s)`, opened with `noopener noreferrer`; import limits; formula neutralising in exports | |
+| T10 | Supply chain | A dependency or an action | Lock files, `cargo deny`, `npm audit`, actions pinned by SHA, image by digest, weekly rebuild, no script from a CDN | |
+| T11 | Data loss (disk failure, wrong update, lost key) | | Nightly backups with retention, a restore that is tested in CI, the recovery kit, updates that can be taken back | A lost recovery kit together with a lost server means class A is gone; said in the wizard |
+| T12 | The public repository | The code and its history | No personal data, no real inventory, no hostnames; repo checks and the push hook ([repo-and-process.md](repo-and-process.md)) | |
+| T13 | A draft left on a shared or lost device | The browser's storage | Drafts hold no class A; they are deleted on save, discard and sign-out; the phone's own lock is the protection | Lines of an unsaved session (weapon, product, counts) |
+
+## 3. Encryption at rest
+
+### 3.1 Options weighed
+
+| Option | Protects against | Cost | Decision |
+|---|---|---|---|
+| Disk or volume encryption on the server | T3, all classes | Outside the app; the installer must do it | **Asked for** in the install guide and the go-live checklist; not enough alone (does not cover T1, T2) |
+| Whole-database encryption | T2, T3 | PostgreSQL has none built in; extensions or SQLite with SQLCipher would mean another stack | No |
+| Field encryption in the application, key in a file outside the database | T1, T2 | Encrypted fields cannot be searched or sorted in SQL; key handling; a lost key loses those fields | **Yes, for class A** |
+| The same with a key from a passphrase typed after each start (vault mode) | T3 for class A | The app is locked after every restart until the passphrase is typed; a simple install becomes less simple | Not planned (B-19). The key slots below allow adding it without touching the data |
+| End-to-end encryption in the browser with a key from the user's password | All of the above | No server-side import, export, search or settlement on those fields; does not work with single sign-on; a forgotten password loses the data | No |
+| Encrypting everything, class B too | A little more of T2 | No sums, no sorting, no statistics in the database | No |
+
+### 3.2 Design
+
+| Element | Decision |
+|---|---|
+| Algorithm | XChaCha20-Poly1305 (authenticated, 192-bit random nonce, no nonce counter to manage) |
+| Data key | 32 random bytes, made at the first start, never stored in clear |
+| Key slots | The data key is stored wrapped in `key_slots`: one slot per way to unwrap it. `file`: wrapped with `secrets/data_key`. `recovery`: wrapped with the recovery code of the kit |
+| Sub-keys | Derived from the data key with HKDF-SHA256 and a label: `field-v1`, `index-v1` |
+| Stored value | Version byte, nonce, ciphertext with tag |
+| Binding | Associated data = table, column, row ID and inventory ID: a value copied to another row or column does not decrypt |
+| Exact match | `serial_bidx` = HMAC-SHA256 with the `index-v1` key over the normalised serial number (upper case, no spaces or dashes). Shows only that two values are equal. Used for the duplicate hint, the import and "find by full serial number" |
+| Search | Substring search over serial numbers is not offered on the server. One inventory has a few dozen to a few hundred items: the item page shows the value, the full number finds the item |
+| Rotation | Changing the key file re-wraps the data key (instant). Changing the data key re-encrypts every value (`kalibri admin rotate-data-key`, offline) |
+| In memory | Keys live in zeroising buffers; they are never logged; a crash dump is disabled in the container |
+| `SECRET_KEY` | Keeps its Gefuel role (second factors, recovery codes of accounts), separate from the data key |
+
+### 3.3 Recovery kit
+
+The first-run wizard offers one file to download (and print): the recovery code for the data key and the private
+key for the backups, with a one-page explanation. The wizard does not finish until the admin confirms it is stored
+away from the server (password manager or paper). It can be made again later after a step-up sign-in, which
+replaces the recovery slot.
+
+### 3.4 What a restore needs
+
+| Have | Result |
+|---|---|
+| Backup + backup key + `secrets/data_key` or the recovery code | Everything |
+| Backup + backup key, no data key | Everything except class A (those fields show "nicht entschlüsselbar" and can be typed again) |
+| Backup without the backup key | Nothing |
+
+## 4. Access
+
+### 4.1 Sign-in
+
+| Topic | Decision | Why |
+|---|---|---|
+| Public pages | None. Without a session only the sign-in page and the invitation page answer | No visitor needs anything |
+| Password | Argon2id; at least 12 characters; checked against a short list of common passwords shipped with the app (no online check) | |
+| Second factor | TOTP with recovery codes. The instance setting "second factor required" is **on** by default: a password account must set it up at the first sign-in | The careful default; an instance that is reachable only inside the home can switch it off |
+| Single sign-on | OIDC optional (off unless configured); accounts through it only with an invitation; the provider proves identity, the app decides access | Optional for whoever has a provider |
+| Break-glass | One local admin keeps password + TOTP when OIDC is on | The provider may be down |
+| Sessions | Random token in a `__Host-` cookie, stored hashed; ends after 7 days without use and after 30 days in any case; list of sessions with sign-out; all sessions end on password or second-factor change | Shorter than Gefuel on purpose |
+| Step-up | A fresh sign-in (password + second factor, or the provider with `max_age=0`) not older than 10 minutes for: export, import, revealing all serial numbers, recovery kit, sign-in settings, deleting an inventory or account, admin actions on users | Limits what a stolen session can do (T4) |
+| Throttling | Sign-in pauses per account and per address, rate limits per route group, enumeration-safe answers | As in Gefuel |
+| CSRF | `SameSite=Strict`, an `Origin` check on every changing request, JSON bodies only | As in Gefuel |
+| API tokens | None | Every token is one more secret to lose |
+| Passkeys | Not planned (B-20) | |
+
+### 4.2 Authorisation
+
+- Deny by default: a route without a guard fails a test.
+- Every domain query takes the inventory from the session, never from the request.
+- An ID of another inventory answers `404`, exactly like an unknown ID.
+- Nothing is shared between accounts; there is no feature that shows one user's data to another.
+- The instance admin manages accounts and instance settings and sees no inventory but their own.
+- There is always at least one enabled admin.
+
+### 4.3 Class A on the way to the screen
+
+- List and detail responses never contain class A. They say only whether a value exists.
+- `GET /api/v1/items/{id}/sensitive` returns the values of one item: `no-store`, rate-limited (30 per minute and
+  user), never cached by the service worker, never part of a draft.
+- "Show all serial numbers" and every export are bulk actions: step-up and an audit entry.
+- The browser keeps revealed values in memory only and drops them after 30 seconds or on leaving the page.
+
+### 4.4 Instance settings
+
+The account system comes from Gefuel and stays as it is (one user is the normal case; more accounts are not
+blocked). Only switches with the careful default:
+
+| Setting | Default | Note |
+|---|---|---|
+| Second factor required | on | |
+| Who may invite | admins only | Invitations are single-use links, valid 7 days; no open sign-up, ever |
+| OIDC sign-up | with invitation only | |
+
+## 5. Backups
+
+| Topic | Decision |
+|---|---|
+| What | `pg_dump` of the whole database, nightly, by the `backup` service of the compose file (on by default in this app) |
+| Encryption | Each dump is piped through `age` to the recipients in `KALIBRI_BACKUP_RECIPIENTS` (public keys). Unset: the first start makes a key pair, keeps the public key and puts the private key into the recovery kit and into `secrets/backup_identity`; the wizard asks to remove that file from the server once the kit is stored. An unencrypted dump is never written to the backup folder |
+| Why asymmetric | The server only needs the public key. A thief with the server's backup folder cannot read the dumps (T1), and backups can be copied to a place that is not trusted |
+| Retention | 30 daily and 12 monthly, as in Gefuel |
+| Where | `backup/` next to `compose.yaml` (bind mount, mode 0700). The guide says: copy it to another machine, and keep the recovery kit somewhere else again |
+| Restore | Into an emptied database, never over a filled one; `kalibri admin restore-check` and a wiki page; `./dev restore-check` proves the whole path in CI with made-up data, including "without data key" |
+| Updates | The previous release must start on the updated database (`./dev upgrade-check`), as in Gefuel |
+| Export in the app | A personal copy, not a backup: it holds one inventory, no accounts and no settings |
+
+## 6. On the screen and on the device
+
+| Topic | Decision |
+|---|---|
+| Masking | Class A is masked until tapped (section 4.3) |
+| Discreet mode | A switch that hides counts, values and totals and shortens weapon names to their label or model; remembered per device |
+| Page titles | The browser tab and the task switcher show the section ("Inventar"), never an item |
+| Service worker | Caches the app's own files only; never a response of `/api`. There is no offline copy of any data |
+| Drafts | An unsaved form is kept in the browser's storage of that device: the fields as typed, without class A (a serial number or note typed into a new item is held in memory only and must be typed again after a reload). Deleted on save, discard, sign-out, an ended session and another account signing in |
+| Clipboard | The settlement text is copied only on a tap and contains a first name, shots and amounts; no weapon, no serial number |
+| Files | Exports name what they contain before they are made; "without sensitive fields" is offered first |
+
+## 7. No third parties
+
+| Rule | Detail |
+|---|---|
+| Browser | Every request goes to the app's own origin: fonts, icons and scripts are part of the image. The CSP allows `'self'` only; a browser test fails on any other request |
+| Server | Calls nobody, with one exception: the OIDC provider, when configured. No update check, no telemetry, no error reporting, no exchange rates, no map |
+| Links | A "Link zum Kaufort" is text until the user taps it; no preview, no favicon fetch, no price lookup. Opened with `noreferrer`, so the shop does not learn where the click came from |
+| Logs | Technical events only: no field contents, no query strings with data, addresses shortened after 30 days; logs stay in the container's output |
+| Cookies | The session cookie only |
+
+## 8. Application and containers
+
+- Input is validated at the API boundary with length limits; SQL only through `sqlx` with bound parameters.
+- Error messages to the client never contain row contents; server errors carry an ID to find them in the log.
+- The only upload is the import file: size limit, type checked by content, parsed in memory with limits on rows,
+  cells and decompressed size, never written to disk. The app stores no files.
+- Security headers on every response as in Gefuel (strict CSP with the hash of the one start script, HSTS,
+  `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'none'`, `Permissions-Policy` with everything off).
+- Containers: read-only root file system, all capabilities dropped, `no-new-privileges`, non-root, memory and PID
+  limits, the database on an internal network without a route out; the app's network also has no route out unless
+  OIDC is configured.
+- The port is published on `127.0.0.1` only by default. Reaching the app from a phone is the installer's decision:
+  the home network, a VPN, or a reverse proxy with HTTPS. The guide describes the three and what each exposes.
+
+## 9. Audit log
+
+| Logged | Not logged |
+|---|---|
+| Sign-ins and failed sign-ins, sign-outs, session ends, step-ups | Passwords, codes, tokens |
+| Changes of sign-in methods, admin actions on accounts, instance settings | |
+| Exports, imports and their undo, "show all serial numbers", recovery kit made, key rotation | File contents, field values |
+| Disposal of an item, emptying the trash, deleting an inventory | Ordinary edits (the stock ledger is the history of the stock) |
+
+Each user sees their own entries (Mehr → Sicherheit), an admin the account and instance entries of everyone, never
+inventory actions of others. Entries are kept 400 days.
+
+## 10. Legal context (product context, not advice)
+
+The app stores what the user decides to store and checks nothing against any law. It keeps no documents and no
+permit records (decided); whatever papers the law expects stay where they are today. The remaining points are
+listed in [open-questions.md](open-questions.md), "Legal context".
+
+The names of participants and of buyers and lenders are personal data of third persons: they are kept minimal (a
+first name is enough for an event; buyer and lender are encrypted and optional). The app has no legal pages because
+it has no public pages.

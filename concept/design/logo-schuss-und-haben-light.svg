@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" role="img" aria-label="Schuss &amp; Haben logo">
+  <path fill="#1f3a5f" fill-rule="evenodd" d="M12 5H52A6 6 0 0 1 58 11V53A6 6 0 0 1 52 59H12A6 6 0 0 1 6 53V11A6 6 0 0 1 12 5Z M12 10A1 1 0 0 0 11 11V53A1 1 0 0 0 12 54H52A1 1 0 0 0 53 53V11A1 1 0 0 0 52 10Z"/>
+  <path fill="none" stroke="#1f3a5f" stroke-width="4" stroke-linecap="round" d="M15 21H49M32 21V48"/>
+  <circle cx="21.5" cy="36" r="6" fill="none" stroke="#b3262d" stroke-width="3.5"/>
+  <circle cx="21.5" cy="36" r="1.9" fill="#b3262d"/>
+  <path fill="none" stroke="#1f3a5f" stroke-width="3" stroke-linecap="round" d="M38.5 29V43M42.5 29V43M46.5 29V43"/>
+  <path fill="none" stroke="#b3262d" stroke-width="3" stroke-linecap="round" d="M36.5 41L48.5 31"/>
+</svg>

@@ -1,0 +1,233 @@
+# Repo and process
+
+The repository is public and must be installable on any machine. Nothing in it says who built it, for whom, or
+where it runs. This app adds one rule to those of its siblings: **no real inventory data, ever**, not in tests, not
+in screenshots, not in an issue, not in a commit message.
+
+## 1. What never enters the repository
+
+| Never | Instead |
+|---|---|
+| Real names, e-mail addresses, the friend's identity, names of participants, buyers and lenders | The pseudonym of the local git config; invented names in demo data ("Person 1", "Alex Muster") |
+| Hostnames, domains, IP addresses, ports of an install, home paths, mounted shares | `.env` (ignored) with `.env.example` (committed); chat or the local `TODO.md` |
+| Real serial numbers, the friend's Excel files or anything copied from them, real purchase data, the names of the shops and ranges he uses | Invented demo data in `testdata/`; serial numbers of the form `DEMO-0001`; invented vendors and places ("Musterwaffen AG", "Schiessanlage Beispiel") |
+| Secrets: keys, passwords, tokens, the recovery kit | `secrets/` and `.env`, both ignored |
+| Database dumps, backups, exports, import files | Ignored patterns below; real dumps are tried outside the checkout |
+| Screenshots with real data | `scripts/readme-pictures` takes them from the demo seed |
+
+The friend's sample files are analysed outside the repository; his real file never leaves his own instance. The
+import tests use files generated from invented data by a script (`scripts/make-import-fixtures`), with the same
+headers, size and oddities as the real one (box numbers counted per brand and calibre included).
+
+## 2. Layout
+
+```
+backend/              Cargo workspace
+  crates/calc/        pure calculations (no I/O, no floating point)
+  crates/crypto/      key slots, field encryption, keyed hash
+  crates/kalibri/     the server binary
+  migrations/         sqlx migrations
+  .sqlx/              query metadata for offline builds (committed)
+  deny.toml           licence and advisory policy
+  openapi.json        generated, committed
+frontend/             SvelteKit app
+  messages/           de.json, en.json
+  src/                routes, lib (api, calc, drafts, ui, …), service worker
+  tests/              Playwright; areas.txt maps test files to areas
+testdata/
+  calc/               shared test vectors (JSON) for Rust and TypeScript
+  demo/               the demo seed (invented inventory)
+  import/             generated import fixtures (invented)
+deploy/
+  compose.yaml        the install: init + app + db + backup; also a release asset
+  compose.dev.yaml    dev stack and tool containers
+  compose.e2e.yaml    overlay for ./dev e2e
+  .env.example        settings of an install (release asset env.example)
+  docker/             Dockerfile, backup.Dockerfile, rust.dev.Dockerfile, node.dev.Dockerfile
+.github/workflows/    checks, image, release, rebuild, wiki
+concept/              this concept (source of truth)
+docs/                 logos; wiki/: the pages of the GitHub wiki; screenshots/
+scripts/              repo-check.sh, hooks/pre-push, release-gate.sh, smoke.sh, browser-tests.sh,
+                      upgrade-api.sh, wiki.sh, make-import-fixtures, readme-pictures
+dev                   the one helper script
+.env.example          every development setting, with comments
+CHANGELOG.md  CLAUDE.md  LICENSE  NOTICE  README.md  SECURITY.md
+```
+
+## 3. `.gitignore`
+
+```gitignore
+# Keep this repo generic: nothing machine-specific, personal or secret.
+
+# Local, machine-specific configuration and overrides
+config.env
+docker-compose.override.yml
+compose.override.yaml
+*.local
+*.local.*
+local/
+.claude/settings.local.json
+.claude/worktrees/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.age
+secrets/
+recovery-kit*
+
+# Runtime data of an install next to its compose.yaml
+/deploy/postgres/
+/deploy/backup/
+/deploy/secrets/
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.dump
+*.dump.age
+*.sql
+!backend/migrations/*.sql
+logs/
+*.log
+
+# Real-world data: spreadsheets, exports, imports, scans. Fixtures are generated into testdata/.
+*.xlsx
+*.xlsm
+*.xls
+*.ods
+*.csv
+*.tsv
+*.pdf
+!testdata/**/*.xlsx
+!testdata/**/*.csv
+/import/
+/export/
+/private/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Personal TODO list (local only)
+TODO.md
+
+# Build output and dependencies
+backend/target/
+frontend/node_modules/
+frontend/build/
+frontend/.svelte-kit/
+frontend/test-results/
+frontend/playwright-report/
+
+# Local list of forbidden strings for scripts/repo-check.sh (names, hosts, shops, serial numbers)
+.repo-check.local
+```
+
+## 4. `.env.example` keys
+
+Development file in the repository root; `deploy/.env.example` holds the same server keys for an install, grouped
+from "try it" to a full setup. Every key gets a comment in the step that introduces it.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `DEV_DB_NAME`, `DEV_DB_USER`, `DEV_DB_PASSWORD` | `kalibri`, `kalibri`, `change-me-dev-only` | Throwaway development database |
+| `DEV_PORT` | `8080` | Host port of `./dev serve`, bound to `127.0.0.1` |
+| `DATABASE_URL` | unset | Only to point the server at another PostgreSQL |
+| `PUBLIC_URL` | `http://localhost:8080` | The one public origin; `https://` except for localhost |
+| `BIND_ADDR` | `0.0.0.0:8080` | Inside the container |
+| `KALIBRI_BIND`, `KALIBRI_PORT` | `127.0.0.1`, `8080` | Where compose publishes the port |
+| `TRUSTED_PROXIES` | empty | CIDR ranges whose `X-Forwarded-For` is trusted |
+| `SECRET_KEY` | public development key, accepted on localhost only | Protects second factors; else read from or generated into `secrets/secret_key` |
+| `DATA_KEY` | unset | Wraps the data key; else `secrets/data_key`, generated at the first start |
+| `SECRETS_DIR` | `/secrets` | |
+| `INITIAL_ADMIN_PASSWORD` | empty | Empty: a random one is printed once to the log |
+| `REQUIRE_SECOND_FACTOR` | unset | Unset: the instance setting decides (on by default); `off` forces it off for an instance that is local only |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_SIGNUP` | empty | Single sign-on; off unless the first three are set; sign-up `invited` |
+| `KALIBRI_BACKUP_RECIPIENTS` | empty | `age` public keys for the dumps; empty: a key pair is generated |
+| `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY` | `30`, `12` | |
+| `POSTGRES_PATH`, `BACKUP_PATH`, `SECRETS_PATH` | `./postgres`, `./backup`, `./secrets` | Bind mounts of an install |
+| `KALIBRI_SUBNET`, `KALIBRI_INTERNAL_SUBNET` | private ranges | Explicit subnets of the compose networks |
+| `DEFAULT_LANGUAGE` | `de` | Language of the sign-in page and of new accounts |
+
+There is no key that turns on a third-party request.
+
+## 5. Checks before anything becomes public
+
+| Check | What it does |
+|---|---|
+| Local git identity | A fresh clone gets `git config user.name` and `user.email` set to the pseudonym before the first commit; `./dev hooks` refuses to install when the local identity is unset; `repo-check.sh` fails when the last commits carry another identity |
+| `scripts/repo-check.sh` | No secrets (private keys, token formats, real-looking passwords, `age` secret keys); no machine-specific strings (home paths, private IPv4 addresses, plus the ignored `.repo-check.local` with one regular expression per line for names, hosts, shops, ranges and real serial numbers); no spreadsheet anywhere in the checkout and no dump or PDF that could be committed, except in `testdata/`; in `testdata/` (spreadsheets unpacked) a serial number field or CSV column is empty or starts with `DEMO-`, and no value looks like a serial number (1 to 4 capitals followed by 4 or more digits); the last commits carry the local git identity; workflows pinned by SHA with top-level `permissions:` and no `pull_request_target`; released migrations unchanged; versions in `Cargo.toml`, `package.json` and `CHANGELOG.md` agree; no dead link in `README.md` and `docs/wiki/`. A line may carry `repo-check: allow` |
+| `scripts/hooks/pre-push` | Installed by `./dev hooks` (before M0.2: copied by hand). Only `main` and tags may be pushed; `main` only when its tree has passed `./dev ci` (recorded by tree hash). While there is no `./dev`: only `main`, from a clean checkout that passes `repo-check.sh` |
+| Branches | `main` is the only branch on GitHub. Work happens on local branches that are never pushed, and reaches `main` by squash merge; the squash commit body is the description a pull request would have |
+| Pushing | Never without the owner's OK; first show `git log origin/main..main` and `git diff --stat` |
+| GitHub settings | Dependabot alerts and secret scanning with push protection on; issues on with a template that says "never post real serial numbers or inventories"; private vulnerability reporting on (`SECURITY.md`) |
+
+## 6. Tests and CI
+
+The levels and what each tests: [architecture.md](architecture.md) 8.
+
+| Run | When | Content |
+|---|---|---|
+| `./dev check` | While working | Formatting, linters, type checks, `sqlx prepare --check`, OpenAPI and types up to date, i18n key parity, repo checks, `actionlint` |
+| `./dev test` | While working | Unit and API tests, frontend unit tests, frontend build |
+| `./dev ci` | Before every squash merge | `check` + `test` + dependency audit + image with smoke and hardening checks + `upgrade-check` + `restore-check` + the browser tests that matter for the change |
+| `./dev ci --full` | GitHub, after every push to `main`; required green for a release | The same with every browser test on every size and browser, amd64 and arm64 |
+| Nightly on GitHub | | Dependency audit, base image freshness |
+
+Rules: the owner's global rules apply (lowest level, no dropped security or data-loss tests, no retries, watch the
+duration). CI runs on GitHub-hosted runners only: the repository is public, so no self-hosted runner ever touches
+it. A new browser test file needs its line in `frontend/tests/areas.txt`.
+
+## 7. Releases
+
+- SemVer; `CHANGELOG.md` in Keep a Changelog format, written with each change.
+- A tag `vX.Y.Z` builds the multi-arch images (app and backup) and publishes them to GHCR, only when the full check
+  of exactly that commit is green; the release carries `compose.yaml` and `env.example`.
+- A weekly rebuild brings base-image security updates to the newest release.
+- `0.1.0` = M0 (empty app with sign-in), `0.2.0` = M1 (first usable), `0.3.0` = M2, `0.4.0` = M3, `1.0.0` = M4.
+- Before each release from `0.2.0` on: tried on a phone and a PC with real data on the friend's own instance, by
+  the friend, after a fresh backup. The owner has no access to that instance or its data.
+- The wiki pages (`docs/wiki/`) change in the same commit as what they describe; the release copies them to
+  GitHub's wiki.
+- The code uses the final name, Kalibri, from M0.1 (identifier `kalibri`, prefix `KALIBRI_`). The GitHub
+  repository and the local folder are renamed in M0.18, before `0.1.0` is tagged.
+
+## 8. Licence
+
+AGPL-3.0-or-later, as Gefuel: code taken from Gefuel keeps its licence, and whoever hosts a changed version for
+others must share the changes. The name and the logo are excluded (all rights reserved), stated in `NOTICE`.
+`cargo deny` and a licence check for npm packages keep the dependencies compatible.
+
+## 9. `CLAUDE.md` outline for this repository
+
+Short, like Gefuel's; details stay in the concept.
+
+1. **What this is**: two sentences; the concept in `concept/` is the source of truth, kept in sync both ways; the
+   stack in one line with a pointer to `concept/architecture.md`; `TODO.md` is local and ignored.
+2. **Keep the repo generic**: public repository; commits use the pseudonym of the local git config (check it in a
+   fresh clone); no real names, hosts, paths or secrets; machine-specific values in ignored files with a committed
+   example; new ignored kinds of files are added to `.gitignore` in the same change.
+3. **No real inventory data**: never real serial numbers, shops, ranges, persons or the friend's files, in code,
+   tests, fixtures, screenshots, commit messages or issues; demo data is invented and serial numbers start with
+   `DEMO-`; real files are read outside the checkout only.
+4. **Sensitive fields**: class A fields go through the `crypto` crate, are never logged, never part of list
+   responses, never cached; a new field is classified (A, B or C) in `concept/security-and-privacy.md` in the same
+   change.
+5. **Money and counts**: whole Rappen and integers; calculations only in `calc`, with a test vector for every rule;
+   no floating point.
+6. **Branches**: `main` only on GitHub; local branches, squash merge; the `pre-push` hook; `./dev ci` before a merge;
+   look at the full check on GitHub after a push; never push without the owner's OK.
+7. **Tests**: the owner's global rules, plus the pointer to `concept/architecture.md` 8; every new route gets its
+   access test with a second user.
+8. **Languages**: every text in `de.json` and `en.json`; German terms from the glossary; Swiss German spelling.
+9. **Phone and desktop rules**: 44 px targets, 16 px inputs, numeric keypads; a new form is tried at 360 px and
+   with the keyboard alone; forms keep a draft on the device; pull to refresh works in the installed PWA.
+10. **Not in this app** (decided, see the decision log): storage places, documents and files, permit records,
+    offline sync, sharing, other currencies. Do not add them without a new decision.

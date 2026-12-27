@@ -1,0 +1,334 @@
+# Data model
+
+Entities, fields, relations and rules. Names are the English ones of the glossary in [README.md](README.md). The
+column lists are complete enough to write migrations from; types follow PostgreSQL.
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Keys | `id uuid` (UUIDv7) on every table; no serial integers in URLs |
+| Ownership | Every domain row carries `inventory_id`; every query filters by it (section 2) |
+| Money | Whole Rappen in `bigint`, columns end in `_rappen`; never floating point. CHF only; there is no currency field |
+| Price per round | Never stored. It is `price_rappen / rounds_initial` of the box, an exact fraction; shown with 3 decimals |
+| Rounding | A cost is rounded to whole Rappen once, per line; parts of a line are split by largest remainder so that they add up to the line (section 7). Nothing is rounded to 5 Rappen |
+| Counts | Shots and rounds are `integer`, 0 or more |
+| Quantities | Hours and similar: `numeric(9,3)` |
+| Dates | `date` for purchases and sessions (no time of day anywhere); `timestamptz` for technical times |
+| Text | Trimmed; no control or invisible format characters; length limits on every field |
+| Encrypted fields | Columns end in `_enc` (`bytea`); see [security-and-privacy.md](security-and-privacy.md) 3. Never part of a list response, never searchable in SQL |
+| Soft delete | `deleted_at`; rows in the trash are hidden everywhere, restorable for 30 days, then deleted for good |
+| Concurrency | `version integer` on editable rows; an update names the version it read, a mismatch is a `409` |
+| Lists the user extends | Categories, subcategories, manufacturers, vendors, calibres, places: rows per inventory, seeded at creation, renamable, mergeable; a row in use cannot be deleted, only merged or hidden |
+| Units | Bullet weight in grains with grams shown (1 gr = 0.0648 g); lengths as text inside the calibre name; no unit conversion elsewhere |
+
+## 2. Accounts, inventory and master data
+
+Taken over from Gefuel unchanged: `users`, `sessions` (sign-in sessions), `totp`, `recovery_codes`,
+`oidc_identities`, `invitations`, `instance_settings`, `audit_log`.
+
+```
+user 1 ── 1 inventory ──< items, ammo_types, ammo_boxes, purchases, range_sessions, events, lists …
+```
+
+| Table | Fields | Rules |
+|---|---|---|
+| `inventories` | `owner_id` → users, `name`, `settings jsonb` (low-stock thresholds, last used values) | Created with the account; exactly one per user. *Why a table: every domain row hangs on one ID that the access layer checks, and a second account on the instance is isolated without further work.* |
+| `categories` | `scope` (`item` or `ammo`), `name`, `kind` (items only: `shooting`, `blade`, `tool`, `accessory`, `other`), `reusable` (ammo only), `sort`, `hidden` | The Art. `kind` decides behaviour: only `shooting` items appear in sessions and have a round count; only `accessory` items can be assigned to a weapon. Seeds, items: Schusswaffe, Messer, Werkzeug, Zubehör, Sonstiges. Seeds, ammo: Pistolenpatrone, Gewehrpatrone, Schrotpatrone, Flintenlaufgeschoss, Kleinkaliber, Luftdruck, Armbrustbolzen (reusable), Pfeil (reusable) |
+| `subcategories` | `category_id`, `name`, `sort`, `hidden` | The Unterklasse. Seeds e.g. Pistole, Revolver, Gewehr, Flinte, Armbrust, Armbrustpistole; Fixed Blade, Taschenmesser, Schwert; Multitool; Schalldämpfer, Zielfernrohr, Rotpunkt, Magazin, Lampe, Holster |
+| `manufacturers` | `name`, `name_key` (lower case, without spaces and punctuation) | Unique `name_key` per inventory; used for items and as ammunition brand. The import matches by `name_key`, so "GLOCK" and "Glock" are one |
+| `vendors` | `name`, `kind` (`shop`, `club`, `person`, `other`), `url`, `note` | The Kaufort |
+| `calibres` | `name` (shown), `low_stock_rounds` (optional), `note` | Seeded with the common ones; the user adds any text (e.g. "20 Zoll"). The threshold is set by the user and empty at first |
+| `calibre_aliases` | `calibre_id`, `alias`, `alias_key` | Unique `alias_key` per inventory. "9mm Para", "9mm Luger", "9mm Para/Luger", "9x19" all point to one calibre |
+| `calibre_accepts` | `chamber_calibre_id`, `ammo_calibre_id` | 12/76 accepts 12/70 and 12/67.5; .357 Magnum accepts .38 Special. Seeded for the common cases, editable. Used for sorting and a hint only |
+| `places` | `name`, `note` | The Ort |
+| `facilities` | `place_id`, `name`, `rate_rappen` (optional, per hour), `note` | The Anlage; the rate pre-fills the range rent of an event |
+
+There is no table of persons: participants are names inside an event (section 6).
+
+## 3. Items
+
+One table for weapons, blades, tools and accessories (R-01, R-16 to R-20, R-52).
+
+| Field | Type | Notes |
+|---|---|---|
+| `category_id`, `subcategory_id` | → categories, subcategories | Category required, subcategory optional |
+| `manufacturer_id` | → manufacturers | Optional |
+| `model` | text | Required |
+| `description` | text | "Beschreibung/Bemerkung" |
+| `label` | text | Optional own short code (e.g. `W-012`), unique per inventory when set |
+| `quantity` | integer, default 1 | For things without a serial number ("3x Magazin") |
+| `serial_number_enc`, `serial_bidx` | bytea | Encrypted; `serial_bidx` is a keyed hash for exact match (duplicate hint, import). Not unique |
+| `ownership` | `own` (default), `borrowed` | `borrowed` = Leihwaffe (R-52) |
+| `lender_enc` | bytea, optional | Who lent it; only for `borrowed` |
+| `list_price_rappen`, `paid_price_rappen` | bigint, optional | Katalogpreis and paid price (R-03) |
+| `purchase_date` | date, optional | For a borrowed item: since when |
+| `vendor_id`, `purchase_url`, `article_no` | optional | The URL is stored as text and opened only on a tap; `http` and `https` only |
+| `purchase_id` | → purchases, optional | When bought together with other things |
+| `condition` | `new`, `used` | |
+| `notes_enc` | bytea | Private notes; encrypted |
+| `round_count_start` | integer, default 0 | Known shots before the app (R-56) |
+| `history_unknown` | boolean, default false | "Vorgeschichte unbekannt": the count is shown as "N Schuss seit Erfassung (Vorgeschichte unbekannt)" |
+| `prep_rate_rappen` | bigint, optional | Default amount for "Material bereitstellen / Reinigung" when the weapon is used at an event (R-53) |
+| `status` | `active`, `disposed`, default `active` | |
+| `disposal_kind`, `disposal_date`, `disposal_price_rappen`, `disposal_buyer_enc`, `disposal_note_enc` | | Kinds: `sold`, `given`, `returned` (a borrowed item goes back), `handed_in`, `destroyed`, `lost`, `stolen`. Set together with `status = disposed` (R-41) |
+
+There is no storage-place field and no document or permit field (decided, see the decision log).
+
+`item_calibres` (`item_id`, `calibre_id`, `is_primary`): a weapon can have several calibres (conversion kit,
+exchangeable barrel). For `kind = shooting` and `accessory`.
+
+`mounts` (`accessory_item_id`, `host_item_id`, `mounted_on date`, `removed_on date` optional, `note`), R-05:
+- the accessory has `kind = accessory`, the host `kind = shooting`, both in the same inventory;
+- at most one open mount per accessory (partial unique index on `accessory_item_id where removed_on is null`);
+- `removed_on >= mounted_on`; assigning an accessory to another weapon closes the open mount on that date and
+  opens a new one; disposing an item closes its open mounts;
+- `mounted_on` defaults to today, or to the purchase date when the accessory is recorded together with its weapon.
+
+Derived per item: round count = `round_count_start` + sum of `shots` of its session lines; last used; shots per
+year; value as configured = own paid price + paid price of the accessories assigned now.
+
+Rules:
+- A disposed item stays readable with its history, is hidden from pickers and counted separately in totals.
+- A borrowed item behaves like an own one in sessions (it is in the picker, books ammunition, counts rounds). It is
+  left out of every count and value total of the inventory and shown in its own group "Leihwaffen".
+- An item with session lines cannot be deleted for good while those lines exist; the trash says why.
+- Deleting is for mistakes; leaving the inventory is disposal.
+- Changing the Art of an item to one of another `kind` is allowed while nothing depends on the old kind (no session
+  lines for leaving `shooting`, no mounts for leaving `accessory`).
+
+## 4. Ammunition
+
+```
+manufacturer ──< ammo_type >── calibre
+                    │
+purchase ──< ammo_box ──< ammo_movement >── session_line
+```
+
+### 4.1 `ammo_types` (Munitionssorte, the exact product)
+
+| Field | Notes |
+|---|---|
+| `category_id` | The Art (scope `ammo`), required |
+| `calibre_id`, `manufacturer_id` | Required |
+| `name`, `name_key` | The Beschreibung, e.g. "Range & Training VM 124 gr"; `name_key` unique per (brand, calibre) |
+| `bullet_weight_gr` (`numeric(6,1)`), `bullet_kind` | Optional (FMJ, HP, slug, shot size) |
+| `next_box_no` | integer, default 1: the number the next box of this product gets |
+| `default_rounds`, `default_price_rappen`, `default_vendor_id`, `article_no`, `url` | Pre-fill the next purchase; updated from the last one |
+| `reusable` | Copied from the category, changeable (R-21) |
+| `hidden` | No longer bought; hidden from the purchase picker |
+
+### 4.2 The inventory number (R-08)
+
+One sequence per product.
+
+- A new box gets `next_box_no` of its product; a purchase of N boxes gets N consecutive numbers, in one
+  transaction that locks the product row.
+- `ammo_boxes.box_no` is unique per product: unique index on (`ammo_type_id`, `box_no`).
+- The number is editable (it is written on the box by hand); within a product a number is never given twice and
+  never reused, also not after a box is deleted. Typing a number at or above `next_box_no` moves `next_box_no`
+  past it.
+- Bolts and arrows are numbered like everything else.
+- Imported boxes keep the number of the sheet, although those numbers were counted per brand and calibre: a
+  product can therefore start with gaps (one load has #1, another #3). After the import each product continues
+  after its own highest number.
+- Two products can be merged (same product spelled twice) only when their box numbers do not collide; a collision
+  is resolved first by renumbering one box.
+- Shown as "Brand · calibre · product · #64".
+
+### 4.3 `purchases`
+
+`date`, `vendor_id`, `shipping_rappen` (optional), `note`. A purchase groups the boxes and items bought together.
+It is optional for items and always present for boxes (a single box is a purchase with one line). Shipping is shown
+with the purchase and is not spread over the boxes.
+
+### 4.4 `ammo_boxes` (Schachtel)
+
+| Field | Type | Notes |
+|---|---|---|
+| `ammo_type_id`, `box_no` | | See 4.2 |
+| `purchase_id` | | Gives purchase date and vendor |
+| `rounds_initial` | integer > 0 | Stück |
+| `rounds_remaining` | integer | Kept by the booking code in the same transaction as the movement; `check (rounds_remaining between 0 and rounds_initial)` |
+| `price_rappen` | bigint, optional | Price of the box; empty = unknown (R-24). When the user types a price per round, the box price is that price × `rounds_initial`, rounded to Rappen |
+| `lot_no`, `article_no`, `url`, `note` | optional | Article number and link default from the product |
+| `opened_on`, `emptied_on` | date | Set by the first movement and by the one that empties the box |
+
+Derived: `rounds_used = rounds_initial - rounds_remaining` (Verschleiss); state `sealed` (nothing used), `open`,
+`empty`; age from the purchase date.
+
+Order "oldest first": open boxes before sealed ones of the same product (a started box is finished first), then
+purchase date, then `box_no`, then `id`.
+
+### 4.5 `ammo_movements` (the ledger)
+
+| Field | Notes |
+|---|---|
+| `box_id` | |
+| `rounds` | Signed: negative takes out, positive puts back |
+| `reason` | `opening` (used before the app, from the import or typed with a new box), `session`, `adjustment` (stock count), `given` (given away or sold), `defective`, `lost` |
+| `session_line_id` | Set for `session`; such movements are created and removed only by saving the session |
+| `date`, `note` | |
+
+Invariant, checked by a test on every booking path: `rounds_remaining = rounds_initial + sum(rounds)`.
+Movements are never edited; a correction is a new movement, except those of a session, which are replaced when the
+session is edited.
+
+## 5. Sessions
+
+### 5.1 `range_sessions` (Schiessen)
+
+`date`, `place_id`, `facility_id` (both optional), `note`, `event_id` (optional, section 6), `client_id` (UUID made
+in the browser with the draft; makes saving idempotent, so a repeated or double "save" creates one session).
+
+No time, no duration, no kind of shooting, no results.
+
+### 5.2 `session_lines`
+
+| Field | Notes |
+|---|---|
+| `session_id`, `sort` | |
+| `item_id` or `foreign_weapon` (text) | A weapon of the inventory (own or borrowed), or the text for a one-off foreign one (R-30). At most one of them; both empty is allowed (ammunition handed to someone, weapon unknown) |
+| `ammo_type_id` or `foreign_ammo` (text) + `foreign_calibre_id` | Ammunition from the stock, or foreign ammunition as text (R-14). Exactly one of them |
+| `shots` | integer ≥ 0. Counts for the weapon when `item_id` is set |
+| `consumed` | integer ≥ 0. Rounds that leave the stock. Default = `shots`; for reusable ammunition default 0 and the user types what was lost or broken (R-21) |
+| `approximate` | boolean (R-29) |
+| `participant_id` | → event_participants; only in a session of an event; empty = the user |
+| `books_stock` | boolean. `false` for foreign ammunition and for imported history (R-39) |
+| `unallocated` | integer ≥ 0. Rounds that could not be taken from a box (stock too small). Shown as an open task until resolved |
+| `foreign_price_rappen` | Optional price per line for foreign ammunition, used in a settlement |
+| `note` | Remark; malfunctions go here |
+
+The combinations, all valid:
+
+| Weapon | Ammunition | Effect |
+|---|---|---|
+| Own or borrowed item | Stock | Counts for the weapon, books stock |
+| Own or borrowed item | Foreign | Counts for the weapon only |
+| Foreign (text) | Stock | Books stock only (a friend shoots the user's ammunition in his own gun) |
+| Foreign (text) | Foreign | A note with a number; allowed, useful in an event |
+
+Booking rule for a line with `books_stock`: `consumed = -sum(movements.rounds) + unallocated`. The boxes are
+chosen oldest first within the product (4.4) unless the user chose them. Editing or deleting a session reverses its
+movements and books again, in one transaction.
+
+## 6. Events and settlement
+
+```
+event ──< event_participants
+  │──< range_sessions ──< session_lines (participant_id)
+  │──< event_prep_rates >── item
+  └──< cost_lines ──< cost_shares >── event_participant
+```
+
+| Table | Fields | Rules |
+|---|---|---|
+| `events` | `name`, `date`, `place_id`, `facility_id`, `note`, `status` (`draft`, `final`), `prep_include_self` (boolean, default true), `finalised_at` | |
+| `event_participants` | `event_id`, `name`, `is_self`, `paid_on` (optional), `sort` | Names typed per event, unique within the event; the form completes from names of earlier events. Exactly one `is_self`, created with the event |
+| `event_prep_rates` | `event_id`, `item_id`, `rate_rappen` | One row per inventory weapon (own or borrowed) that has a line with shots in the event. Created with the weapon's `prep_rate_rappen` (or 0) when the weapon first appears, editable for the event, removed when the weapon has no line any more |
+| `cost_lines` | `section` (`service`, `other`), `description`, `quantity numeric(9,3)`, `unit_price_rappen`, `total_rappen`, `split` (`by_shots`, `equal`, `direct`), `sort` | `total_rappen = round(quantity × unit_price_rappen)`; for `direct` the total is the sum of the typed amounts. `split` defaults to `by_shots` |
+| `cost_shares` | `line_id`, `participant_id`, `included` (for `equal`), `amount_rappen` (for `direct`) | |
+| `settlement_snapshot` | `event_id`, `data jsonb` | Written when the event is finalised: every line, price, share and total as shown (B-08) |
+
+The settlement has four sections:
+
+| Section | Source |
+|---|---|
+| Munition | Calculated from the session lines of the event, grouped by box (for foreign ammunition by line). Per box it shows product, number, Stück, Verschleiss and Noch verfügbar, as in the old sheet (R-38) |
+| Material bereitstellen / Reinigung | Calculated from `event_prep_rates`: one row per weapon used with its amount (R-53) |
+| Dienstleistungen | `cost_lines` with section `service`: the range rent (hours × rate, pre-filled from the facility) and similar |
+| Sonstiges | `cost_lines` with section `other` |
+
+Rules:
+- A final event and its sessions are read-only; reopening needs a confirmation and discards the snapshot.
+- A final settlement is shown from the snapshot, so a later price correction of a box does not change it.
+- The price of the ammunition is the purchase price of the box (F-24). A box without a price is flagged; the user
+  types a price for the event (stored on the box if he wants) or accepts 0.
+- A participant with no shots and no share stays in the event with a total of 0.
+- A participant with lines cannot be removed; the lines are reassigned first.
+
+## 7. Calculations
+
+All in the `calc` crate (Rust) with the same test vectors for the TypeScript preview in the browser.
+
+### 7.1 Cost of rounds from a box
+
+`cost(box, n) = round_half_up(price_rappen × n / rounds_initial)`, in integers.
+
+### 7.2 Split by largest remainder
+
+To split `total` Rappen by weights `w_i`: each part gets `floor(total × w_i / sum(w))`; the Rappen that are left go
+one each to the parts with the largest remainder, ties to the earlier participant in the event's order. The parts
+always add up to `total`. A weight sum of 0 is an error the form shows.
+
+### 7.3 Settlement
+
+"Shots of a participant" = the sum of `shots` of all lines of the event with that participant, foreign ammunition
+included.
+
+| Line | Total | Shares |
+|---|---|---|
+| Ammunition, per box | `cost(box, rounds consumed from it at the event)` | Split by each participant's `consumed` from that box |
+| Ammunition, foreign | `foreign_price_rappen` of the line, or 0 | To the line's participant |
+| Preparation | Sum of `event_prep_rates.rate_rappen` | Split by shots. With `prep_include_self` off, the user's weight is 0 and the others carry all of it. Error when nobody with a weight shot |
+| Cost line, `by_shots` (default) | `quantity × unit price` | Split by shots of all participants |
+| Cost line, `equal` | same | Equal weights for the participants ticked as included |
+| Cost line, `direct` | Sum of the amounts | Typed amounts |
+
+Subtotals per section and participant; total per participant. Checksum per line and overall = sum of shares −
+total = 0. No rounding beyond whole Rappen.
+
+Reference vector (`testdata/calc/settlement.json`), built on an invented event with three participants. The numbers below are
+worked out by hand; the first run of the `calc` tests confirms them.
+
+| Part | Total | Self | B | C | D |
+|---|---|---|---|---|---|
+| Shots | 161 | 68 | 56 | 37 | 0 |
+| Munition (six boxes) | 94.03 | 41.64 | 35.39 | 17.00 | 0.00 |
+| Standmiete 1.5 h × 120.00, `equal` among Self, B, C | 180.00 | 60.00 | 60.00 | 60.00 | 0.00 |
+| Preparation, 5 weapons × 15.00, self included | 75.00 | 31.68 | 26.09 | 17.23 | 0.00 |
+| **Total** | **349.03** | **133.32** | **121.48** | **94.23** | **0.00** |
+
+Variants in the same file:
+
+| Variant | Self | B | C | D |
+|---|---|---|---|---|
+| Preparation 75.00 with "mich einbeziehen" off (weights 0 : 56 : 37 : 0) | 0.00 | 45.16 | 29.84 | 0.00 |
+| Total with that | 101.64 | 140.55 | 106.84 | 0.00 |
+| Standmiete 180.00 split `by_shots` instead | 76.02 | 62.61 | 41.37 | 0.00 |
+
+The preparation of the old sheet (5 h × 15.00 by shots) has the same total and the same shares as the first table,
+so the vector also checks against the old sheet; the sheet's own formula is off by one Rappen there (75.01),
+which largest remainder avoids.
+
+### 7.4 Stock and statistics
+
+| Number | Definition |
+|---|---|
+| Stock per calibre | Sum of `rounds_remaining` of the boxes of all products with that calibre |
+| Stock value | Sum of `cost(box, rounds_remaining)`; boxes without price are counted separately ("n boxes without price") |
+| Low stock | Stock per calibre below `calibres.low_stock_rounds`, when set |
+| Inventory value | Sum of paid prices of active, own items; borrowed and disposed items are left out |
+| Round count | Section 3 |
+| Cost of a session | Sum of the cost of its movements; lines without price are named |
+| Reach (M4) | Stock per calibre ÷ average consumption per month of the last 12 months |
+
+## 8. Other tables
+
+| Table | Fields | Notes |
+|---|---|---|
+| `import_batches` | `kind`, `file_name`, `created_at`, `summary jsonb`, `undone_at` | Every imported row carries `import_batch_id`, so a batch can be undone |
+| `audit_log` | `at`, `user_id`, `action`, `target`, `ip`, `details jsonb` | Sign-ins, failed sign-ins, settings, exports, imports, revealing all serial numbers, key events. Never field contents |
+| `key_slots` | `kind` (`file`, `recovery`), `wrapped_key`, `params` | The wrapped data key ([security-and-privacy.md](security-and-privacy.md) 3) |
+
+No table stores files: there are no attachments.
+
+## 9. Deleting
+
+| What | How |
+|---|---|
+| An item, a box, a session, an event | Trash for 30 days, then gone for good. A box with movements from sessions cannot go to the trash; it is emptied or adjusted instead |
+| A session in the trash | Its movements are reversed at once and booked again on restore |
+| A list row in use (calibre, vendor, …) | Merge into another row or hide; not deletable |
+| An account | An admin disables it; deleting it deletes its inventory after a confirmation with step-up; the user can export first |
+| Everything of one user | "Delete my inventory" in the settings, with step-up and typing the inventory's name |

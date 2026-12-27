@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="de" data-hide="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalibri – UI-Mockups</title>
+<style>
+/* ---------- Tokens ---------- */
+:root{
+  --bg:#f6f8f7; --surface:#ffffff; --surface2:#eef2f0; --border:#d9e0dd;
+  --text:#14211d; --muted:#55655f;
+  --primary:#0f6b57; --on-primary:#ffffff; --tint:#e3f2ed;
+  --wing:#3fa98a; --brass:#d39a2d; --eye:#ffffff;
+  --warn:#7a5200; --warn-bg:#fbf1dc; --ok:#0f5c3a; --ok-bg:#e2f4ea;
+  --danger:#b3261e; --danger-bg:#fbe9e7;
+  --bar:#0f6b57; --track:#e3e9e6; --mask:#d5dcd9;
+  --frame:#1c2623; --page:#e9eeec; --shadow:0 1px 2px rgba(20,33,29,.06),0 6px 20px rgba(20,33,29,.07);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f1614; --surface:#18211e; --surface2:#1f2a26; --border:#2a3733;
+  --text:#e6efeb; --muted:#9db0a9;
+  --primary:#58d6b0; --on-primary:#06231b; --tint:#16332b;
+  --wing:#2f9c80; --brass:#f0b94a; --eye:#18211e;
+  --warn:#f0b94a; --warn-bg:#33290f; --ok:#7be0a8; --ok-bg:#12301f;
+  --danger:#ff8a80; --danger-bg:#3a1a17;
+  --bar:#58d6b0; --track:#26332f; --mask:#33423d;
+  --frame:#000000; --page:#080c0b; --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1614; --surface:#18211e; --surface2:#1f2a26; --border:#2a3733;
+    --text:#e6efeb; --muted:#9db0a9;
+    --primary:#58d6b0; --on-primary:#06231b; --tint:#16332b;
+    --wing:#2f9c80; --brass:#f0b94a; --eye:#18211e;
+    --warn:#f0b94a; --warn-bg:#33290f; --ok:#7be0a8; --ok-bg:#12301f;
+    --danger:#ff8a80; --danger-bg:#3a1a17;
+    --bar:#58d6b0; --track:#26332f; --mask:#33423d;
+    --frame:#000000; --page:#080c0b; --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+}
+/* ---------- Base ---------- */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--text);
+  font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+h1,h2,h3,h4,p{margin:0}
+a{color:var(--primary)}
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg.i.s{width:16px;height:16px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)} .small{font-size:13px} .tiny{font-size:12px}
+.right{text-align:right} .grow{flex:1;min-width:0} .nowrap{white-space:nowrap}
+.row{display:flex;align-items:center;gap:12px} .col{display:flex;flex-direction:column;gap:12px}
+.between{justify-content:space-between} .wrap{flex-wrap:wrap}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* sensitive values */
+.sens{border-radius:4px;transition:background .15s}
+html[data-hide="1"] .sens:not(.revealed){color:transparent!important;background:var(--mask);user-select:none}
+html[data-hide="1"] .sens:not(.revealed) *{visibility:hidden}
+/* ---------- Mockup page chrome ---------- */
+.mk-bar{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--border);
+  padding:10px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.mk-bar h1{font-size:18px}
+.mk-main{padding:24px 20px 80px;max-width:1280px;margin:0 auto}
+.mk-sec{margin-top:40px}
+.mk-sec>h2{font-size:22px}
+.mk-sec>p{color:var(--muted);max-width:75ch;margin-top:4px}
+.mk-frames{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-top:18px}
+.mk-cap{font-size:13px;color:var(--muted);margin:0 0 8px 6px}
+.mk-scroll{overflow-x:auto;max-width:100%;padding-bottom:6px}
+/* ---------- Device frames ---------- */
+.phone{width:410px;max-width:100%;min-height:860px;border:10px solid var(--frame);border-radius:46px;background:var(--bg);
+  overflow:hidden;display:flex;flex-direction:column;position:relative;box-shadow:var(--shadow)}
+.phone .status{height:30px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:6px 26px 0;font-size:12px;font-weight:600}
+.phone.fixed{height:960px}
+.desktop{width:1200px;border:1px solid var(--border);border-radius:12px;background:var(--bg);overflow:hidden;box-shadow:var(--shadow)}
+.desktop .chrome{height:38px;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 14px}
+.desktop .chrome i{width:11px;height:11px;border-radius:50%;background:var(--border)}
+.desktop .chrome .url{margin-left:14px;flex:1;max-width:420px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--muted);padding:3px 10px}
+.desktop .app{display:flex;min-height:700px}
+/* ---------- App shell ---------- */
+.top{flex:none;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 16px;background:var(--bg)}
+.top h3{font-size:20px;flex:1}
+.screen{flex:1;padding:8px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.tabs{flex:none;display:flex;background:var(--surface);border-top:1px solid var(--border);padding:4px 6px 14px}
+.tab{flex:1;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--muted);border-radius:10px}
+.tab.on{color:var(--primary);font-weight:600}
+.tab.fab span.c{width:48px;height:48px;border-radius:50%;background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center;margin-top:-18px;box-shadow:var(--shadow)}
+.side{width:224px;flex:none;background:var(--surface);border-right:1px solid var(--border);padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+.side .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;padding:4px 8px 16px}
+.side a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:8px;color:var(--text);text-decoration:none}
+.side a.on{background:var(--tint);color:var(--primary);font-weight:600}
+.side .sp{flex:1}
+.main{flex:1;min-width:0;padding:20px 24px 28px;display:flex;flex-direction:column;gap:16px}
+.main>.head{display:flex;align-items:center;gap:12px}
+.main>.head h3{font-size:22px;flex:1}
+.grid{display:grid;gap:16px}
+/* ---------- Components ---------- */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px}
+.card>h4{font-size:15px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card>h4 a{font-size:13px;font-weight:500;text-decoration:none}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);
+  font:inherit;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--primary)}
+.btn.block{width:100%} .btn.big{min-height:52px;font-size:17px}
+.ibtn{width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.ibtn .off{display:none}
+html[data-hide="1"] .ibtn.eye .on{display:none} html[data-hide="1"] .ibtn.eye .off{display:block}
+html[data-hide="1"] .ibtn.eye{color:var(--primary)}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--tint);color:var(--primary);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:14px;white-space:nowrap}
+.chip.on{background:var(--tint);border-color:var(--primary);color:var(--primary);font-weight:600}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.chips.tap .chip{min-height:44px;padding:0 14px}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--surface2);color:var(--muted)}
+.badge.warn{background:var(--warn-bg);color:var(--warn)} .badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.bad{background:var(--danger-bg);color:var(--danger)} .badge.pri{background:var(--tint);color:var(--primary)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px}
+.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums;line-height:1.2}
+.kpi span{font-size:12px;color:var(--muted)}
+.list{display:flex;flex-direction:column}
+.li{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 0;border-top:1px solid var(--border)}
+.li:first-child{border-top:0}
+.li .t{font-weight:600} .li .s{font-size:13px;color:var(--muted)}
+.meter{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;border-radius:3px;background:var(--bar)}
+.meter.low i{background:var(--brass)}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label,.lbl{font-size:13px;color:var(--muted);font-weight:500}
+.in{min-height:46px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:16px;padding:0 12px;display:flex;align-items:center;gap:8px;width:100%}
+.in.sel::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translateY(-3px)}
+.in.calc{background:var(--surface2);color:var(--muted)}
+.in.focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--tint)}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:15px;align-items:center}
+.dl dt{color:var(--muted);font-size:13px} .dl dd{margin:0;min-width:0}
+.stepper{display:flex;align-items:center;gap:12px}
+.stepper button{width:64px;height:64px;border-radius:16px;border:1px solid var(--border);background:var(--surface2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.stepper button svg{width:28px;height:28px}
+.stepper .v{flex:1;text-align:center;font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.stepper .v small{display:block;font-size:13px;font-weight:500;color:var(--muted);margin-top:4px}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.quick .btn{padding:0 4px;font-size:15px;min-height:48px}
+.note{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--tint);font-size:13px}
+.note.warn{background:var(--warn-bg);color:var(--warn)}
+.sticky{flex:none;background:var(--surface);border-top:1px solid var(--border);padding:10px 16px 18px;display:flex;align-items:center;gap:12px}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:96px;background:var(--surface);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);display:flex;flex-direction:column;padding:8px 16px 18px;gap:10px;overflow-y:auto}
+.sheet>*{flex:none}
+.sheet::before{content:"";width:40px;height:4px;border-radius:2px;background:var(--border);align-self:center;flex:none}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.opt{display:flex;gap:12px;align-items:center;min-height:60px;padding:10px 12px;border:1px solid var(--border);border-radius:12px}
+.opt.on{border-color:var(--primary);background:var(--tint)}
+.radio{width:22px;height:22px;border-radius:50%;border:2px solid var(--muted);flex:none}
+.opt.on .radio{border-color:var(--primary);background:radial-gradient(var(--primary) 45%,transparent 50%)}
+.boxno{min-width:52px;height:36px;border-radius:8px;border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;background:var(--surface2);flex:none}
+.empty .boxno,.empty .t{color:var(--muted);font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td b{white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.sel td{background:var(--tint)} tr.arch td{color:var(--muted)}
+tr.sum td{font-weight:700;background:var(--surface2)}
+tr.grp td{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:16px}
+.cell-in{display:inline-block;min-width:52px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums}
+.sub{display:block;font-size:12px;color:var(--muted)}
+.login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:24px 28px}
+.or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--border)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.seg span{min-height:44px;padding:0 14px;display:flex;align-items:center;font-size:14px}
+.seg .on{background:var(--tint);color:var(--primary);font-weight:600}
+</style>
+</head>
+<body>
+
+<!-- ---------- Icon sprite (inline SVG, no external assets) ---------- -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 64 64">
+    <path fill="var(--wing)" d="M33 30C29 17 19 8 5 5C7 18 16 29 29 35Z"/>
+    <path fill="var(--primary)" d="M46.6 16.2L62 13L48.6 21.6A8 8 0 0 1 48.8 26C47.5 38 37 46 24 49L9 59L13.5 46C17 34 24 24 33.5 18.5A8 8 0 0 1 46.6 16.2Z"/>
+    <path fill="var(--brass)" d="M34.5 27.5C39 30.5 44 30 48.3 27.5C47 34 42.5 39.5 36 43C37.5 38 37 32.5 34.5 27.5Z"/>
+    <circle cx="41.5" cy="20" r="1.8" fill="var(--eye)"/>
+  </symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-inv" viewBox="0 0 24 24"><path d="M4 5h16v4H4zM5 9v10h14V9M10 13h4"/></symbol>
+  <symbol id="i-ammo" viewBox="0 0 24 24"><path d="M5 20v-9c0-2 1-4 2-6 1 2 2 4 2 6v9zM15 20v-9c0-2 1-4 2-6 1 2 2 4 2 6v9zM5 16h4M15 16h4"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.600 3.500 5.500"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.500 5.200A9.500 9.500 0 0 1 12 5c6.500 0 10 7 10 7a17 17 0 0 1-3.200 4M6.300 6.800A16.500 16.500 0 0 0 2 12s3.500 7 10 7a9.600 9.600 0 0 0 4.300-1M9.900 9.900a3 3 0 0 0 4.200 4.200"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v.500"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M11 7H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+</svg>
+
+<header class="mk-bar">
+  <svg width="32" height="32"><use href="#logo"/></svg>
+  <h1 class="grow">Kalibri – UI-Mockups <span class="muted small" style="font-weight:400">(Demo-Daten)</span></h1>
+  <button class="btn" id="themeBtn" type="button">Darstellung: Auto</button>
+  <button class="btn" id="hideBtn" type="button"><svg class="i"><use href="#i-eyeoff"/></svg><span>Sensible Werte: verborgen</span></button>
+</header>
+
+<main class="mk-main">
+<p class="muted" style="max-width:80ch">Statische Entwürfe, keine echte App. Die beiden Schalter oben wirken auf alle Frames; das Augen-Symbol in jedem App-Kopf
+ist derselbe Schalter «Sensible Werte verbergen» (Seriennummern, Preise, Beträge). Alle Daten sind erfunden.</p>
+
+<!-- ================= 6 · Sign-in + 1 · Dashboard (phone) ================= -->
+<section class="mk-sec">
+  <h2>1 · Anmeldung und Übersicht</h2>
+  <p>Ohne Anmeldung ist nichts sichtbar. Die Übersicht beantwortet am Handy drei Fragen: Was habe ich noch, was soll ich zuerst verbrauchen, was habe ich zuletzt geschossen.</p>
+  <div class="mk-frames">
+
+    <div><p class="mk-cap">Anmeldung (lokal + optional SSO)</p>
+    <div class="phone">
+      <div class="status"><span>09:41</span><span>LTE</span></div>
+      <div class="login">
+        <div style="text-align:center">
+          <svg width="88" height="88"><use href="#logo"/></svg>
+          <h3 style="font-size:30px;margin-top:6px">Kalibri</h3>
+          <p class="muted">Dein Bestand. Schuss für Schuss.</p>
+        </div>
+        <div class="field"><label>Benutzername</label><div class="in">reto</div></div>
+        <div class="field"><label>Passwort</label><div class="in focus">••••••••••••<span style="margin-left:auto" class="muted"><svg class="i"><use href="#i-eye"/></svg></span></div></div>
+        <span class="btn pri big block">Anmelden</span>
+        <div class="or">oder</div>
+        <span class="btn big block"><svg class="i"><use href="#i-key"/></svg>Mit SSO anmelden</span>
+        <p class="small muted" style="text-align:center">Privates System. Keine Registrierung – Zugang nur auf Einladung.<br>Nach dem Passwort folgt der 6-stellige Code, falls 2FA aktiv ist.</p>
+        <div style="text-align:center"><span class="seg"><span class="on">Deutsch</span><span>English</span></span></div>
+      </div>
+    </div></div>
+
+    <div><p class="mk-cap">Übersicht</p>
+    <div class="phone">
+      <div class="status"><span>09:41</span><span>LTE</span></div>
+      <div class="top"><h3>Übersicht</h3>
+        <button class="ibtn eye" type="button" aria-label="Sensible Werte verbergen"><svg class="i on"><use href="#i-eye"/></svg><svg class="i off"><use href="#i-eyeoff"/></svg></button>
+        <span class="avatar">RM</span></div>
+      <div class="screen">
+        <span class="btn pri big block"><svg class="i"><use href="#i-target"/></svg>Schiessen erfassen</span>
+        <div class="kpis">
+          <div class="kpi"><b>614</b><span>Schuss an Lager</span></div>
+          <div class="kpi"><b>1'846</b><span>Schuss 2026</span></div>
+          <div class="kpi"><b><span class="sens">412.60</span></b><span>Lagerwert CHF</span></div>
+        </div>
+        <div class="card"><h4>Bestand pro Kaliber <a href="#">Alle</a></h4>
+          <div class="list">
+            <div class="li"><div class="grow"><div class="row between"><span class="t">9mm Para</span><span class="num">350 <span class="muted small">· 8 Sch.</span></span></div><div class="meter"><i style="width:100%"></i></div></div></div>
+            <div class="li"><div class="grow"><div class="row between"><span class="t">7.5×55 (GP11)</span><span class="num">120 <span class="muted small">· 12 Sch.</span></span></div><div class="meter"><i style="width:34%"></i></div></div></div>
+            <div class="li"><div class="grow"><div class="row between"><span class="t">6.35mm / .25 Auto</span><span class="num">100 <span class="muted small">· 2 Sch.</span></span></div><div class="meter"><i style="width:29%"></i></div></div></div>
+            <div class="li"><div class="grow"><div class="row between"><span class="t">.30-06</span><span class="num">34 <span class="muted small">· 1 Sch.</span></span></div><div class="meter"><i style="width:10%"></i></div></div></div>
+            <div class="li"><div class="grow"><div class="row between"><span class="t">.223 Rem <span class="badge warn"><svg class="i s"><use href="#i-alert"/></svg>Tief · min. 100</span></span><span class="num">10 <span class="muted small">· 1 Sch.</span></span></div><div class="meter low"><i style="width:3%"></i></div></div></div>
+            <div class="li"><div class="grow"><div class="row between"><span class="t">12/70 <span class="badge bad"><svg class="i s"><use href="#i-alert"/></svg>Leer</span></span><span class="num">0</span></div><div class="meter"><i style="width:0"></i></div></div></div>
+          </div>
+        </div>
+        <div class="card"><h4>Zuerst verbrauchen <span class="muted small" style="font-weight:400">älteste Schachteln</span></h4>
+          <div class="list">
+            <div class="li"><span class="boxno">Nr. 3</span><div class="grow"><div class="t ell">NORMA 9mm Para</div><div class="s">gekauft 13.08.2022 · angebrochen</div></div><span class="num">22/50</span></div>
+            <div class="li"><span class="boxno">Nr. 1</span><div class="grow"><div class="t ell">S&amp;B .30-06 147gr</div><div class="s">gekauft 22.07.2023 · angebrochen</div></div><span class="num">34/50</span></div>
+            <div class="li"><span class="boxno">Nr. 2</span><div class="grow"><div class="t ell">SWISS P .223 Rem</div><div class="s">gekauft 04.05.2024 · angebrochen</div></div><span class="num">10/50</span></div>
+          </div>
+        </div>
+        <div class="card"><h4>Letzte Schiessen <a href="#">Alle</a></h4>
+          <div class="list">
+            <div class="li"><div class="grow"><div class="t">Sa, 19.12.2026 · Schiessanlage Talboden</div><div class="s">Halle A · 3 Waffen · Anlass «Weihnachtsschiessen»</div></div><span class="num t">161</span></div>
+            <div class="li"><div class="grow"><div class="t">So, 08.11.2026 · SG Seewil</div><div class="s">300 m · Stgw 57</div></div><span class="num t">48</span></div>
+          </div>
+        </div>
+        <div class="card"><h4>Schuss pro Waffe <span class="seg tiny"><span class="on" style="min-height:28px;padding:0 10px">2026</span><span style="min-height:28px;padding:0 10px">Total</span></span></h4>
+          <div class="list">
+            <div class="li"><div class="grow"><div class="row between"><span class="t">Glock 17 Gen 5</span><span class="num">1'050</span></div><div class="meter"><i style="width:100%"></i></div></div></div>
+            <div class="li"><div class="grow"><div class="row between"><span class="t">Stgw 57</span><span class="num">412</span></div><div class="meter"><i style="width:39%"></i></div></div></div>
+            <div class="li"><div class="grow"><div class="row between"><span class="t">Beretta 686 Silver Pigeon</span><span class="num">318</span></div><div class="meter"><i style="width:30%"></i></div></div></div>
+            <div class="li"><div class="grow"><div class="row between"><span class="t">Barnett XP 400</span><span class="num">66</span></div><div class="meter"><i style="width:6%"></i></div></div></div>
+          </div>
+        </div>
+      </div>
+      <nav class="tabs">
+        <span class="tab on"><svg class="i"><use href="#i-home"/></svg>Übersicht</span>
+        <span class="tab"><svg class="i"><use href="#i-inv"/></svg>Inventar</span>
+        <span class="tab fab"><span class="c"><svg class="i"><use href="#i-plus"/></svg></span>Schiessen</span>
+        <span class="tab"><svg class="i"><use href="#i-ammo"/></svg>Munition</span>
+        <span class="tab"><svg class="i"><use href="#i-users"/></svg>Anlässe</span>
+      </nav>
+    </div></div>
+  </div>
+
+  <p class="mk-cap" style="margin-top:28px">Übersicht am Desktop</p>
+  <div class="mk-scroll"><div class="desktop">
+    <div class="chrome"><i></i><i></i><i></i><span class="url">https://kalibri.example.home/</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="brand"><svg width="32" height="32"><use href="#logo"/></svg>Kalibri</div>
+        <a class="on" href="#"><svg class="i"><use href="#i-home"/></svg>Übersicht</a>
+        <a href="#"><svg class="i"><use href="#i-inv"/></svg>Inventar</a>
+        <a href="#"><svg class="i"><use href="#i-ammo"/></svg>Munition</a>
+        <a href="#"><svg class="i"><use href="#i-target"/></svg>Schiessen</a>
+        <a href="#"><svg class="i"><use href="#i-users"/></svg>Anlässe</a>
+        <span class="sp"></span>
+        <a href="#"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</a>
+        <a href="#"><span class="avatar" style="width:28px;height:28px;font-size:12px">RM</span>Reto</a>
+      </aside>
+      <div class="main">
+        <div class="head"><h3>Übersicht</h3>
+          <button class="btn eye-l" type="button" data-hide-toggle><svg class="i"><use href="#i-eyeoff"/></svg>Sensible Werte</button>
+          <span class="btn pri"><svg class="i"><use href="#i-target"/></svg>Schiessen erfassen</span></div>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr)">
+          <div class="kpi"><b>614</b><span>Schuss an Lager · 25 Schachteln</span></div>
+          <div class="kpi"><b>1'846</b><span>Schuss 2026 · 14 Schiessen</span></div>
+          <div class="kpi"><b>CHF <span class="sens">412.60</span></b><span>Lagerwert Munition</span></div>
+          <div class="kpi"><b>23</b><span>Gegenstände im Inventar · 2 verkauft</span></div>
+        </div>
+        <div class="grid" style="grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)">
+          <div class="card"><h4>Bestand pro Kaliber <a href="#">Mindestbestände anpassen</a></h4>
+            <table>
+              <tr><th>Kaliber</th><th style="width:38%">Bestand</th><th class="n">Schuss</th><th class="n">Schachteln</th><th>Hinweis</th></tr>
+              <tr><td><b>9mm Para</b></td><td><div class="meter" style="margin:0"><i style="width:100%"></i></div></td><td class="n">350</td><td class="n">8</td><td></td></tr>
+              <tr><td><b>7.5×55 (GP11)</b></td><td><div class="meter" style="margin:0"><i style="width:34%"></i></div></td><td class="n">120</td><td class="n">12</td><td></td></tr>
+              <tr><td><b>6.35mm / .25 Auto</b></td><td><div class="meter" style="margin:0"><i style="width:29%"></i></div></td><td class="n">100</td><td class="n">2</td><td></td></tr>
+              <tr><td><b>.30-06</b></td><td><div class="meter" style="margin:0"><i style="width:10%"></i></div></td><td class="n">34</td><td class="n">1</td><td></td></tr>
+              <tr><td><b>.223 Rem</b></td><td><div class="meter low" style="margin:0"><i style="width:3%"></i></div></td><td class="n">10</td><td class="n">1</td><td><span class="badge warn"><svg class="i s"><use href="#i-alert"/></svg>Tief · min. 100</span></td></tr>
+              <tr><td><b>12/70</b></td><td><div class="meter" style="margin:0"><i style="width:0"></i></div></td><td class="n">0</td><td class="n">0</td><td><span class="badge bad"><svg class="i s"><use href="#i-alert"/></svg>Leer</span></td></tr>
+              <tr><td><b>Bolzen 20 Zoll</b></td><td><div class="meter" style="margin:0"><i style="width:1.5%"></i></div></td><td class="n">5</td><td class="n">3</td><td></td></tr>
+            </table>
+          </div>
+          <div class="card"><h4>Schuss pro Waffe <span class="seg tiny"><span class="on" style="min-height:28px;padding:0 10px">2026</span><span style="min-height:28px;padding:0 10px">Total</span></span></h4>
+            <table>
+              <tr><th>Waffe</th><th style="width:36%"></th><th class="n">2026</th><th class="n">Total</th><th>Zuletzt</th></tr>
+              <tr><td><b>Glock 17 Gen 5</b></td><td><div class="meter" style="margin:0"><i style="width:100%"></i></div></td><td class="n">1'050</td><td class="n">2'450</td><td class="nowrap">19.12.2026</td></tr>
+              <tr><td><b>Stgw 57</b></td><td><div class="meter" style="margin:0"><i style="width:39%"></i></div></td><td class="n">412</td><td class="n">684</td><td class="nowrap">08.11.2026</td></tr>
+              <tr><td><b>Beretta 686</b></td><td><div class="meter" style="margin:0"><i style="width:30%"></i></div></td><td class="n">318</td><td class="n">341</td><td class="nowrap">03.10.2026</td></tr>
+              <tr><td><b>Barnett XP 400</b></td><td><div class="meter" style="margin:0"><i style="width:6%"></i></div></td><td class="n">66</td><td class="n">112</td><td class="nowrap">15.08.2026</td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="grid" style="grid-template-columns:1fr 1fr">
+          <div class="card"><h4>Zuerst verbrauchen (älteste Schachteln) <a href="#">Munition</a></h4>
+            <table>
+              <tr><th>Nr.</th><th>Munition</th><th>Gekauft</th><th class="n">Übrig</th></tr>
+              <tr><td><span class="boxno">Nr. 3</span></td><td><b>NORMA 9mm Para</b><span class="sub">Range &amp; Training VM 8,0g/124gr</span></td><td class="nowrap">13.08.2022</td><td class="n">22 / 50</td></tr>
+              <tr><td><span class="boxno">Nr. 1</span></td><td><b>Sellier &amp; Bellot .30-06</b><span class="sub">Springfield 147grs/9.55g</span></td><td class="nowrap">22.07.2023</td><td class="n">34 / 50</td></tr>
+              <tr><td><span class="boxno">Nr. 2</span></td><td><b>SWISS P .223 Rem</b><span class="sub">DS-1 · 3,6g · 55gr · FMJ</span></td><td class="nowrap">04.05.2024</td><td class="n">10 / 50</td></tr>
+            </table>
+          </div>
+          <div class="card"><h4>Letzte Schiessen <a href="#">Alle</a></h4>
+            <table>
+              <tr><th>Datum</th><th>Ort · Anlage</th><th>Waffen</th><th class="n">Schuss</th></tr>
+              <tr><td class="nowrap">19.12.2026</td><td><b>Schiessanlage Talboden</b> · Halle A<span class="sub">Anlass «Weihnachtsschiessen» · abgerechnet</span></td><td>3</td><td class="n">161</td></tr>
+              <tr><td class="nowrap">08.11.2026</td><td><b>SG Seewil</b> · 300 m</td><td>1</td><td class="n">48</td></tr>
+              <tr><td class="nowrap">03.10.2026</td><td><b>Schiessanlage Talboden</b> · Halle A<span class="sub">inkl. 24 Schuss Fremdmunition</span></td><td>2</td><td class="n">98</td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- ================= 2 · Inventory ================= -->
+<section class="mk-sec">
+  <h2>2 · Inventar: Liste und Detail</h2>
+  <p>Am Desktop Tabelle links, Detail rechts. Zubehör hängt am Gegenstand; Zubehör mit eigener Seriennummer (z.&nbsp;B. Schalldämpfer) ist ein eigener Inventareintrag und nur verknüpft. Verkauftes wird archiviert, nicht gelöscht – die Schusszahlen bleiben.</p>
+  <div class="mk-frames">
+    <div class="mk-scroll"><p class="mk-cap">Inventar am Desktop</p><div class="desktop">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">https://kalibri.example.home/inventar</span></div>
+      <div class="app">
+        <aside class="side">
+          <div class="brand"><svg width="32" height="32"><use href="#logo"/></svg>Kalibri</div>
+          <a href="#"><svg class="i"><use href="#i-home"/></svg>Übersicht</a>
+          <a class="on" href="#"><svg class="i"><use href="#i-inv"/></svg>Inventar</a>
+          <a href="#"><svg class="i"><use href="#i-ammo"/></svg>Munition</a>
+          <a href="#"><svg class="i"><use href="#i-target"/></svg>Schiessen</a>
+          <a href="#"><svg class="i"><use href="#i-users"/></svg>Anlässe</a>
+          <span class="sp"></span>
+          <a href="#"><svg class="i"><use href="#i-gear"/></svg>Einstellungen</a>
+        </aside>
+        <div class="main">
+          <div class="head"><h3>Inventar</h3>
+            <div class="in" style="width:220px;min-height:44px"><svg class="i muted"><use href="#i-search"/></svg><span class="muted">Suchen…</span></div>
+            <button class="btn" type="button" data-hide-toggle><svg class="i"><use href="#i-eyeoff"/></svg>Sensible Werte</button>
+            <span class="btn pri"><svg class="i"><use href="#i-plus"/></svg>Gegenstand</span></div>
+          <div class="chips"><span class="chip on">Alle 23</span><span class="chip">Schusswaffen 9</span><span class="chip">Messer 7</span><span class="chip">Schwerter 2</span><span class="chip">Werkzeug 3</span><span class="chip">Zubehör 2</span><span class="chip" style="margin-left:auto">Archiv anzeigen ✓</span></div>
+          <div class="grid" style="grid-template-columns:minmax(0,1fr) 320px;align-items:start">
+            <div class="card" style="padding:4px 6px">
+              <table>
+                <tr><th>Art · Unterklasse</th><th>Hersteller · Modell</th><th>Kaliber</th><th>Seriennr.</th><th class="n">Bezahlt CHF</th><th>Status</th></tr>
+                <tr class="sel"><td>Schusswaffe<span class="sub">Pistole</span></td><td><b>GLOCK</b> Glock 17 Gen 5<span class="sub">3 Zubehörteile</span></td><td>9mm Para</td><td><span class="sens num">XYZ12345</span></td><td class="n"><span class="sens">850.00</span></td><td><span class="badge ok">Aktiv</span></td></tr>
+                <tr><td>Schusswaffe<span class="sub">Schalldämpfer</span></td><td><b>Acheron Corp</b> APS E2<span class="sub">montiert an Glock 17 Gen 5</span></td><td>9mm Para</td><td><span class="sens num">XYZ12345</span></td><td class="n"><span class="sens">595.00</span></td><td><span class="badge ok">Aktiv</span></td></tr>
+                <tr><td>Schusswaffe<span class="sub">Armbrust</span></td><td><b>Barnett</b> XP 400<span class="sub">1 Zubehörteil</span></td><td>Bolzen 20"</td><td><span class="sens num">XYZ12345</span></td><td class="n"><span class="sens">950.00</span></td><td><span class="badge ok">Aktiv</span></td></tr>
+                <tr><td>Schusswaffe<span class="sub">Armbrustpistole</span></td><td><b>Man Kung</b> Alligator</td><td>–</td><td><span class="sens num">XYZ12345</span></td><td class="n"><span class="sens">69.90</span></td><td><span class="badge ok">Aktiv</span></td></tr>
+                <tr class="arch"><td>Schusswaffe<span class="sub">Pistole</span></td><td><b>Beretta</b> 92X Performance OR<span class="sub">verkauft 14.03.2026 · 1'239 Schuss</span></td><td>9mm Para</td><td><span class="sens num">XYZ12345</span></td><td class="n"><span class="sens">1'490.00</span></td><td><span class="badge">Verkauft</span></td></tr>
+                <tr><td>Messer<span class="sub">Fixed Blade</span></td><td><b>GERBER</b> Bear Grylls Ultimate Survivor</td><td>–</td><td><span class="sens num">XYZ12345</span></td><td class="n"><span class="sens">50.00</span></td><td><span class="badge ok">Aktiv</span></td></tr>
+                <tr><td>Messer<span class="sub">Taschenmesser</span></td><td><b>Victorinox</b> Ranger Grip 178</td><td>–</td><td class="muted">–</td><td class="n"><span class="sens">70.00</span></td><td><span class="badge ok">Aktiv</span></td></tr>
+                <tr><td>Werkzeug<span class="sub">Multitool</span></td><td><b>Leatherman</b> Surge</td><td>–</td><td class="muted">–</td><td class="n"><span class="sens">178.00</span></td><td><span class="badge ok">Aktiv</span></td></tr>
+              </table>
+            </div>
+            <div class="card col">
+              <div class="row"><div class="grow"><h4 style="margin:0;font-size:18px">Glock 17 Gen 5</h4><span class="small muted">Schusswaffe · Pistole · 9mm Para</span></div><span class="badge ok">Aktiv</span></div>
+              <dl class="dl">
+                <dt>Hersteller</dt><dd>GLOCK</dd>
+                <dt>Seriennr.</dt><dd><span class="sens num">XYZ12345</span></dd>
+                <dt>Katalogpreis</dt><dd class="num">CHF <span class="sens">899.00</span></dd>
+                <dt>Bezahlt</dt><dd class="num">CHF <span class="sens">850.00</span></dd>
+                <dt>Kaufort</dt><dd>Jagd &amp; Sport Muster</dd>
+                <dt>Schusszahl</dt><dd class="num"><b>2'450</b> · zuletzt 19.12.</dd>
+              </dl>
+              <div><div class="lbl" style="margin-bottom:4px">Zubehör</div>
+                <div class="list">
+                  <div class="li"><div class="grow"><div class="t">3× Magazin 17 Schuss</div><div class="s">im Lieferumfang</div></div></div>
+                  <div class="li"><div class="grow"><div class="t">Acheron Corp APS E2</div><div class="s">Schalldämpfer · eigener Eintrag</div></div><span class="num small">CHF <span class="sens">595.00</span></span></div>
+                  <div class="li"><div class="grow"><div class="t">Leuchtpunktvisier 3.5 MOA</div><div class="s">montiert seit 02.2024</div></div><span class="num small">CHF <span class="sens">329.00</span></span></div>
+                </div>
+              </div>
+              <div class="row"><span class="btn grow">Bearbeiten</span><span class="btn">Verkauft…</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+
+    <div><p class="mk-cap">Detail am Handy (Seriennummer einzeln aufdeckbar)</p>
+    <div class="phone">
+      <div class="status"><span>09:41</span><span>LTE</span></div>
+      <div class="top"><span class="ibtn" style="transform:rotate(180deg)"><svg class="i"><use href="#i-chev"/></svg></span><h3>Glock 17 Gen 5</h3>
+        <button class="ibtn eye" type="button" aria-label="Sensible Werte verbergen"><svg class="i on"><use href="#i-eye"/></svg><svg class="i off"><use href="#i-eyeoff"/></svg></button></div>
+      <div class="screen">
+        <div class="row wrap" style="gap:8px"><span class="badge pri">Schusswaffe</span><span class="badge pri">Pistole</span><span class="badge pri">9mm Para</span><span class="badge ok">Aktiv</span></div>
+        <div class="kpis" style="grid-template-columns:1fr 1fr"><div class="kpi"><b>2'450</b><span>Schuss total</span></div><div class="kpi"><b>1'050</b><span>Schuss 2026 · zuletzt 19.12.</span></div></div>
+        <div class="card"><h4>Angaben</h4>
+          <dl class="dl">
+            <dt>Hersteller</dt><dd>GLOCK</dd>
+            <dt>Seriennummer</dt><dd class="row between"><span class="sens num" id="ser">XYZ12345</span><button class="btn ghost" style="min-height:44px;padding:0 8px" type="button" id="serBtn">Anzeigen</button></dd>
+            <dt>Katalogpreis</dt><dd class="num">CHF <span class="sens">899.00</span></dd>
+            <dt>Bezahlt</dt><dd class="num">CHF <span class="sens">850.00</span></dd>
+            <dt>Kaufdatum</dt><dd>13.08.2022</dd>
+            <dt>Kaufort</dt><dd>Jagd &amp; Sport Muster</dd>
+            <dt>Link</dt><dd><a href="#">shop.example.ch</a></dd>
+            <dt>Bemerkung</dt><dd>3× Magazin, Koffer</dd>
+          </dl>
+        </div>
+        <div class="card"><h4>Zubehör <a href="#">+ Hinzufügen</a></h4>
+          <div class="list">
+            <div class="li"><div class="grow"><div class="t">3× Magazin 17 Schuss</div><div class="s">im Lieferumfang</div></div></div>
+            <div class="li"><div class="grow"><div class="t">Acheron Corp APS E2</div><div class="s">Schalldämpfer · eigener Inventareintrag</div></div><span class="num small">CHF <span class="sens">595.00</span></span><svg class="i muted"><use href="#i-chev"/></svg></div>
+            <div class="li"><div class="grow"><div class="t">Leuchtpunktvisier 3.5 MOA</div><div class="s">montiert seit 02.2024</div></div><span class="num small">CHF <span class="sens">329.00</span></span></div>
+            <div class="li"><div class="grow"><b>Wert inkl. Zubehör</b></div><b class="num">CHF <span class="sens">1'774.00</span></b></div>
+          </div>
+        </div>
+        <div class="card"><h4>Dokumente <span class="badge">optional</span></h4>
+          <div class="li"><svg class="i muted"><use href="#i-doc"/></svg><div class="grow"><div class="t">Kaufvertrag.pdf</div><div class="s">verschlüsselt abgelegt · 212 kB</div></div></div>
+        </div>
+        <div class="card"><h4>Letzte Einsätze <a href="#">Alle</a></h4>
+          <div class="list">
+            <div class="li"><div class="grow"><div class="t">19.12.2026 · Schiessanlage Talboden</div><div class="s">NORMA 9mm Para · Nr. 2, 3</div></div><span class="num t">50</span></div>
+            <div class="li"><div class="grow"><div class="t">03.10.2026 · Schiessanlage Talboden</div><div class="s">S&amp;B 9mm Para · Nr. 63</div></div><span class="num t">74</span></div>
+          </div>
+        </div>
+        <div class="row"><span class="btn grow">Bearbeiten</span><span class="btn grow">Als verkauft markieren…</span></div>
+      </div>
+      <nav class="tabs">
+        <span class="tab"><svg class="i"><use href="#i-home"/></svg>Übersicht</span>
+        <span class="tab on"><svg class="i"><use href="#i-inv"/></svg>Inventar</span>
+        <span class="tab fab"><span class="c"><svg class="i"><use href="#i-plus"/></svg></span>Schiessen</span>
+        <span class="tab"><svg class="i"><use href="#i-ammo"/></svg>Munition</span>
+        <span class="tab"><svg class="i"><use href="#i-users"/></svg>Anlässe</span>
+      </nav>
+    </div></div>
+  </div>
+</section>
+
+<!-- ================= 3 · Ammo ================= -->
+<section class="mk-sec">
+  <h2>3 · Munition: Schachteln und Kauf erfassen</h2>
+  <p>Schachteln sind nach Marke + Kaliber gruppiert und innerhalb der Gruppe aufsteigend nummeriert – genau wie auf den Schachteln im Schrank. Ein Kauf von N Schachteln erzeugt N Einträge mit fortlaufenden Nummern.</p>
+  <div class="mk-frames">
+    <div><p class="mk-cap">Munition am Handy</p>
+    <div class="phone">
+      <div class="status"><span>09:41</span><span>LTE</span></div>
+      <div class="top"><h3>Munition</h3>
+        <button class="ibtn eye" type="button" aria-label="Sensible Werte verbergen"><svg class="i on"><use href="#i-eye"/></svg><svg class="i off"><use href="#i-eyeoff"/></svg></button>
+        <span class="ibtn"><svg class="i"><use href="#i-search"/></svg></span></div>
+      <div class="screen">
+        <div class="chips tap"><span class="chip on">Alle</span><span class="chip">Pistole</span><span class="chip">Gewehr</span><span class="chip">Schrot</span><span class="chip">Flintenlauf</span><span class="chip">Bolzen</span></div>
+        <div class="row between small"><span class="muted">614 Schuss · 25 Schachteln mit Bestand</span><span class="row" style="gap:6px">Leere zeigen <span style="width:44px;height:26px;border-radius:13px;background:var(--primary);display:inline-flex;align-items:center;justify-content:flex-end;padding:3px"><i style="width:20px;height:20px;border-radius:50%;background:var(--on-primary)"></i></span></span></div>
+
+        <div class="card">
+          <div class="row between"><div class="grow"><div style="font-weight:700">NORMA · 9mm Para/Luger</div><div class="small muted ell">Range &amp; Training VM 8,0g/124gr · Pistolenpatrone</div></div><div class="right"><b class="num">72</b><div class="tiny muted">Schuss</div></div></div>
+          <div class="list" style="margin-top:8px">
+            <div class="li empty"><span class="boxno">Nr. 1</span><div class="grow"><div class="t">leer</div><div class="s">13.08.2022 · Jagd &amp; Sport</div></div><span class="num muted">0/50</span></div>
+            <div class="li empty"><span class="boxno">Nr. 2</span><div class="grow"><div class="t">leer</div><div class="s">13.08.2022 · Jagd &amp; Sport</div></div><span class="num muted">0/50</span></div>
+            <div class="li"><span class="boxno">Nr. 3</span><div class="grow"><div class="row" style="gap:6px"><span class="t">angebrochen</span><span class="badge pri"><svg class="i s"><use href="#i-clock"/></svg>älteste</span></div><div class="meter"><i style="width:44%"></i></div><div class="s">13.08.2022 · CHF <span class="sens">0.40</span>/Schuss</div></div><span class="num t">22/50</span></div>
+            <div class="li"><span class="boxno">Nr. 4</span><div class="grow"><div class="t">voll</div><div class="meter"><i style="width:100%"></i></div><div class="s">02.03.2024 · CHF <span class="sens">0.44</span>/Schuss</div></div><span class="num t">50/50</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row between"><div class="grow"><div style="font-weight:700">Sellier &amp; Bellot · 6.35mm / .25 Auto</div><div class="small muted ell">3.2g/50gr · Pistolenpatrone · Art.-Nr. 14020</div></div><div class="right"><b class="num">100</b><div class="tiny muted">Schuss</div></div></div>
+          <div class="list" style="margin-top:8px">
+            <div class="li"><span class="boxno">Nr. 1</span><div class="grow"><div class="t">voll</div><div class="meter"><i style="width:100%"></i></div><div class="s">19.12.2026 · CHF <span class="sens">0.72</span>/Schuss</div></div><span class="num t">50/50</span></div>
+            <div class="li"><span class="boxno">Nr. 2</span><div class="grow"><div class="t">voll</div><div class="meter"><i style="width:100%"></i></div><div class="s">19.12.2026 · CHF <span class="sens">0.72</span>/Schuss</div></div><span class="num t">50/50</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row between"><div class="grow"><div style="font-weight:700">SWISS P · .223 Rem <span class="badge warn"><svg class="i s"><use href="#i-alert"/></svg>Tief</span></div><div class="small muted ell">DS-1 · 3,6g · 55gr · FMJ · Gewehrpatrone</div></div><div class="right"><b class="num">10</b><div class="tiny muted">Schuss</div></div></div>
+          <div class="list" style="margin-top:8px">
+            <div class="li empty"><span class="boxno">Nr. 1</span><div class="grow"><div class="t">leer</div><div class="s">04.05.2024</div></div><span class="num muted">0/50</span></div>
+            <div class="li"><span class="boxno">Nr. 2</span><div class="grow"><div class="t">angebrochen</div><div class="meter low"><i style="width:20%"></i></div><div class="s">04.05.2024 · CHF <span class="sens">0.53</span>/Schuss</div></div><span class="num t">10/50</span></div>
+          </div>
+        </div>
+        <span class="btn pri big block"><svg class="i"><use href="#i-plus"/></svg>Kauf erfassen</span>
+      </div>
+      <nav class="tabs">
+        <span class="tab"><svg class="i"><use href="#i-home"/></svg>Übersicht</span>
+        <span class="tab"><svg class="i"><use href="#i-inv"/></svg>Inventar</span>
+        <span class="tab fab"><span class="c"><svg class="i"><use href="#i-plus"/></svg></span>Schiessen</span>
+        <span class="tab on"><svg class="i"><use href="#i-ammo"/></svg>Munition</span>
+        <span class="tab"><svg class="i"><use href="#i-users"/></svg>Anlässe</span>
+      </nav>
+    </div></div>
+
+    <div class="mk-scroll"><p class="mk-cap">Kauf von N Schachteln erfassen (Desktop)</p><div class="desktop" style="width:760px">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">https://kalibri.example.home/munition/kauf</span></div>
+      <div class="main">
+        <div class="head"><h3>Kauf erfassen</h3><span class="btn ghost">Abbrechen</span></div>
+        <div class="card col">
+          <div class="field"><label>Munitionssorte</label><div class="in sel"><b>Sellier &amp; Bellot · 6.35mm / .25 Auto</b>&nbsp;<span class="muted">– 3.2g/50gr</span></div><span class="tiny muted">Bestehende Sorte wählen oder <a href="#">neue Sorte anlegen</a> (Art, Kaliber, Marke, Beschreibung).</span></div>
+          <div class="f3">
+            <div class="field"><label>Art</label><div class="in calc">Pistolenpatrone</div></div>
+            <div class="field"><label>Kaliber</label><div class="in calc">6.35mm / .25 Auto</div></div>
+            <div class="field"><label>Marke</label><div class="in calc">Sellier &amp; Bellot</div></div>
+          </div>
+          <div class="f3">
+            <div class="field"><label>Anzahl Schachteln</label><div class="in focus num">4</div></div>
+            <div class="field"><label>Schuss pro Schachtel</label><div class="in num">50</div></div>
+            <div class="field"><label>Kaufdatum</label><div class="in num">26.12.2026</div></div>
+          </div>
+          <div class="f3">
+            <div class="field"><label>Preis pro Schachtel (CHF)</label><div class="in num"><span class="sens">36.00</span></div></div>
+            <div class="field"><label>Preis total (CHF)</label><div class="in calc num"><span class="sens">144.00</span></div></div>
+            <div class="field"><label>Preis pro Schuss (CHF)</label><div class="in calc num"><span class="sens">0.72</span></div></div>
+          </div>
+          <div class="f3">
+            <div class="field"><label>Kaufort</label><div class="in sel">Jagd &amp; Sport Muster</div></div>
+            <div class="field"><label>Art.-Nr.</label><div class="in num">14020</div></div>
+            <div class="field"><label>Link</label><div class="in"><span class="ell muted">https://shop.example.ch/sellier-…</span></div></div>
+          </div>
+          <div class="field"><label>Bemerkung</label><div class="in muted">optional</div></div>
+          <div class="note"><svg class="i s" style="margin-top:2px"><use href="#i-check"/></svg><div><b>Es werden 4 Schachteln angelegt: Nr. 3, 4, 5, 6</b><br>Bisher höchste Nummer für Sellier &amp; Bellot · 6.35mm / .25 Auto: Nr. 2. Nummern auf die Schachteln schreiben.</div></div>
+          <div class="row" style="justify-content:flex-end"><span class="btn">Speichern und weiteren Kauf</span><span class="btn pri">4 Schachteln speichern</span></div>
+        </div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ================= 4 · Range session ================= -->
+<section class="mk-sec">
+  <h2>4 · Schiessen erfassen (Handy, am Stand)</h2>
+  <p>Mit einer Hand bedienbar: Waffe wählen, Munition wird vorgeschlagen (älteste angebrochene Schachtel im passenden Kaliber), Anzahl mit grossen Tasten. Reicht eine Schachtel nicht, wird automatisch aus der nächsten abgebucht. Fremdmunition zählt für die Waffe, aber nicht für den Bestand.</p>
+  <div class="mk-frames">
+    <div><p class="mk-cap">Zeilen erfassen</p>
+    <div class="phone">
+      <div class="status"><span>14:12</span><span>kein Netz</span></div>
+      <div class="top"><span class="ibtn"><svg class="i"><use href="#i-x"/></svg></span><h3>Schiessen erfassen</h3><span class="badge">Entwurf gesichert</span></div>
+      <div class="screen">
+        <div class="f2">
+          <div class="field"><label>Datum</label><div class="in sel num">Heute, 26.12.</div></div>
+          <div class="field"><label>Ort · Anlage</label><div class="in sel"><span class="ell">Schiessanlage Talboden · Halle A</span></div></div>
+        </div>
+
+        <div class="card col" style="border-color:var(--primary)">
+          <div class="row between"><span class="lbl">Zeile 1</span><span class="small muted">Entfernen</span></div>
+          <div class="field"><label>Waffe</label><div class="in sel"><b>Glock 17 Gen 5</b>&nbsp;<span class="muted">· 9mm Para</span></div></div>
+          <div class="field"><label>Munition</label><div class="in sel" style="min-height:56px"><span class="boxno">Nr. 3</span><span class="grow"><b class="ell" style="display:block">NORMA 9mm Para</b><span class="tiny muted">22 übrig · älteste Schachtel</span></span></div></div>
+          <div class="stepper">
+            <button type="button" aria-label="Minus 1"><svg class="i"><use href="#i-minus"/></svg></button>
+            <div class="v">50<small>Schuss</small></div>
+            <button type="button" aria-label="Plus 1"><svg class="i"><use href="#i-plus"/></svg></button>
+          </div>
+          <div class="quick"><span class="btn">+5</span><span class="btn">+10</span><span class="btn">+17<span class="tiny muted">&nbsp;Mag.</span></span><span class="btn">+50</span></div>
+          <div class="note"><svg class="i s" style="margin-top:2px"><use href="#i-ammo"/></svg><div>Abbuchung: <b>22 aus Nr. 3</b> (danach leer) und <b>28 aus Nr. 4</b>.</div></div>
+        </div>
+
+        <div class="card">
+          <div class="row between"><span class="lbl">Zeile 2</span><span class="badge warn">Fremdmunition</span></div>
+          <div class="row" style="margin-top:6px"><div class="grow"><div style="font-weight:600">Stgw 57 <span class="muted" style="font-weight:400">· 7.5×55</span></div><div class="small muted">GP11 von Beat · nicht inventarisiert</div></div><b class="num" style="font-size:22px">24</b><svg class="i muted"><use href="#i-chev"/></svg></div>
+        </div>
+
+        <span class="btn block"><svg class="i"><use href="#i-plus"/></svg>Weitere Zeile</span>
+        <div class="field"><label>Bemerkung</label><div class="in muted" style="min-height:64px;align-items:flex-start;padding-top:10px">z. B. Verbrauch nicht exakt …</div></div>
+        <div class="note warn"><svg class="i s" style="margin-top:2px"><use href="#i-alert"/></svg><div>Kein Netz. Der Entwurf bleibt auf diesem Gerät und wird gespeichert, sobald der Server erreichbar ist.</div></div>
+      </div>
+      <div class="sticky"><div class="grow"><b class="num" style="font-size:20px">74 Schuss</b><div class="small muted">2 Waffen · 50 aus Bestand</div></div><span class="btn pri big" style="min-width:150px">Speichern</span></div>
+    </div></div>
+
+    <div><p class="mk-cap">Munition wählen (Vorschlag + Fremdmunition)</p>
+    <div class="phone fixed">
+      <div class="status"><span>14:12</span><span>kein Netz</span></div>
+      <div class="top"><span class="ibtn"><svg class="i"><use href="#i-x"/></svg></span><h3>Schiessen erfassen</h3></div>
+      <div class="screen"><div class="field"><label>Waffe</label><div class="in sel"><b>Glock 17 Gen 5</b>&nbsp;<span class="muted">· 9mm Para</span></div></div></div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="row between"><h3 style="font-size:19px">Munition wählen</h3><span class="ibtn"><svg class="i"><use href="#i-x"/></svg></span></div>
+        <div class="chips tap"><span class="chip on">9mm Para · passend</span><span class="chip">Alle Kaliber</span></div>
+        <div class="lbl">Vorschlag</div>
+        <div class="opt on"><span class="radio"></span><span class="boxno">Nr. 3</span><div class="grow"><div style="font-weight:600" class="ell">NORMA Range &amp; Training</div><div class="small muted">gekauft 13.08.2022 · <span class="badge pri">älteste</span></div></div><b class="num">22</b></div>
+        <div class="lbl">Weitere Schachteln</div>
+        <div class="opt"><span class="radio"></span><span class="boxno">Nr. 4</span><div class="grow"><div style="font-weight:600" class="ell">NORMA Range &amp; Training</div><div class="small muted">gekauft 02.03.2024 · voll</div></div><b class="num">50</b></div>
+        <div class="opt"><span class="radio"></span><span class="boxno">Nr. 64</span><div class="grow"><div style="font-weight:600" class="ell">Sellier &amp; Bellot VM 8,0g/124gr</div><div class="small muted">gekauft 21.09.2025 · angebrochen</div></div><b class="num">20</b></div>
+        <div class="opt"><span class="radio"></span><span class="boxno">Nr. 65</span><div class="grow"><div style="font-weight:600" class="ell">Sellier &amp; Bellot VM 8,0g/124gr</div><div class="small muted">gekauft 21.09.2025 · voll · +5 weitere</div></div><b class="num">50</b></div>
+        <div class="lbl">Nicht aus dem Bestand</div>
+        <div class="opt" style="align-items:flex-start"><span class="radio" style="margin-top:4px"></span><div class="grow col" style="gap:8px"><div><div style="font-weight:600">Fremdmunition</div><div class="small muted">Zählt für die Waffe, wird nicht abgebucht.</div></div>
+          <div class="in muted">Marke / Beschreibung (optional)</div>
+          <div class="in muted">Preis pro Schuss, CHF (optional)</div></div></div>
+        <span class="btn pri big block">Übernehmen</span>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ================= 5 · Settlement ================= -->
+<section class="mk-sec">
+  <h2>5 · Anlass abrechnen</h2>
+  <p>Ersetzt das Abrechnungs-Excel: Schuss pro Person und Schachtel, Dienstleistungen nach wählbarem Schlüssel (gleichmässig, nach Schussanteil, eigene Anteile). Die Checksumme prüft pro Zeile und im Total, dass die Anteile genau den Kosten entsprechen – Rappen-Rundungen werden sichtbar ausgeglichen.</p>
+  <div class="mk-frames">
+    <div class="mk-scroll"><p class="mk-cap">Abrechnung am Desktop</p><div class="desktop">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">https://kalibri.example.home/anlaesse/weihnachtsschiessen-2026</span></div>
+      <div class="main">
+        <div class="head"><div class="grow"><h3>Weihnachtsschiessen</h3><span class="muted small">Sa, 19.12.2026 · Schiessanlage Talboden · Halle A · 3 Teilnehmende</span></div>
+          <span class="badge ok" style="font-size:14px;padding:6px 12px"><svg class="i s"><use href="#i-check"/></svg>Checksumme OK · Differenz CHF 0.00</span>
+          <button class="btn" type="button" data-hide-toggle><svg class="i"><use href="#i-eyeoff"/></svg>Sensible Werte</button>
+          <span class="btn">PDF</span><span class="btn pri">Abschliessen</span></div>
+        <div class="row wrap" style="gap:8px"><span class="lbl">Teilnehmende:</span><span class="chip"><span class="avatar" style="width:22px;height:22px;font-size:10px">RM</span>Reto (du)</span><span class="chip"><span class="avatar" style="width:22px;height:22px;font-size:10px">BE</span>Beat</span><span class="chip"><span class="avatar" style="width:22px;height:22px;font-size:10px">SA</span>Sandra</span><span class="chip" style="border-style:dashed"><svg class="i s"><use href="#i-plus"/></svg>Person</span></div>
+        <div class="card" style="padding:4px 6px">
+          <table>
+            <tr><th>Position</th><th class="n">Menge</th><th class="n">CHF / Einh.</th><th class="n">Kosten CHF</th><th class="n">Reto</th><th class="n">Beat</th><th class="n">Sandra</th><th class="n">Checksumme</th></tr>
+            <tr class="grp"><td colspan="8">Munition (Schuss pro Person)</td></tr>
+            <tr><td><b>S&amp;B .30-06</b> 147gr <span class="badge">Nr. 1</span></td><td class="n">16</td><td class="n"><span class="sens">1.58</span></td><td class="n"><span class="sens">25.28</span></td>
+              <td class="n"><span class="cell-in">8</span><span class="sub"><span class="sens">12.64</span></span></td><td class="n"><span class="cell-in">8</span><span class="sub"><span class="sens">12.64</span></span></td><td class="n"><span class="cell-in">0</span><span class="sub"><span class="sens">0.00</span></span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr><td><b>S&amp;B 9mm Para</b> 124gr <span class="badge">Nr. 64</span></td><td class="n">30</td><td class="n"><span class="sens">0.25</span></td><td class="n"><span class="sens">7.50</span></td>
+              <td class="n"><span class="cell-in">10</span><span class="sub"><span class="sens">2.50</span></span></td><td class="n"><span class="cell-in">10</span><span class="sub"><span class="sens">2.50</span></span></td><td class="n"><span class="cell-in">10</span><span class="sub"><span class="sens">2.50</span></span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr><td><b>RUAG 7.65mm Para</b> VM 6,0g <span class="badge">Nr. 8</span></td><td class="n">15</td><td class="n"><span class="sens">0.60</span></td><td class="n"><span class="sens">9.00</span></td>
+              <td class="n"><span class="cell-in">5</span><span class="sub"><span class="sens">3.00</span></span></td><td class="n"><span class="cell-in">5</span><span class="sub"><span class="sens">3.00</span></span></td><td class="n"><span class="cell-in">5</span><span class="sub"><span class="sens">3.00</span></span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr><td><b>Magtech 6.35mm</b> 50gr FMJ <span class="badge">Nr. 2</span></td><td class="n">10</td><td class="n"><span class="sens">0.50</span></td><td class="n"><span class="sens">5.00</span></td>
+              <td class="n"><span class="cell-in">5</span><span class="sub"><span class="sens">2.50</span></span></td><td class="n"><span class="cell-in">3</span><span class="sub"><span class="sens">1.50</span></span></td><td class="n"><span class="cell-in">2</span><span class="sub"><span class="sens">1.00</span></span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr><td><b>SWISS P .223 Rem</b> DS-1 <span class="badge">Nr. 1</span></td><td class="n">50</td><td class="n"><span class="sens">0.525</span></td><td class="n"><span class="sens">26.25</span></td>
+              <td class="n"><span class="cell-in">40</span><span class="sub"><span class="sens">21.00</span></span></td><td class="n"><span class="cell-in">10</span><span class="sub"><span class="sens">5.25</span></span></td><td class="n"><span class="cell-in">0</span><span class="sub"><span class="sens">0.00</span></span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr><td><b>SWISS P .223 Rem</b> DS-1 <span class="badge">Nr. 2</span></td><td class="n">40</td><td class="n"><span class="sens">0.525</span></td><td class="n"><span class="sens">21.00</span></td>
+              <td class="n"><span class="cell-in">0</span><span class="sub"><span class="sens">0.00</span></span></td><td class="n"><span class="cell-in">20</span><span class="sub"><span class="sens">10.50</span></span></td><td class="n"><span class="cell-in">20</span><span class="sub"><span class="sens">10.50</span></span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr class="sum"><td>Zwischentotal Munition</td><td class="n">161</td><td></td><td class="n"><span class="sens">94.03</span></td><td class="n">68 Schuss<span class="sub"><span class="sens">41.64</span></span></td><td class="n">56 Schuss<span class="sub"><span class="sens">35.39</span></span></td><td class="n">37 Schuss<span class="sub"><span class="sens">17.00</span></span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr class="grp"><td colspan="8">Dienstleistungen</td></tr>
+            <tr><td><b>Standmiete Range Talboden</b><span class="sub">Schlüssel: gleichmässig (⅓ · ⅓ · ⅓)</span></td><td class="n">1.5 h</td><td class="n"><span class="sens">120.00</span></td><td class="n"><span class="sens">180.00</span></td><td class="n"><span class="sens">60.00</span></td><td class="n"><span class="sens">60.00</span></td><td class="n"><span class="sens">60.00</span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr><td><b>Material bereitstellen (inkl. Reinigung)</b><span class="sub">Schlüssel: nach Schussanteil (42.2 % · 34.8 % · 23.0 %) · 1 Rp. Rundung ausgeglichen</span></td><td class="n">5 h</td><td class="n"><span class="sens">15.00</span></td><td class="n"><span class="sens">75.00</span></td><td class="n"><span class="sens">31.68</span></td><td class="n"><span class="sens">26.09</span></td><td class="n"><span class="sens">17.23</span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr class="sum"><td>Zwischentotal Dienstleistungen</td><td></td><td></td><td class="n"><span class="sens">255.00</span></td><td class="n"><span class="sens">91.68</span></td><td class="n"><span class="sens">86.09</span></td><td class="n"><span class="sens">77.23</span></td><td class="n"><span class="badge ok">0.00</span></td></tr>
+            <tr class="grp"><td colspan="8">Sonstiges / individuell</td></tr>
+            <tr><td class="muted" colspan="8"><span class="btn ghost" style="padding:0"><svg class="i s"><use href="#i-plus"/></svg>Position hinzufügen</span> &nbsp;z. B. Scheiben, Verpflegung, Leihwaffe</td></tr>
+            <tr class="sum" style="font-size:16px"><td>Total CHF</td><td></td><td></td><td class="n"><span class="sens">349.03</span></td><td class="n"><span class="sens">133.32</span></td><td class="n"><span class="sens">121.48</span></td><td class="n"><span class="sens">94.23</span></td><td class="n"><span class="badge ok"><svg class="i s"><use href="#i-check"/></svg>0.00</span></td></tr>
+            <tr><td>Zahlungsstatus</td><td></td><td></td><td></td><td class="n"><span class="badge">eigener Anteil</span></td><td class="n"><span class="badge ok">bezahlt · TWINT</span></td><td class="n"><span class="badge warn">offen</span></td><td></td></tr>
+          </table>
+        </div>
+        <div class="note"><svg class="i s" style="margin-top:2px"><use href="#i-ammo"/></svg><div>Beim Abschliessen werden 161 Schuss von den Schachteln abgebucht und als Schiessen vom 19.12.2026 verbucht. Danach ist die Abrechnung gesperrt (nur noch Zahlungsstatus änderbar).</div></div>
+      </div>
+    </div></div>
+
+    <div><p class="mk-cap">Abrechnung am Handy (Zusammenfassung)</p>
+    <div class="phone">
+      <div class="status"><span>18:30</span><span>LTE</span></div>
+      <div class="top"><span class="ibtn" style="transform:rotate(180deg)"><svg class="i"><use href="#i-chev"/></svg></span><h3>Weihnachtsschiessen</h3>
+        <button class="ibtn eye" type="button" aria-label="Sensible Werte verbergen"><svg class="i on"><use href="#i-eye"/></svg><svg class="i off"><use href="#i-eyeoff"/></svg></button></div>
+      <div class="screen">
+        <div class="small muted">Sa, 19.12.2026 · Schiessanlage Talboden · Halle A</div>
+        <div class="note" style="background:var(--ok-bg);color:var(--ok);align-items:center"><svg class="i"><use href="#i-check"/></svg><div><b>Checksumme OK</b><br><span class="small">Alle Anteile ergeben genau CHF <span class="sens">349.03</span>.</span></div></div>
+        <div class="seg" style="align-self:stretch"><span class="on grow" style="justify-content:center">Pro Person</span><span class="grow" style="justify-content:center">Munition</span><span class="grow" style="justify-content:center">Leistungen</span></div>
+
+        <div class="card">
+          <div class="row"><span class="avatar">RM</span><div class="grow"><div style="font-weight:700">Reto (du)</div><div class="small muted">68 Schuss</div></div><div class="right"><b class="num" style="font-size:19px">CHF <span class="sens">133.32</span></b><div><span class="badge">eigener Anteil</span></div></div></div>
+          <dl class="dl small" style="margin-top:10px;grid-template-columns:1fr auto"><dt>Munition</dt><dd class="num right"><span class="sens">41.64</span></dd><dt>Standmiete ⅓</dt><dd class="num right"><span class="sens">60.00</span></dd><dt>Bereitstellen 42.2 %</dt><dd class="num right"><span class="sens">31.68</span></dd></dl>
+        </div>
+        <div class="card">
+          <div class="row"><span class="avatar">BE</span><div class="grow"><div style="font-weight:700">Beat</div><div class="small muted">56 Schuss</div></div><div class="right"><b class="num" style="font-size:19px">CHF <span class="sens">121.48</span></b><div><span class="badge ok"><svg class="i s"><use href="#i-check"/></svg>bezahlt · TWINT</span></div></div></div>
+          <dl class="dl small" style="margin-top:10px;grid-template-columns:1fr auto"><dt>Munition</dt><dd class="num right"><span class="sens">35.39</span></dd><dt>Standmiete ⅓</dt><dd class="num right"><span class="sens">60.00</span></dd><dt>Bereitstellen 34.8 %</dt><dd class="num right"><span class="sens">26.09</span></dd></dl>
+        </div>
+        <div class="card">
+          <div class="row"><span class="avatar">SA</span><div class="grow"><div style="font-weight:700">Sandra</div><div class="small muted">37 Schuss</div></div><div class="right"><b class="num" style="font-size:19px">CHF <span class="sens">94.23</span></b><div><span class="badge warn">offen</span></div></div></div>
+          <dl class="dl small" style="margin-top:10px;grid-template-columns:1fr auto"><dt>Munition</dt><dd class="num right"><span class="sens">17.00</span></dd><dt>Standmiete ⅓</dt><dd class="num right"><span class="sens">60.00</span></dd><dt>Bereitstellen 23.0 %</dt><dd class="num right"><span class="sens">17.23</span></dd></dl>
+          <div class="row" style="margin-top:10px"><span class="btn grow">Als bezahlt markieren</span><span class="btn grow">Anteil teilen</span></div>
+        </div>
+      </div>
+      <nav class="tabs">
+        <span class="tab"><svg class="i"><use href="#i-home"/></svg>Übersicht</span>
+        <span class="tab"><svg class="i"><use href="#i-inv"/></svg>Inventar</span>
+        <span class="tab fab"><span class="c"><svg class="i"><use href="#i-plus"/></svg></span>Schiessen</span>
+        <span class="tab"><svg class="i"><use href="#i-ammo"/></svg>Munition</span>
+        <span class="tab on"><svg class="i"><use href="#i-users"/></svg>Anlässe</span>
+      </nav>
+    </div></div>
+  </div>
+</section>
+</main>
+
+<script>
+(function(){
+  var root=document.documentElement, tb=document.getElementById('themeBtn'), hb=document.getElementById('hideBtn');
+  var modes=['auto','light','dark'], names={auto:'Auto',light:'Hell',dark:'Dunkel'}, m=0;
+  tb.addEventListener('click',function(){
+    m=(m+1)%3; if(modes[m]==='auto'){root.removeAttribute('data-theme');}else{root.setAttribute('data-theme',modes[m]);}
+    tb.textContent='Darstellung: '+names[modes[m]];
+  });
+  function setHide(on){
+    root.setAttribute('data-hide',on?'1':'0');
+    hb.querySelector('span').textContent='Sensible Werte: '+(on?'verborgen':'sichtbar');
+    hb.querySelector('use').setAttribute('href',on?'#i-eyeoff':'#i-eye');
+    document.querySelectorAll('.revealed').forEach(function(e){e.classList.remove('revealed');});
+    var sb=document.getElementById('serBtn'); sb.textContent='Anzeigen'; sb.style.visibility=on?'visible':'hidden';
+  }
+  function toggle(){setHide(root.getAttribute('data-hide')!=='1');}
+  hb.addEventListener('click',toggle);
+  document.querySelectorAll('.ibtn.eye,[data-hide-toggle]').forEach(function(b){b.addEventListener('click',toggle);});
+  document.getElementById('serBtn').addEventListener('click',function(){
+    var s=document.getElementById('ser'), r=s.classList.toggle('revealed'); this.textContent=r?'Verbergen':'Anzeigen';
+  });
+  if(location.hash==='#dark'){root.setAttribute('data-theme','dark');}
+  if(location.hash==='#show'){setHide(false);}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+# Keep this repo generic: nothing machine-specific, personal or secret.
+
+# Local, machine-specific configuration and overrides
+config.env
+docker-compose.override.yml
+compose.override.yaml
+*.local
+*.local.*
+local/
+.claude/settings.local.json
+.claude/worktrees/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.age
+secrets/
+recovery-kit*
+
+# Runtime data of an install next to its compose.yaml
+/deploy/postgres/
+/deploy/backup/
+/deploy/secrets/
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.dump
+*.dump.age
+*.sql
+!backend/migrations/*.sql
+logs/
+*.log
+
+# Real-world data: spreadsheets, exports, imports, scans. Fixtures are generated into testdata/.
+*.xlsx
+*.xlsm
+*.xls
+*.ods
+*.csv
+*.tsv
+*.pdf
+!testdata/**/*.xlsx
+!testdata/**/*.csv
+/import/
+/export/
+/private/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Personal TODO list (local only)
+TODO.md
+
+# Build output and dependencies
+backend/target/
+frontend/node_modules/
+frontend/build/
+frontend/.svelte-kit/
+frontend/test-results/
+frontend/playwright-report/
+
+# Local list of forbidden strings for scripts/repo-check.sh (names, hosts, shops, serial numbers)
+.repo-check.local

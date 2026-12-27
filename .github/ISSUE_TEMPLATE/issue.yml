@@ -1,0 +1,29 @@
+name: Bug or idea
+description: Report a problem or suggest something. Invented data only.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This tracker is public. **Never post real data**: no serial numbers, inventories, names of people, shops or
+        ranges, host names, domains or addresses, and no screenshots, logs or files of a real install.
+        Use invented values (serial numbers like `DEMO-0001`).
+
+        Security problems do not belong here: use "Report a vulnerability" in the "Security" tab.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what would help
+      description: With steps to reproduce for a problem.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version, device and browser
+  - type: checkboxes
+    id: data
+    attributes:
+      label: Data
+      options:
+        - label: This report holds no serial numbers, names, host names or other real data.
+          required: true

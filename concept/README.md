@@ -1,0 +1,173 @@
+# Kalibri concept
+
+## Vision
+
+Kalibri is a small, self-hosted, handcrafted "ERP" for one private person's weapons, tools, ammunition and shooting
+sessions. It replaces a set of Excel sheets: an inventory of every item with its purchase data, every box of
+ammunition with its own inventory number, a log of what was shot with which weapon, and the cost split of a shooting
+event among the people who took part. Stock is booked like in a real ERP: a session takes rounds out of numbered
+boxes, the oldest first, and every number can be traced back to a movement.
+
+It is quick on the phone (a session at the range), comfortable on the desktop (inventory, long sessions,
+settlement, import), German first and English second, and built for Switzerland (CHF, Swiss number and date
+formats). Because a list of firearms with serial numbers is a theft target, privacy and security are a feature, not
+an afterthought: the sensitive fields and the backups are encrypted, the app talks to no third party, and it is not
+reachable from the internet unless the person who installs it decides so.
+
+## Goals
+
+- Everything the Excel sheets do today, with less typing and no formulas to break.
+- One source of truth for stock: a round is booked out once (session or event) and every view agrees.
+- A range session is logged on a phone in under a minute; a long one is typed quickly at the PC.
+- The user's data stays his: import of the existing sheets, export of everything at any time.
+- Installing and updating is `docker compose up -d` on the user's own server.
+
+## Non-goals
+
+- No shop, no marketplace, no price comparison, no ballistics or reloading.
+- No club or business management (members, range bookings, invoices with VAT).
+- No documents, scans, permit records or legal register, and no legal advice.
+- No results, scores or kinds of shooting: a session has a remark.
+- No sharing: one inventory belongs to one user and nobody else sees it.
+- No public pages: every page needs a signed-in user.
+
+## Success criteria
+
+- The friend stops opening the Excel files: after 0.2.0 for inventory and ammunition, after 0.3.0 for the usage
+  log, after 0.4.0 for settlements.
+- A session with three weapons is logged in under 60 seconds on a phone; a purchase of ten identical boxes in
+  under 30 seconds.
+- His real file (a few dozen items, a few hundred boxes and usage rows) imports on his own instance without editing the file first.
+- The stock in the app matches the shelf at a stock count; a difference is corrected with one booking.
+- A settlement always adds up: the sum of all shares equals the total, to the Rappen.
+- A stolen backup or a leaked database dump reveals no serial number.
+
+## Files
+
+| File | Content |
+|---|---|
+| [requirements.md](requirements.md) | Every requirement with an ID (R-xx), what the Excel files imply, ideas beyond the request (B-xx) |
+| [data-model.md](data-model.md) | Entities, fields, relations, constraints, calculation rules |
+| [flows.md](flows.md) | Core flows step by step |
+| [security-and-privacy.md](security-and-privacy.md) | Threat model, encryption, sign-in, backups, privacy decisions |
+| [architecture.md](architecture.md) | Stack recommendation, deployment, languages, testing |
+| [repo-and-process.md](repo-and-process.md) | Repo layout, `.gitignore`, `.env.example`, checks, CI, releases, licence, `CLAUDE.md` outline |
+| [build-plan.md](build-plan.md) | Milestones M0 to M4 with numbered steps, requirement coverage |
+| [open-questions.md](open-questions.md) | What is still open, each with a default; what was answered |
+| [design/](design/) | Name, logo, mockups (written separately) |
+
+The concept is the source of truth; app and concept are kept in sync both ways.
+
+## Roles in this concept
+
+| Word | Meaning |
+|---|---|
+| Owner | The developer of this project |
+| Friend | The first user; the person whose Excel sheets are replaced. He runs his own instance on his own server |
+| User | Anyone with an account on an instance |
+| Admin | The instance admin: manages accounts and instance settings |
+| Installer | Whoever runs an instance |
+| Participant | Someone who takes part in an event; a name typed into that event, no account |
+
+## Glossary (German to English)
+
+The interface uses the German terms the friend uses in his sheets (confirmed by him). Code, API and database use
+the English ones.
+
+| German (UI) | English (code, API) | Meaning |
+|---|---|---|
+| Bestand | `inventory` | Everything one user has in the app; the unit of access |
+| Inventar | items | Weapons, blades, tools, accessories |
+| Gegenstand | `item` | One row of the inventory |
+| Art | `category` | Top-level class of an item (Schusswaffe, Messer, Werkzeug, Zubehör) or of ammunition (Pistolenpatrone, Gewehrpatrone, Schrotpatrone, Flintenlaufgeschoss, Armbrustbolzen) |
+| Unterklasse | `subcategory` | Second level (Pistole, Fixed Blade, Schalldämpfer, Multitool) |
+| Hersteller, Marke | `manufacturer` | Maker of an item; brand of ammunition |
+| Bezeichnung, Modell | `model` | Product name |
+| Kaliber, Grösse | `calibre` | Calibre of a weapon or of ammunition; for bolts the length |
+| Seriennummer | `serial_number` | Sensitive, stored encrypted |
+| Katalogpreis | `list_price` | Price according to the catalogue |
+| Bezahlter Preis | `paid_price` | Price effectively paid |
+| Kaufort | `vendor` | Shop, club or person something was bought from |
+| Zubehör | `accessory` | Item that can be assigned to a weapon (scope, magazine, suppressor); an Art of its own |
+| Verbaut an, zugeordnet | `mount` | An accessory is assigned to a weapon from a date to a date |
+| Leihwaffe | borrowed item, `ownership = borrowed` | A weapon the user uses but does not own (army, club, friend) |
+| Verleiher | `lender` | Who lent it; optional, stored encrypted |
+| Munition, Mun | ammunition | |
+| Munitionssorte, Produkt | `ammo_type` | The exact product: brand + calibre + load |
+| Schachtel | `ammo_box` | One purchased box; the unit of stock |
+| Inventarnummer, InvNr | `box_no` | Ascending number per product, written on the box by hand |
+| Losnummer | `lot_no` | The maker's batch number printed on the box; optional |
+| Stück | `rounds_initial` | Rounds in the box when bought |
+| Verschleiss | `rounds_used` | Rounds no longer in the box (shot, lost, given away) |
+| Noch verfügbar | `rounds_remaining` | Stück minus Verschleiss |
+| Abbuchen | to book out, `ammo_movement` | Taking rounds out of a box, with a reason |
+| Inventur | stock count | Comparing the app with the shelf |
+| Korrekturbuchung | `adjustment` | Movement that corrects a box after a stock count |
+| Fremdmunition | foreign ammunition | Ammunition that is not in the inventory (bought at the range, from a friend) |
+| Fremdwaffe | foreign weapon | A weapon typed as text into one session line, for one-off cases |
+| Schiessen, Schiesstag | `range_session` | One visit to a range, with one or more lines |
+| Schiessdaten, Verbrauch | `session_line` | Shots with one weapon and one ammunition |
+| Schuss | shot, round | |
+| Vorgeschichte unbekannt | `history_unknown` | The shots of a second-hand weapon before it was recorded are not known |
+| Ort | `place` | The range or location |
+| Anlage | `facility` | The facility inside a place (a hall, a 300 m range, a clay stand) |
+| Anlass | `event` | A session with several people whose costs are split |
+| Abrechnung | `settlement` | The cost split of an event |
+| Teilnehmer | `participant` | Someone at an event |
+| Standmiete | range rent | The main cost line besides ammunition |
+| Material bereitstellen / Reinigung | preparation | An amount per weapon used at the event |
+| Mich einbeziehen | `prep_include_self` | Whether the user's own shots count when the preparation is split |
+| Sonstiges | other line | Any other cost |
+| Zwischentotal | subtotal | |
+| Kontrollsumme, Checksumme | checksum | Sum of all shares minus the total; must be 0 |
+| Rappen | Rappen | 1/100 CHF; all money is stored as whole Rappen |
+| Veräussert, verkauft | `disposed`, sold | An item that left the inventory; archived with a record, never deleted |
+| Käufer | `buyer` | Who an item was sold to; stored encrypted |
+| Papierkorb | trash | Deleted rows, kept 30 days |
+| Diskretmodus | discreet mode | Hides sensitive values on the screen |
+
+## Decision log
+
+Newest first. "F-n" and "O-n" are the question numbers of [open-questions.md](open-questions.md).
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-27 | Name: Kalibri (working title before: "Ammo ERP"). The code, concept and settings use `kalibri` and `KALIBRI_` from M0.1; M0.18 shrinks to renaming the GitHub repository and the local folder | Owner's decision; renaming before any code exists costs nothing |
+| 2026-12-27 | Pull to refresh works in the installed PWA; the implementation comes from Gefuel with the foundation | Owner's rule for all his projects: it works in a browser tab but not in an installed PWA without it |
+| 2026-12-27 | The box-numbering setting is dropped: one rule, per product | The friend asked to keep it only if it costs nothing; it would cost a table and a second code path |
+| 2026-12-27 | Vault mode and passkeys leave the plan (Later, on request); the plan ends with M4 = 1.0.0 | The friend runs his own server, so the operator is the user; disk encryption of that server covers the stolen-server case, for all data |
+| 2026-12-27 | F-1: the inventory number counts per exact product. Imported numbers are kept; a product continues after its own highest number; a number that appears twice within one product is shown in the import preview to resolve | Friend's decision |
+| 2026-12-27 | F-2: bolts and arrows are numbered like everything else | Friend's decision |
+| 2026-12-27 | F-3: choosing a newer box while an older one exists gives a hint and never blocks | Friend's decision |
+| 2026-12-27 | F-4: numbers are written by hand; box labels leave the plan | Friend's decision |
+| 2026-12-27 | F-5: a low-stock threshold per calibre, set by the user | Friend's decision |
+| 2026-12-27 | F-7: CHF only; no currency setting | Friend's decision |
+| 2026-12-27 | F-8: no reloading, ever | Friend's decision |
+| 2026-12-27 | F-9: Art and Unterklasse are freely extensible; "Zubehör" is an Art of its own | Friend's decision |
+| 2026-12-27 | F-10: there is no separate accessories sheet. Accessories are normal inventory entries, assigned to a weapon and movable later. The assignment moves into M1 and stores from/to dates from the start; a history view comes later | The inventory import already brings accessories |
+| 2026-12-27 | F-11: catalogue price and paid price; no current value | Friend's decision |
+| 2026-12-27 | F-12: no storage-place field, anywhere | Friend's decision; the most sensitive field is the one that does not exist |
+| 2026-12-27 | F-13, F-16: no documents, scans, permit records or firearms pass. Attachments and file storage leave the plan (Later, only on request) | Friend's decision; removes upload handling and a class of sensitive data |
+| 2026-12-27 | F-14: a disposal records date, price, buyer and remark; buyer and remark are encrypted | The buyer is a third person's name |
+| 2026-12-27 | F-15: borrowed weapons are inventory entries marked "Leihwaffe" with an optional lender. They appear in sessions, book ammunition, count rounds, and are left out of value sums. The free-text foreign weapon stays for one-off cases | Friend's decision |
+| 2026-12-27 | F-17: no offline capture and no sync. The session form keeps unsent input on the device, and the desktop gets a fast entry for many lines | Without signal he types at home, and long sessions at the PC anyway. This reverses the decision of 2026-12-26 |
+| 2026-12-27 | F-18, F-19, F-20: a session has a date and a remark: no time, no kind of shooting, no results; malfunctions go into the remark, defective rounds can be booked out of a box | Friend's decision |
+| 2026-12-27 | F-21: no maintenance log and no reminders | Friend's decision |
+| 2026-12-27 | F-24: participants pay the purchase price of the box; a price can be typed for one event | Friend's decision |
+| 2026-12-27 | F-25: every cost line is split by shots by default; an equal split stays available. Typed weights are dropped | Friend's decision; an equal split among chosen participants covers the old sheet |
+| 2026-12-27 | F-26: preparation and cleaning is an amount per weapon used at the event, the total split by shots; the switch "mich einbeziehen" per event decides whether the user's own shots count | Friend's decision; replaces hours × rate of the old sheet |
+| 2026-12-27 | F-27: no rounding to 5 Rappen: exact Rappen with largest remainder | Friend's decision |
+| 2026-12-27 | F-28: a settlement gives a text to copy per participant and a "bezahlt" tick. Print view and XLSX of a settlement are Later | Friend's decision |
+| 2026-12-27 | F-29: participants are names typed per event, completed from earlier events; no list to manage, no access for them | Friend's decision |
+| 2026-12-27 | F-30, F-31: old settlements stay in Excel; range rent is the main other cost, the rest goes under "Sonstiges" | Friend's decision |
+| 2026-12-27 | F-32: one user, no sharing features. Several accounts on one instance stay possible and isolated (O-12), nothing more | Friend's decision |
+| 2026-12-27 | F-33, O-1: the instance runs on the friend's own server, not in the owner's homelab | Friend's decision; the operator is the user |
+| 2026-12-27 | F-34: phone at the range, PC for inventory and settlement | Friend's answer |
+| 2026-12-27 | F-35: the real file has a few hundred box and usage rows and a few dozen items, in the structure of the samples. Import stays in the MVP; fixtures stay invented; the real file is only ever imported on his own instance | Friend's answer |
+| 2026-12-27 | F-36: the German terms of the glossary are confirmed | Friend's answer |
+| 2026-12-26 | Stack as in Gefuel: Rust/Axum API, SvelteKit static PWA, PostgreSQL; the foundation is taken over from Gefuel (see [architecture.md](architecture.md)) | Sign-in, hardening, checks and PWA are built and tested there; the new work is the domain |
+| 2026-12-26 | Sensitive fields are encrypted in the application, backups are encrypted, the key is not in the database (see [security-and-privacy.md](security-and-privacy.md)) | A dump or a backup alone must be worthless to a thief |
+| 2026-12-26 | Stock is a ledger of movements per box; "used" and "remaining" are never typed | One booking, every view agrees; a stock count is a booking too |
+| 2026-12-26 | Imported shooting history counts for the weapons but does not book stock | The sheets already hold the used rounds per box; booking both would count twice (still to be confirmed, F-40) |
+| 2026-12-26 | ~~Box numbers count per brand and calibre~~ (replaced 2026-12-27, F-1) | |
+| 2026-12-26 | ~~Sessions can be captured offline and are booked at the next sync~~ (replaced 2026-12-27, F-17) | |
