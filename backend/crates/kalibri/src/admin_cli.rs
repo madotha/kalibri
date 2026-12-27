@@ -2,8 +2,6 @@
 //! ported from Gefuel. They run inside the container
 //! (`docker compose exec app kalibri admin ...`), connect with `DATABASE_URL`
 //! and print nothing about other users.
-//!
-//! Gefuel's `enable-password-login` comes with single sign-on (M0.12).
 
 use std::{
     io::{BufRead, Write},
@@ -19,6 +17,7 @@ use sqlx::{
 
 use crate::{
     auth::{
+        PasswordLogin,
         password::{self, Hasher, Rejected},
         throttle::{totp_hash, user_hash, username_hash},
         username,
@@ -42,6 +41,10 @@ Commands
       of their sessions and lifts the pauses from wrong codes. While the
       instance requires a second factor, they set up a new one at the next
       sign-in. Also the way back after SECRET_KEY was changed or lost.
+  enable-password-login
+      Lets everyone use the password form again (instance setting
+      password_login = all), for when it was limited to admins (break-glass)
+      and nobody can get in through single sign-on.
   help
       Shows this text.
 
@@ -51,6 +54,7 @@ Needs DATABASE_URL (set in the app container).";
 pub enum Command {
     ResetPassword { user: String, from_stdin: bool },
     ResetTotp { user: String },
+    EnablePasswordLogin,
     Help,
 }
 
@@ -75,6 +79,7 @@ impl Command {
             ["reset-totp", user] if !user.starts_with('-') => Ok(Self::ResetTotp {
                 user: (*user).to_owned(),
             }),
+            ["enable-password-login"] => Ok(Self::EnablePasswordLogin),
             [] | ["help" | "-h" | "--help"] => Ok(Self::Help),
             _ => Err(USAGE.to_owned()),
         }
@@ -191,6 +196,28 @@ pub async fn reset_totp(pool: &PgPool, typed_user: &str) -> Result<(String, bool
     Ok((name, removed, sessions_ended))
 }
 
+/// `enable-password-login`: sets `password_login` to `all` and writes the
+/// audit log. Returns whether it was limited before.
+pub async fn enable_password_login(pool: &PgPool) -> Result<bool, Error> {
+    let mut tx = pool.begin().await?;
+    let before = db::instance::password_login_for_update(&mut *tx).await?;
+    let changed = before != PasswordLogin::All.as_str();
+    if changed {
+        db::instance::set_password_login(&mut *tx, PasswordLogin::All.as_str()).await?;
+        db::audit::record(
+            &mut tx,
+            None,
+            Action::PasswordLoginChanged,
+            None,
+            None,
+            json!({ "to": PasswordLogin::All.as_str(), "via": "cli" }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(changed)
+}
+
 /// Runs a command with `hasher` and writes what it did to `out`. `input` is
 /// standard input (for `--password-stdin`).
 pub async fn run(
@@ -207,6 +234,19 @@ pub async fn run(
         Command::ResetTotp { user } => {
             let (username, removed, sessions_ended) = reset_totp(pool, user).await?;
             print_totp_reset(out, &username, removed, sessions_ended);
+        }
+        Command::EnablePasswordLogin => {
+            let _ = if enable_password_login(pool).await? {
+                writeln!(
+                    out,
+                    "The password form is open to everyone again (it was limited to admins)."
+                )
+            } else {
+                writeln!(
+                    out,
+                    "The password form was already open to everyone. Nothing changed."
+                )
+            };
         }
         Command::ResetPassword { user, from_stdin } => {
             let new = if *from_stdin {
@@ -365,6 +405,11 @@ mod tests {
         );
         assert!(Command::parse(&args(&["reset-totp"])).is_err());
         assert!(Command::parse(&args(&["reset-totp", "--all"])).is_err());
+        assert_eq!(
+            Command::parse(&args(&["enable-password-login"])),
+            Ok(Command::EnablePasswordLogin)
+        );
+        assert!(Command::parse(&args(&["enable-password-login", "bob"])).is_err());
         assert!(Command::parse(&args(&["drop-everything"])).is_err());
     }
 

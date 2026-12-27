@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::{
     api,
-    auth::Auth,
+    auth::{Auth, oidc::Oidc},
     config::Config,
     db,
     error::REQUEST_ID,
@@ -29,6 +29,10 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub pool: PgPool,
     pub auth: Arc<Auth>,
+    /// The identity provider, when single sign-on is configured. Its discovery
+    /// document is fetched at the first use, not at the start: the app starts
+    /// while the provider is down.
+    pub oidc: Option<Arc<Oidc>>,
 }
 
 impl AppState {
@@ -42,10 +46,12 @@ impl AppState {
     /// the cheap test hasher).
     #[must_use]
     pub fn with_auth(config: Config, pool: PgPool, auth: Auth) -> Self {
+        let oidc = Oidc::new(config.oidc.as_ref(), &config.public_url).map(Arc::new);
         Self {
             config: Arc::new(config),
             pool,
             auth: Arc::new(auth),
+            oidc,
         }
     }
 }

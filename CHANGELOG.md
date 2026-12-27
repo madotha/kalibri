@@ -71,3 +71,15 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   routes and the "second factor required" switch.
 - Pages: the code step of the sign-in (with a recovery code), "Sicherheit" (status, set-up, new recovery codes,
   switch off, the admin switch) and the second-factor step of the first run.
+- Single sign-on (M0.12, ported from Gefuel): OpenID Connect with PKCE, state and nonce, the ID token checked
+  for signature, issuer, audience, expiry and nonce; off unless `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
+  `OIDC_CLIENT_SECRET` are set (`OIDC_NAME` names the button, `OIDC_SIGNUP` accepts only `invited`). An identity
+  is never matched by e-mail or name, and one linked to nobody is refused. Routes `GET /api/v1/auth/options`,
+  `POST /auth/oidc/start`, `GET /auth/oidc/callback` (public), `GET /me/oidc`, `POST /me/oidc/link`,
+  `POST /me/oidc/step-up`, `DELETE /me/oidc/{id}`. Linking and unlinking need the step-up; the provider can
+  confirm a step-up with a new sign-in (`max_age=0`). Sign-ins through the provider are not asked for Kalibri's
+  second factor: the provider is responsible for it.
+- Break-glass: an admin can limit the password form to admins (`PUT /api/v1/admin/instance/password-login`)
+  while single sign-on is on; `kalibri admin enable-password-login` opens it again from the host.
+- Pages: the provider's button and the folded admin sign-in on the sign-in page, connect and disconnect under
+  "Sicherheit", the admin setting for the password form, and "confirm with the provider" in the step-up dialog.

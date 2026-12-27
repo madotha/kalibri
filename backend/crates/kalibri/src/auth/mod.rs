@@ -1,13 +1,14 @@
-//! Authentication: passwords, sessions, TOTP, rate limits and sign-in pauses,
-//! as in Gefuel; single sign-on (M0.12) joins later.
+//! Authentication: passwords, sessions, TOTP, single sign-on, rate limits and
+//! sign-in pauses, as in Gefuel.
 //!
 //! Only `active` sessions become a [`Principal`]. A password sign-in of a user
 //! with TOTP first creates a `totp_pending` session, which acts for nobody and
 //! can only be turned into an active one by `POST /auth/totp` (or ended by
-//! sign-out). Single sign-on (M0.12) will create active sessions directly: the
-//! identity provider owns its second factor.
+//! sign-out). Single sign-on creates active sessions directly: the identity
+//! provider owns its second factor.
 
 pub mod attempt;
+pub mod oidc;
 pub mod password;
 pub mod session;
 pub mod throttle;
@@ -33,6 +34,8 @@ pub struct Auth {
     pub hasher: Hasher,
     pub limiters: Limiters,
     pub cookie: SessionCookie,
+    /// The cookie that binds a single sign-on flow to its browser.
+    pub flow_cookie: SessionCookie,
     pub totp_clock: TotpClock,
 }
 
@@ -43,6 +46,7 @@ impl Auth {
             hasher: Hasher::default(),
             limiters: Limiters::default(),
             cookie: SessionCookie::for_origin(public_origin),
+            flow_cookie: SessionCookie::flow_for_origin(public_origin),
             totp_clock: TotpClock::system(),
         }
     }
@@ -71,11 +75,51 @@ impl AuthMethod {
         }
     }
 
-    fn parse(value: &str) -> Option<Self> {
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
         match value {
             "password" => Some(Self::Password),
             "oidc" => Some(Self::Oidc),
             _ => None,
+        }
+    }
+}
+
+/// Who may use the password form (instance setting `password_login`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordLogin {
+    /// Everyone with a password.
+    All,
+    /// Break-glass: only instance admins; everyone else signs in with single
+    /// sign-on. In force only while single sign-on is configured, so removing
+    /// the provider from the settings cannot lock people out.
+    BreakGlass,
+}
+
+impl PasswordLogin {
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "all" => Some(Self::All),
+            "break_glass" => Some(Self::BreakGlass),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::BreakGlass => "break_glass",
+        }
+    }
+
+    /// The mode in force: the stored one, but `all` while single sign-on is off.
+    #[must_use]
+    pub fn effective(stored: &str, oidc_configured: bool) -> Self {
+        match Self::parse(stored) {
+            Some(Self::BreakGlass) if oidc_configured => Self::BreakGlass,
+            _ => Self::All,
         }
     }
 }
@@ -114,8 +158,9 @@ pub struct Principal {
     pub has_second_factor: bool,
     pub auth_method: AuthMethod,
     /// When the user last proved who they are in this session: the sign-in
-    /// (password, and the code when the account has a second factor) or a
-    /// step-up. A password change carries it over.
+    /// (password, and the code when the account has a second factor; through
+    /// the provider its `auth_time`) or a step-up (also through the provider
+    /// with `max_age=0`). A password change and linking carry it over.
     pub authenticated_at: OffsetDateTime,
     /// The database's clock at the lookup, to compare `authenticated_at` with.
     pub looked_up_at: OffsetDateTime,
@@ -167,7 +212,7 @@ pub async fn lookup(state: &AppState, token_hash: &[u8]) -> Result<Lookup, ApiEr
         return Ok(Lookup::None);
     };
     db::sessions::touch(&state.pool, &found).await?;
-    // Single sign-on (M0.12) leaves the second factor to the provider.
+    // Single sign-on leaves the second factor to the provider.
     let must_set_up_second_factor = auth_method == AuthMethod::Password
         && !found.has_second_factor
         && second_factor_required(&state.config, found.second_factor_required);

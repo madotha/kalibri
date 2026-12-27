@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, failureOf, fieldErrors } from '#lib/api/client.ts';
+	import { api, failureOf, fieldErrors, goToProvider, type SingleSignOn } from '#lib/api/client.ts';
 	import { failureMessage, fieldMessage } from '#lib/api/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { stepUp } from '#lib/step-up.svelte.ts';
@@ -10,8 +10,10 @@
 	import { Button, TextField } from '#lib/ui/index.ts';
 
 	/**
-	 * The dialog of `withStepUp`: password, and a code when the account has a second factor. A native modal <dialog>:
-	 * the keyboard stays inside, Escape cancels. Nothing typed here outlives the dialog.
+	 * The dialog of `withStepUp`: password, and a code when the account has a second factor; or, when the account has
+	 * a linked identity, a new sign-in at the identity provider (which leaves the app and comes back to the security
+	 * page or the wizard, where the action is tried again). A native modal <dialog>: the keyboard stays inside, Escape
+	 * cancels. Nothing typed here outlives the dialog.
 	 */
 	let dialog = $state<HTMLDialogElement>();
 	let password = $state('');
@@ -21,7 +23,13 @@
 	let message = $state('');
 	let errors = $state<Record<string, string>>({});
 
+	// Loaded when the dialog opens; null until then (or when it failed): the password form alone.
+	let sso = $state<SingleSignOn | null>(null);
+
 	const withCode = $derived(page.data.me?.second_factor_enabled === true);
+	const withProvider = $derived(sso !== null && sso.enabled && sso.identities.length > 0);
+	const withPassword = $derived(sso === null || sso.has_password);
+	const provider = $derived(sso?.provider_name ?? m.sso_generic_name());
 	const error = (field: string) => (errors[field] ? fieldMessage(field, errors[field]) : undefined);
 
 	function clear() {
@@ -34,9 +42,32 @@
 
 	$effect(() => {
 		if (!dialog) return;
-		if (stepUp.pending && !dialog.open) dialog.showModal();
+		if (stepUp.pending && !dialog.open) {
+			dialog.showModal();
+			void loadSso();
+		}
 		if (!stepUp.pending && dialog.open) dialog.close();
 	});
+
+	async function loadSso() {
+		try {
+			sso = await api.oidcStatus();
+		} catch {
+			sso = null;
+		}
+	}
+
+	async function confirmWithProvider() {
+		busy = true;
+		message = '';
+		try {
+			const returnTo = page.url.pathname.startsWith('/setup') ? 'setup' : 'security';
+			goToProvider(await api.oidcStepUp(returnTo));
+		} catch (caught) {
+			message = failureMessage(failureOf(caught));
+			busy = false;
+		}
+	}
 
 	function finish(confirmed: boolean) {
 		clear();
@@ -71,22 +102,38 @@
 <dialog bind:this={dialog} aria-labelledby="step-up-title" oncancel={() => finish(false)}>
 	<form onsubmit={submit}>
 		<h2 id="step-up-title">{m.step_up_title()}</h2>
-		<p class="intro">{withCode ? m.step_up_intro_code() : m.step_up_intro()}</p>
-		<TextField
-			label={m.login_password()}
-			type="password"
-			bind:value={password}
-			autocomplete="current-password"
-			error={error('password')}
-			required
-		/>
-		{#if withCode}
-			<CodeField bind:value={code} bind:recovery error={error('code')} />
+		{#if withProvider}
+			<p class="intro">{m.sso_reauth_intro_provider({ provider })}</p>
+			<Button onclick={confirmWithProvider} disabled={busy}>
+				{m.sso_reauth_with({ provider })}
+			</Button>
+		{/if}
+		{#if withPassword}
+			<p class="intro">
+				{withProvider
+					? m.sso_reauth_or_password()
+					: withCode
+						? m.step_up_intro_code()
+						: m.step_up_intro()}
+			</p>
+			<TextField
+				label={m.login_password()}
+				type="password"
+				bind:value={password}
+				autocomplete="current-password"
+				error={error('password')}
+				required
+			/>
+			{#if withCode}
+				<CodeField bind:value={code} bind:recovery error={error('code')} />
+			{/if}
 		{/if}
 		{#if message}<p class="message" role="alert">{message}</p>{/if}
 		<div class="actions">
 			<Button variant="tinted" onclick={() => finish(false)}>{m.action_cancel()}</Button>
-			<Button type="submit" disabled={busy}>{m.step_up_submit()}</Button>
+			{#if withPassword}
+				<Button type="submit" disabled={busy}>{m.step_up_submit()}</Button>
+			{/if}
 		</div>
 	</form>
 </dialog>

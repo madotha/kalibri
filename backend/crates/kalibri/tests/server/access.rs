@@ -21,7 +21,20 @@ use crate::common::{
 
 /// The only routes that answer without a session. Adding one is a visible,
 /// reviewed change to this list.
-const PUBLIC: &[(&str, &str)] = &[("GET", "/api/v1/health"), ("POST", "/api/v1/auth/login")];
+///
+/// - `auth/options`: the sign-in page must know, before anyone is signed in,
+///   whether to show the single sign-on button and the password form.
+/// - `auth/oidc/start` and `auth/oidc/callback`: single sign-on is how a person
+///   without a session gets one. The start only hands out the provider's
+///   address (same origin, rate-limited); the callback acts only on a flow this
+///   browser started (state, flow cookie, nonce, PKCE).
+const PUBLIC: &[(&str, &str)] = &[
+    ("GET", "/api/v1/health"),
+    ("GET", "/api/v1/auth/options"),
+    ("POST", "/api/v1/auth/login"),
+    ("POST", "/api/v1/auth/oidc/start"),
+    ("GET", "/api/v1/auth/oidc/callback"),
+];
 
 /// What a session that must change its password may still call.
 const PASSWORD_CHANGE: &[(&str, &str)] = &[

@@ -21,7 +21,8 @@
 //! - Handlers get access through extractor types, so the check is also in the
 //!   function signature: [`CurrentUser`], [`AdminUser`], and [`StepUp`] for
 //!   routes that need a fresh sign-in (step-up: the password, and the second
-//!   factor if the account has one, within the last 10 minutes; else 403
+//!   factor if the account has one, or a new sign-in at the identity
+//!   provider, within the last 10 minutes; else 403
 //!   `step_up_required`, which the app answers with its sign-in dialog).
 //!   Domain queries take the owner from [`CurrentUser::id`], never from the
 //!   request (R-49).
@@ -278,8 +279,10 @@ impl CurrentUser {
 /// numbers, the recovery kit, deleting. With [`AdminUser`] take both:
 /// `(admin: AdminUser, _fresh: StepUp)`.
 ///
-/// Single sign-on (M0.12) renews the same time through the provider
-/// (`max_age=0`); this check stays as it is.
+/// Single sign-on renews the same time through the provider
+/// (`POST /api/v1/me/oidc/step-up`: a new sign-in there with `max_age=0`), and
+/// a sign-in through the provider sets it to the provider's `auth_time`; this
+/// check is the same for both.
 #[derive(Debug, Clone)]
 pub struct StepUp(pub CurrentUser);
 

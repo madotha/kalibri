@@ -19,7 +19,7 @@ use tracing::level_filters::LevelFilter;
 use crate::{
     auth::password::{self, Rejected},
     first_run,
-    origin::{Origin, Scheme},
+    origin::{self, Origin, Scheme},
     secret::Secret,
     secrets_dir::{self, SECRET_KEY_FILE, Source},
 };
@@ -40,6 +40,9 @@ pub const SECRET_KEY_BYTES: usize = 32;
 /// `SECRET_KEY` is unset, there is no `SECRETS_DIR` folder and `PUBLIC_URL` is
 /// on this machine; refused, however it is encoded, for any other `PUBLIC_URL`.
 pub const DEV_SECRET_KEY: &[u8; SECRET_KEY_BYTES] = b"kalibri-dev-only-not-a-secret-01";
+
+/// Longest `OIDC_NAME`, in characters.
+pub const OIDC_NAME_MAX: usize = 40;
 
 /// Languages the app ships texts for; the first is the default.
 pub const LANGUAGES: [&str; 2] = ["de", "en"];
@@ -84,6 +87,23 @@ pub struct Config {
     /// The instance's language at the first start (`DEFAULT_LANGUAGE`); later
     /// the instance setting decides.
     pub default_language: String,
+    /// Single sign-on (`OIDC_*`); `None`: off.
+    pub oidc: Option<OidcSettings>,
+}
+
+/// The identity provider (`OpenID` Connect), from `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
+/// `OIDC_CLIENT_SECRET` and `OIDC_NAME`. `OIDC_SIGNUP` may only say `invited`:
+/// accounts through the provider come with an invitation (M0.13), never by
+/// themselves.
+#[derive(Debug, Clone)]
+pub struct OidcSettings {
+    /// Exactly as the provider names itself in its discovery document.
+    pub issuer: String,
+    pub client_id: String,
+    /// Never logged or echoed.
+    pub client_secret: Secret<String>,
+    /// Shown on the sign-in button; `None`: the app's generic label.
+    pub name: Option<String>,
 }
 
 /// One invalid or missing setting.
@@ -263,6 +283,8 @@ impl Config {
             }
         };
 
+        let oidc = read_oidc(&get, public_url.as_ref(), &mut fail).ok();
+
         match (
             public_url,
             database_url,
@@ -275,6 +297,7 @@ impl Config {
             static_dir,
             initial_admin_password,
             default_language,
+            oidc,
         ) {
             (
                 Some(public_url),
@@ -288,6 +311,7 @@ impl Config {
                 Some(static_dir),
                 Some(initial_admin_password),
                 Some(default_language),
+                Some(oidc),
             ) => Ok(Self {
                 public_url: public_url.to_string(),
                 public_origin: public_url,
@@ -303,6 +327,7 @@ impl Config {
                 static_dir,
                 initial_admin_password,
                 default_language,
+                oidc,
             }),
             _ => Err(ConfigError(problems)),
         }
@@ -409,6 +434,149 @@ fn parse_secret_key(value: &str) -> Option<[u8; SECRET_KEY_BYTES]> {
         .or_else(|_| URL_SAFE.decode(&padded))
         .ok()?;
     bytes.try_into().ok()
+}
+
+/// The single sign-on settings: all of `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
+/// `OIDC_CLIENT_SECRET`, or none of them (off: `Ok(None)`). `Err`: a problem
+/// was reported. The client secret is never echoed.
+fn read_oidc(
+    get: &impl Fn(&str) -> Option<String>,
+    public_url: Option<&Origin>,
+    fail: &mut impl FnMut(&'static str, &str),
+) -> Result<Option<OidcSettings>, ()> {
+    let issuer = get("OIDC_ISSUER");
+    let client_id = get("OIDC_CLIENT_ID");
+    let client_secret = get("OIDC_CLIENT_SECRET");
+    let name = get("OIDC_NAME");
+    let signup = get("OIDC_SIGNUP");
+    if issuer.is_none() && client_id.is_none() && client_secret.is_none() {
+        let mut ok = true;
+        for (variable, value) in [("OIDC_NAME", &name), ("OIDC_SIGNUP", &signup)] {
+            if value.is_some() {
+                fail(
+                    variable,
+                    "is set, but single sign-on is off: set OIDC_ISSUER, OIDC_CLIENT_ID and \
+                     OIDC_CLIENT_SECRET too",
+                );
+                ok = false;
+            }
+        }
+        return if ok { Ok(None) } else { Err(()) };
+    }
+    let mut ok = true;
+    // Kalibri has no open sign-up (concept/security-and-privacy.md 4.4).
+    if let Some(value) = &signup
+        && !value.trim().eq_ignore_ascii_case("invited")
+    {
+        fail(
+            "OIDC_SIGNUP",
+            "must be invited (or unset): accounts through the provider come with an invitation only",
+        );
+        ok = false;
+    }
+    let issuer = match issuer {
+        None => {
+            fail(
+                "OIDC_ISSUER",
+                "required for single sign-on, e.g. https://id.example.org",
+            );
+            ok = false;
+            None
+        }
+        Some(value) => match parse_issuer(value.trim(), public_url) {
+            Ok(issuer) => Some(issuer),
+            Err(message) => {
+                fail("OIDC_ISSUER", message);
+                ok = false;
+                None
+            }
+        },
+    };
+    let client_id = match client_id.map(|id| id.trim().to_owned()) {
+        Some(id) if id.len() <= 255 && !id.chars().any(char::is_control) => Some(id),
+        Some(_) => {
+            fail(
+                "OIDC_CLIENT_ID",
+                "must be at most 255 characters without control characters",
+            );
+            ok = false;
+            None
+        }
+        None => {
+            fail(
+                "OIDC_CLIENT_ID",
+                "required for single sign-on: the client ID the provider gave Kalibri",
+            );
+            ok = false;
+            None
+        }
+    };
+    let client_secret = if let Some(secret) = client_secret {
+        Some(Secret::new(secret.trim().to_owned()))
+    } else {
+        fail(
+            "OIDC_CLIENT_SECRET",
+            "required for single sign-on: the client secret the provider gave Kalibri",
+        );
+        ok = false;
+        None
+    };
+    let name = match name.map(|name| name.trim().to_owned()) {
+        None => None,
+        Some(name) if name.chars().count() <= OIDC_NAME_MAX && !crate::text::has_hidden(&name) => {
+            Some(name)
+        }
+        Some(_) => {
+            fail(
+                "OIDC_NAME",
+                "must be at most 40 characters without control or invisible characters",
+            );
+            ok = false;
+            None
+        }
+    };
+    match (ok, issuer, client_id, client_secret) {
+        (true, Some(issuer), Some(client_id), Some(client_secret)) => Ok(Some(OidcSettings {
+            issuer,
+            client_id,
+            client_secret,
+            name,
+        })),
+        _ => Err(()),
+    }
+}
+
+/// An issuer URL: `https://`, without query, fragment or credentials. Plain
+/// `http://` only for a provider at a loopback address or while `PUBLIC_URL` is
+/// itself local development (both decided in [`crate::origin`]). Kept as typed:
+/// a trailing slash matters, the provider's own `issuer` must be the same.
+fn parse_issuer(value: &str, public_url: Option<&Origin>) -> Result<String, &'static str> {
+    const FORM: &str = "must be the provider's https:// address, e.g. https://id.example.org";
+    let url = openidconnect::url::Url::parse(value).map_err(|_| FORM)?;
+    if url.query().is_some()
+        || url.fragment().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.host_str().is_none_or(str::is_empty)
+    {
+        return Err(FORM);
+    }
+    match url.scheme() {
+        "https" => Ok(value.to_owned()),
+        "http" => {
+            let loopback = url.host_str().is_some_and(origin::is_loopback_host);
+            let development = public_url.is_some_and(Origin::is_local_development);
+            if loopback || development {
+                Ok(value.to_owned())
+            } else {
+                Err(
+                    "must be https:// (http:// only for a provider at a loopback address, or \
+                     while PUBLIC_URL is one)",
+                )
+            }
+        }
+        _ => Err(FORM),
+    }
 }
 
 /// Optional; when set it must hold the built web app.
@@ -709,5 +877,92 @@ mod tests {
     fn trusted_proxies_accept_ranges_and_single_addresses() {
         let networks = parse_networks("10.0.0.0/8, 192.168.1.5 ,::1").unwrap(); // repo-check: allow (test fixture)
         assert_eq!(networks.len(), 3);
+    }
+
+    const OIDC: [(&str, &str); 3] = [
+        ("OIDC_ISSUER", "https://id.example.org"),
+        ("OIDC_CLIENT_ID", "kalibri"),
+        ("OIDC_CLIENT_SECRET", "not-a-real-secret"),
+    ];
+
+    fn with(extra: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
+        let mut pairs = vec![("PUBLIC_URL", "https://kalibri.example.org"), DB, KEY];
+        pairs.extend_from_slice(extra);
+        pairs
+    }
+
+    #[test]
+    fn single_sign_on_is_off_unless_configured() {
+        assert!(
+            Config::from_lookup(lookup(&with(&[])))
+                .unwrap()
+                .oidc
+                .is_none()
+        );
+        let mut pairs = with(&OIDC);
+        pairs.push(("OIDC_NAME", "Example ID"));
+        let config = Config::from_lookup(lookup(&pairs)).unwrap();
+        let oidc = config.oidc.as_ref().unwrap();
+        assert_eq!(oidc.issuer, "https://id.example.org");
+        assert_eq!(oidc.client_id, "kalibri");
+        assert_eq!(oidc.name.as_deref(), Some("Example ID"));
+        assert!(!format!("{config:?}").contains("not-a-real-secret"));
+        // `invited` is the only sign-up there is.
+        pairs.push(("OIDC_SIGNUP", " Invited "));
+        assert!(Config::from_lookup(lookup(&pairs)).is_ok());
+    }
+
+    #[test]
+    fn single_sign_on_needs_all_three_settings_and_no_open_sign_up() {
+        let error = Config::from_lookup(lookup(&with(&[(
+            "OIDC_CLIENT_SECRET",
+            "not-a-real-secret",
+        )])))
+        .unwrap_err();
+        let variables: Vec<_> = error.0.iter().map(|p| p.variable).collect();
+        assert_eq!(variables, ["OIDC_ISSUER", "OIDC_CLIENT_ID"]);
+        assert!(!error.to_string().contains("not-a-real-secret"));
+
+        for variable in ["OIDC_NAME", "OIDC_SIGNUP"] {
+            let error = Config::from_lookup(lookup(&with(&[(variable, "invited")]))).unwrap_err();
+            assert_eq!(error.0[0].variable, variable);
+        }
+        let mut open = with(&OIDC);
+        open.push(("OIDC_SIGNUP", "open"));
+        let error = Config::from_lookup(lookup(&open)).unwrap_err();
+        assert_eq!(error.0[0].variable, "OIDC_SIGNUP");
+
+        let mut hidden = with(&OIDC);
+        hidden.push(("OIDC_NAME", "Pocket\u{202e}ID"));
+        let error = Config::from_lookup(lookup(&hidden)).unwrap_err();
+        assert_eq!(error.0[0].variable, "OIDC_NAME");
+    }
+
+    #[test]
+    fn the_issuer_is_https_unless_on_a_loopback_address() {
+        let https = Origin::parse("https://kalibri.example.org").unwrap();
+        let local = Origin::parse("http://localhost:8080").unwrap();
+        assert!(parse_issuer("https://id.example.org/realms/home", Some(&https)).is_ok());
+        assert!(parse_issuer("http://127.0.0.1:9000", Some(&https)).is_ok());
+        assert!(parse_issuer("http://localhost:9000", Some(&https)).is_ok());
+        assert!(parse_issuer("http://[::1]:9000", Some(&https)).is_ok());
+        // Development on this machine may use a provider in the dev network.
+        assert!(parse_issuer("http://oidc:9090", Some(&local)).is_ok());
+        assert!(parse_issuer("http://oidc:9090", Some(&https)).is_err());
+        assert!(parse_issuer("http://192.168.1.5", Some(&https)).is_err()); // repo-check: allow (test fixture)
+        for bad in [
+            "id.example.org",
+            "ftp://id.example.org",
+            "https://id.example.org/?x=1",
+            "https://id.example.org/#x",
+            "https://user:pw@id.example.org",
+        ] {
+            assert!(parse_issuer(bad, Some(&https)).is_err(), "{bad}");
+        }
+        // Kept as typed.
+        assert_eq!(
+            parse_issuer("https://id.example.org/", Some(&https)).as_deref(),
+            Ok("https://id.example.org/")
+        );
     }
 }

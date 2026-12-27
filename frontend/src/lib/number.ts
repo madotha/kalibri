@@ -76,3 +76,11 @@ export function formatDate(value: string, language: string = getLocale()): strin
 		timeZone: 'UTC'
 	}).format(new Date(`${value}T00:00:00Z`));
 }
+
+/** The local calendar day (`YYYY-MM-DD`) of an RFC 3339 timestamp from the server, for `formatDate`. */
+export function dayOf(timestamp: string): string {
+	const at = new Date(timestamp);
+	if (Number.isNaN(at.getTime())) throw new RangeError(`not a timestamp: ${timestamp}`);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}

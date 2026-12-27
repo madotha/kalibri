@@ -22,6 +22,7 @@ mod auth_routes;
 pub mod extract;
 mod health;
 pub mod me;
+mod oidc;
 pub mod totp;
 
 /// JSON bodies are small; anything bigger is refused.
@@ -41,19 +42,24 @@ const BODY_LIMIT: usize = 64 * 1024;
     ),
     tags(
         (name = "instance", description = "Public information about this instance"),
-        (name = "auth", description = "Sign-in, its second step and sign-out"),
-        (name = "me", description = "The signed-in user's account, password, second factor, step-up and sessions"),
+        (name = "auth", description = "Sign-in (password, its second step, single sign-on) and sign-out"),
+        (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
         (name = "admin", description = "Instance administration (instance admins only)"),
     )
 )]
 struct ApiDoc;
 
 /// Routes anyone may call. Keep this list short; `tests/server/access.rs`
-/// compares it with a fixed list.
+/// compares it with a fixed list. Single sign-on needs three: what the sign-in
+/// page offers, the start of a sign-in through the provider, and the
+/// provider's redirect back (which carries no session cookie).
 fn public() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(health::health))
+        .routes(routes!(auth_routes::options))
         .routes(routes!(auth_routes::login))
+        .routes(routes!(oidc::start))
+        .routes(routes!(oidc::callback))
 }
 
 /// Routes for any signed-in user. Each handler takes [`access::CurrentUser`]
@@ -73,6 +79,10 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(totp::confirm))
         .routes(routes!(totp::disable))
         .routes(routes!(totp::renew_recovery_codes))
+        .routes(routes!(oidc::status))
+        .routes(routes!(oidc::start_link))
+        .routes(routes!(oidc::start_step_up))
+        .routes(routes!(oidc::unlink))
         .routes(routes!(me::sessions))
         .routes(routes!(me::end_other_sessions))
         .routes(routes!(me::revoke_session))
@@ -87,6 +97,7 @@ fn admin() -> OpenApiRouter<AppState> {
             admin::update_instance_settings
         ))
         .routes(routes!(admin::update_second_factor))
+        .routes(routes!(admin::update_password_login))
         .routes(routes!(admin::complete_setup))
 }
 

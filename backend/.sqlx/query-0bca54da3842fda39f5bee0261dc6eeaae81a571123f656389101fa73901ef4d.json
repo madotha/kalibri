@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.auth_method, s.authenticated_at\n         FROM sessions s JOIN users u ON u.id = s.user_id\n         WHERE s.id = $1 AND s.user_id = $2 AND s.state = 'active'\n           AND s.idle_expires_at > now() AND s.absolute_expires_at > now()\n           AND u.disabled_at IS NULL\n         FOR UPDATE OF s",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "auth_method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "auth_method"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "authenticated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "authenticated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0bca54da3842fda39f5bee0261dc6eeaae81a571123f656389101fa73901ef4d"
+}

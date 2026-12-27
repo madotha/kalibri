@@ -333,7 +333,7 @@ pub async fn change_password(
     let stored = db::users::password_hash(&state.pool, user.id()).await?;
     // Guessing the current password here is paused like sign-ins, counted per
     // user; too many wrong guesses end the session. An account without a
-    // password (single sign-on, M0.12) is checked against the dummy hash and
+    // password (single sign-on only) is checked against the dummy hash and
     // never matches.
     let attempt = limited
         .begin(&state, user_hash(user.id()), Some(user.id()))
@@ -481,8 +481,8 @@ pub struct StepUpRequest {
 /// next 10 minutes routes that need a fresh sign-in accept this session.
 /// Wrong passwords count like a wrong current password at a password change
 /// (also towards the 10 that end the session); wrong codes like the code step
-/// of a sign-in. Accounts of single sign-on (M0.12) renew it at their
-/// provider instead.
+/// of a sign-in. Accounts with single sign-on may renew it at their provider
+/// instead (`POST /me/oidc/step-up`).
 #[utoipa::path(
     post,
     path = "/me/step-up",

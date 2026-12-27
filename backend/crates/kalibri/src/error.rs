@@ -56,6 +56,14 @@ pub enum ApiError {
     /// disabled account and an account without a password.
     #[error("invalid credentials")]
     InvalidCredentials,
+    /// The password is right, but the password form is limited to instance
+    /// admins (break-glass): sign in through the identity provider.
+    #[error("password login disabled")]
+    PasswordLoginDisabled,
+    /// Break-glass would leave this many users (enabled, no admin, no linked
+    /// identity) without a way to sign in; the admin must confirm.
+    #[error("users without single sign-on: {count}")]
+    UsersWithoutSingleSignOn { count: i64 },
     /// A state-changing request that a browser sent from another site.
     #[error("cross-site request refused")]
     CrossSite,
@@ -80,6 +88,10 @@ pub enum ApiError {
     TooManyRequests { retry_after_secs: u64 },
     #[error("service unavailable")]
     Unavailable,
+    /// The identity provider cannot be reached (discovery, keys or token
+    /// endpoint); the password form still works.
+    #[error("identity provider unavailable")]
+    OidcUnavailable,
     /// Too many password checks are waiting; the client may retry after this
     /// many seconds.
     #[error("busy")]
@@ -121,14 +133,19 @@ impl ApiError {
             | Self::Forbidden
             | Self::PasswordChangeRequired
             | Self::SecondFactorRequired
-            | Self::StepUpRequired => StatusCode::FORBIDDEN,
-            Self::Conflict(_) | Self::VersionConflict(_) => StatusCode::CONFLICT,
+            | Self::StepUpRequired
+            | Self::PasswordLoginDisabled => StatusCode::FORBIDDEN,
+            Self::Conflict(_)
+            | Self::VersionConflict(_)
+            | Self::UsersWithoutSingleSignOn { .. } => StatusCode::CONFLICT,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::Unavailable | Self::Busy { .. } => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable | Self::OidcUnavailable | Self::Busy { .. } => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -146,6 +163,8 @@ impl ApiError {
             Self::StepUpRequired => "step_up_required",
             Self::SignInAgain(code) | Self::Conflict(code) => code,
             Self::InvalidCredentials => "invalid_credentials",
+            Self::PasswordLoginDisabled => "password_login_disabled",
+            Self::UsersWithoutSingleSignOn { .. } => "users_without_single_sign_on",
             Self::CrossSite => "cross_site",
             Self::VersionConflict(_) => "version_conflict",
             Self::NotFound => "not_found",
@@ -154,6 +173,7 @@ impl ApiError {
             Self::UnsupportedMediaType => "unsupported_media_type",
             Self::TooManyRequests { .. } => "too_many_requests",
             Self::Unavailable => "unavailable",
+            Self::OidcUnavailable => "oidc_unavailable",
             Self::Busy { .. } => "busy",
             Self::Internal(_) => "internal",
         }
@@ -187,6 +207,9 @@ pub struct ProblemDoc {
     /// the resource's normal answer).
     #[schema(value_type = Option<Object>)]
     current: Option<serde_json::Value>,
+    /// Only for `users_without_single_sign_on`: how many enabled users who are
+    /// no admin have no linked identity.
+    affected_users: Option<i64>,
     /// Only for `internal`: quote it when reporting the problem.
     request_id: Option<String>,
 }
@@ -202,6 +225,8 @@ struct Problem<'a> {
     errors: Option<&'a [FieldError]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     current: Option<&'a serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    affected_users: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<String>,
 }
@@ -224,6 +249,10 @@ impl IntoResponse for ApiError {
             },
             current: match &self {
                 Self::VersionConflict(current) => Some(current.as_ref()),
+                _ => None,
+            },
+            affected_users: match &self {
+                Self::UsersWithoutSingleSignOn { count } => Some(*count),
                 _ => None,
             },
             request_id: matches!(self, Self::Internal(_))
@@ -260,6 +289,8 @@ mod tests {
             ApiError::StepUpRequired,
             ApiError::SignInAgain("totp_attempts_used_up"),
             ApiError::InvalidCredentials,
+            ApiError::PasswordLoginDisabled,
+            ApiError::UsersWithoutSingleSignOn { count: 1 },
             ApiError::CrossSite,
             ApiError::Conflict("number_taken"),
             ApiError::VersionConflict(Box::default()),
@@ -271,6 +302,7 @@ mod tests {
                 retry_after_secs: 1,
             },
             ApiError::Unavailable,
+            ApiError::OidcUnavailable,
             ApiError::Busy {
                 retry_after_secs: 1,
             },
@@ -289,6 +321,8 @@ mod tests {
                 "step_up_required",
                 "totp_attempts_used_up",
                 "invalid_credentials",
+                "password_login_disabled",
+                "users_without_single_sign_on",
                 "cross_site",
                 "number_taken",
                 "version_conflict",
@@ -298,6 +332,7 @@ mod tests {
                 "unsupported_media_type",
                 "too_many_requests",
                 "unavailable",
+                "oidc_unavailable",
                 "busy",
                 "internal"
             ]

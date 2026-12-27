@@ -33,6 +33,16 @@ export type UpdateInstanceSettings = Schemas['UpdateInstanceSettings'];
 export type SessionInfo = Schemas['SessionInfo'];
 export type EndedSessions = Schemas['EndedSessions'];
 export type FieldError = Schemas['FieldError'];
+/** What the sign-in page offers (public): the provider's button, who may use the password form. */
+export type SignInOptions = Schemas['SignInOptions'];
+/** Single sign-on as the signed-in user sees it: the linked identities. */
+export type SingleSignOn = Schemas['SingleSignOn'];
+export type LinkedIdentity = Schemas['LinkedIdentity'];
+/** Where the provider sends the browser back to after linking or a step-up. */
+export type OidcReturn = Schemas['OidcReturn'];
+export type PasswordLoginMode = Schemas['PasswordLoginMode'];
+/** The provider's address the browser goes to next (a top-level navigation, never a fetch). */
+export type AuthorizationRedirect = Schemas['AuthorizationRedirect'];
 
 export type Failure =
 	/** No (valid) session: go to the sign-in page. */
@@ -47,8 +57,17 @@ export type Failure =
 	| { kind: 'retry'; status: number; code: string; seconds: number | null }
 	/** 422 with the rejected fields. */
 	| { kind: 'validation'; errors: FieldError[] }
-	/** Any other answer, e.g. invalid_credentials, forbidden, cross_site, not_found, internal. */
-	| { kind: 'problem'; status: number; code: string; requestId: string | null }
+	/**
+	 * Any other answer, e.g. invalid_credentials, forbidden, cross_site, not_found, internal. `affectedUsers`: with
+	 * users_without_single_sign_on, how many accounts break-glass would lock out.
+	 */
+	| {
+			kind: 'problem';
+			status: number;
+			code: string;
+			requestId: string | null;
+			affectedUsers?: number;
+	  }
 	/** No answer at all (offline, server down, blocked). */
 	| { kind: 'network' };
 
@@ -114,7 +133,8 @@ export function toFailure(status: number, headers: Headers, body: unknown): Fail
 		kind: 'problem',
 		status,
 		code,
-		requestId: typeof problem.request_id === 'string' ? problem.request_id : null
+		requestId: typeof problem.request_id === 'string' ? problem.request_id : null,
+		...(typeof problem.affected_users === 'number' ? { affectedUsers: problem.affected_users } : {})
 	};
 }
 
@@ -188,10 +208,24 @@ export function needsSecondFactor(
 }
 
 const sessionPath = (id: string) => `/api/v1/me/sessions/${encodeURIComponent(id)}` as const;
+const identityPath = (id: string) => `/api/v1/me/oidc/${encodeURIComponent(id)}` as const;
 
 /** The endpoints the app uses. */
 export const api = {
 	me: (fetchFn?: Fetch) => request<Me>('GET', '/api/v1/me', undefined, fetchFn),
+	/** Public: whether to show the single sign-on button and for whom the password form is. */
+	signInOptions: (fetchFn?: Fetch) =>
+		request<SignInOptions>('GET', '/api/v1/auth/options', undefined, fetchFn),
+	/** Starts a sign-in through the identity provider: go to `authorization_url` next. */
+	oidcStart: () => request<AuthorizationRedirect>('POST', '/api/v1/auth/oidc/start'),
+	oidcStatus: () => request<SingleSignOn>('GET', '/api/v1/me/oidc'),
+	/** Starts linking an identity (needs the step-up): go to `authorization_url` next. */
+	oidcLink: (returnTo: OidcReturn = 'security') =>
+		request<AuthorizationRedirect>('POST', '/api/v1/me/oidc/link', { return_to: returnTo }),
+	/** Starts confirming the sign-in at the provider: go to `authorization_url` next. */
+	oidcStepUp: (returnTo: OidcReturn = 'security') =>
+		request<AuthorizationRedirect>('POST', '/api/v1/me/oidc/step-up', { return_to: returnTo }),
+	oidcUnlink: (id: string) => request<void>('DELETE', identityPath(id)),
 	login: (body: LoginRequest) =>
 		request<Me | SecondFactorRequired>('POST', '/api/v1/auth/login', body),
 	/** The code step of the sign-in: a code from the app or a recovery code. */
@@ -217,5 +251,27 @@ export const api = {
 	setSecondFactorRequired: (required: boolean) =>
 		request<InstanceSettings>('PUT', '/api/v1/admin/instance/second-factor', {
 			require_second_factor: required
+		}),
+	/** `confirm`: switch to break-glass although users without a linked identity are then locked out. */
+	setPasswordLogin: (mode: PasswordLoginMode, confirm = false) =>
+		request<InstanceSettings>('PUT', '/api/v1/admin/instance/password-login', {
+			password_login: mode,
+			confirm
 		})
 };
+
+/**
+ * Sends the browser to the identity provider. A top-level navigation, so the provider's page (and its
+ * Content-Security-Policy) replaces the app; only https addresses, or http on a loopback address in development.
+ */
+export function goToProvider(
+	redirect: AuthorizationRedirect,
+	assign: (url: string) => void = (url) => location.assign(url)
+): void {
+	const url = new URL(redirect.authorization_url);
+	const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+	if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+		throw new ApiError({ kind: 'problem', status: 0, code: 'oidc_unavailable', requestId: null });
+	}
+	assign(url.href);
+}

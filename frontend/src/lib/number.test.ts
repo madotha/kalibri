@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	dayOf,
 	decimalText,
 	fitsDecimals,
 	formatDate,
@@ -78,5 +79,13 @@ describe('formatDate', () => {
 		expect(formatDate('2028-02-29', 'de')).toBe('29.02.2028');
 		// The default is the language of the texts, German where nothing is chosen.
 		expect(formatDate('2027-01-01')).toMatch(/^(01\.01\.2027|1 Jan 2027)$/);
+	});
+});
+
+describe('dayOf', () => {
+	it('takes the local day of a server timestamp', () => {
+		const at = new Date(2026, 11, 26, 23, 30);
+		expect(dayOf(at.toISOString())).toBe('2026-12-26');
+		expect(() => dayOf('yesterday')).toThrow(RangeError);
 	});
 });

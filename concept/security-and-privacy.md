@@ -94,7 +94,7 @@ replaces the recovery slot.
 | Password | Argon2id; at least 12 characters; checked against a short list of common passwords shipped with the app (no online check) | |
 | Second factor | TOTP with recovery codes. The instance setting "second factor required" is **on** by default: a password account must set it up at the first sign-in | The careful default; an instance that is reachable only inside the home can switch it off |
 | Single sign-on | OIDC optional (off unless configured); accounts through it only with an invitation; the provider proves identity, the app decides access | Optional for whoever has a provider |
-| Break-glass | One local admin keeps password + TOTP when OIDC is on | The provider may be down |
+| Break-glass | With OIDC on, an admin can limit the password form to admins; they keep password + TOTP, everyone else signs in through the provider | The provider may be down |
 | Sessions | Random token in a `__Host-` cookie, stored hashed; ends after 7 days without use and after 30 days in any case; list of sessions with sign-out; all sessions end on password or second-factor change | Shorter than Gefuel on purpose |
 | Step-up | A fresh sign-in (password + second factor, or the provider with `max_age=0`) not older than 10 minutes for: export, import, revealing all serial numbers, recovery kit, sign-in settings, deleting an inventory or account, admin actions on users | Limits what a stolen session can do (T4) |
 | Throttling | Sign-in pauses per account and per address, rate limits per route group, enumeration-safe answers | As in Gefuel |
@@ -162,8 +162,8 @@ Decided in M0.10 (first run, ported from Gefuel):
   (`setup_completed_at`, idempotent). `GET /api/v1/me` says `setup_pending` to admins until then.
 - `kalibri admin reset-password <user> [--password-stdin]` on the host: a generated (shown only on that terminal)
   or given password, `must_change_password`, all sessions of the user ended, the user's pauses lifted. It prints
-  nothing about other users and needs only `DATABASE_URL`. `reset-totp` came with M0.11; Gefuel's
-  `enable-password-login` comes with M0.12.
+  nothing about other users and needs only `DATABASE_URL`. `reset-totp` came with M0.11, Gefuel's
+  `enable-password-login` with M0.12.
 - Audit: `first_run_admin_created` (detail: generated or from the environment, the language),
   `password_changed` (forced or not, how many other sessions ended), `password_change_failed`, `password_reset`
   (via the command), `username_changed` (from, to), `session_ended` (reason), `instance_settings_changed` (the new
@@ -202,7 +202,7 @@ Decided in M0.11 (second factor and step-up; TOTP and recovery codes ported from
   `403 step_up_required`, which the page turns into a dialog that retries the action. Used for: setting up,
   confirming and switching off the second factor, new recovery codes, the "second factor required" switch. A
   password change keeps the session's step-up time only for an account with a second factor (the code was not
-  asked again). OIDC (M0.12) will renew it through the provider with `max_age=0`.
+  asked again). Since M0.12 the provider can renew it too (`max_age=0`, see below).
 - Setting up, switching off and renewing end every other session of the account.
 - Audit: `login_totp_required`, `totp_failed`, `totp_locked`, `totp_enabled`, `totp_disabled`,
   `totp_recovery_codes_renewed`, `totp_reset` (via the command), `step_up`, `password_check_failed`,
@@ -211,6 +211,60 @@ Decided in M0.11 (second factor and step-up; TOTP and recovery codes ported from
   `crypto` crate, never logged, never in a response after set-up, never cached or in a draft; keyed from
   `SECRET_KEY`, not the data key, see 3.2). `totp_credentials.confirmed_at`, `last_used_step`, `failed_codes`,
   `totp_recovery_codes.used_at`, `sessions.code_failures` and `instance_settings.require_second_factor` are **C**.
+
+Decided in M0.12 (single sign-on, ported from Gefuel 0.13.2):
+
+- OpenID Connect, authorization code flow with PKCE (S256), `state` and `nonce`; the provider's discovery document
+  and keys are fetched on first use and cached (an hour; a failure for 15 seconds; unknown key IDs fetch the keys
+  again at most every 10 seconds). The ID token is checked for signature (asymmetric algorithms only, never
+  `none` or HS256), issuer, audience (and `azp` when there are several), expiry and nonce; the `iss` parameter of
+  the answer (RFC 9207) is checked when sent and required when the provider says it sends it. The server's only
+  outbound client: no redirects, time-outs, answers capped at 1 MiB, https only when the issuer is https.
+- Settings: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (all three or none; off without them),
+  `OIDC_NAME` for the button, `OIDC_SIGNUP` only `invited`. The issuer is https, or http on a loopback address
+  or with a local-development `PUBLIC_URL`. The client secret comes from the environment only (Gefuel reads no
+  file for it), is held in a type that never prints and is never logged.
+- An identity is the pair (issuer, subject). It is never matched by e-mail, username or display name; those
+  are shown next to the link and nothing else. An identity linked to nobody, or to a disabled account, gets
+  `?oidc_error=not_linked`: the provider signs nobody up (`invited`); invitations (M0.13) are the only way to a
+  new account.
+- The flow: `POST /api/v1/auth/oidc/start` (same origin, counted like a sign-in) stores the hashed `state`, a
+  hash of a random browser binding, the nonce and the PKCE verifier for 10 minutes and sets the flow cookie
+  `__Host-kalibri_oidc` (`SameSite=Lax`, so it survives the provider's redirect back). The callback
+  (`GET /api/v1/auth/oidc/callback`) takes the flow once, only with both the state and the cookie, and answers
+  with a redirect to the app (`/`, or `?oidc_error=<code>`); the flow cookie is always removed. The session
+  cookie stays `SameSite=Strict`: the redirect back does not carry it, so the flow remembers the session it was
+  started from (for linking and step-up, and to end it on a new sign-in).
+- An OIDC session is never sent to set up Kalibri's second factor: **the provider is responsible for the second
+  factor of its sign-ins** (as in Gefuel). The "second factor required" setting applies to password accounts.
+- Linking (`POST /api/v1/me/oidc/link`) needs the step-up and asks the provider for a new sign-in (`prompt=login`,
+  `max_age=0`, `auth_time` at most 60 seconds old). An identity already linked to another account is refused
+  (`already_linked`). Linking replaces the session ID (the session's step-up time is kept); other sessions stay.
+  Unlinking (`DELETE /api/v1/me/oidc/{id}`) needs the step-up, refuses the last way in
+  (`409 last_sign_in_method`) and ends the account's other sessions that were opened through the provider.
+- Step-up through the provider (`POST /api/v1/me/oidc/step-up`): the same new sign-in, with the account's own
+  identity (`other_identity` otherwise), renews the session's `authenticated_at`. A sign-in through the provider
+  counts as a step-up only when its `auth_time` is fresh (a silent sign-in with an old provider session does not).
+- Break-glass: the instance setting `password_login` (`all` or `break_glass`, `PUT
+  /api/v1/admin/instance/password-login`, admins with step-up). `break_glass` limits the password form to
+  admins; it is refused without single sign-on and without an admin who has a password, and asks before it
+  locks out users who have no linked identity (`409 users_without_single_sign_on` with their number, then
+  `confirm`). It has no effect while single sign-on is not configured. A refused password sign-in answers
+  `403 password_login_disabled` only after the right password and is not counted as a failure.
+  `kalibri admin enable-password-login` on the host opens the form to everyone again.
+- A provider that is down gives `503 oidc_unavailable` at the start, or `?oidc_error=unavailable` after the
+  redirect; the password form keeps working for admins.
+- `GET /api/v1/auth/options` (public) tells the sign-in page whether there is a provider button and whether the
+  password form is for admins only.
+- Audit: `login_succeeded` (`method: oidc`), `oidc_login_failed` (the reason only; without a flow at most once a
+  minute per network), `oidc_linked` (the issuer), `oidc_unlinked` (how many sessions ended), `step_up`
+  (`via: oidc`), `password_login_changed` (to, via admin or cli), `password_login_refused` (at most once a minute
+  per account). Never a code, token, verifier, nonce or secret; the technical log gives the reason of a refusal
+  and the client address.
+- Classes (new columns): `auth_identities` (`issuer`, `subject`, `display_label`, `last_login_at`) and
+  `login_flows` (`state_hash`, `browser_hash`, `nonce`, `pkce_verifier`, `return_to`, `purpose`, `expires_at`)
+  are **C**: the flow's secrets are single-use, live 10 minutes and are worthless without the browser's cookie
+  and the client secret. `instance_settings.password_login` is **C**. The ID and access tokens are never stored.
 
 ### 4.2 Authorisation
 

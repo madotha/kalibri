@@ -127,7 +127,10 @@ the English ones.
 | Diskretmodus | discreet mode | Hides sensitive values on the screen |
 | Zwei-Faktor-Anmeldung | second factor, `totp` | A code from an authenticator app in addition to the password |
 | Wiederherstellungscode | recovery code | Replaces one app code once, when the phone is lost |
-| Anmeldung bestätigen | step-up | Password (and code) again before a sensitive action; valid 10 minutes |
+| Anmeldung bestätigen | step-up | Password (and code) again before a sensitive action, or a new sign-in at the provider; valid 10 minutes |
+| Single Sign-on | single sign-on, `oidc` | Signing in through an identity provider (OpenID Connect) instead of the password |
+| Anmeldedienst | identity provider | The service single sign-on signs in at |
+| verbinden, trennen | link, unlink | Connecting an account of the provider to the Kalibri account, and removing that |
 
 ## Decision log
 
@@ -135,6 +138,12 @@ Newest first. "F-n" and "O-n" are the question numbers of [open-questions.md](op
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-27 | M0.12: single sign-on ported from Gefuel 0.13.2. An identity is (issuer, subject), never matched by e-mail or name; `OIDC_SIGNUP` accepts only `invited`; an unknown identity is refused with a clear message; the provider is responsible for the second factor of its sign-ins | Same as Gefuel; invitations (M0.13) are the only way to a new account |
+| 2026-12-27 | M0.12: the flow remembers the session it started from: the session cookie stays `SameSite=Strict`, the flow cookie is `SameSite=Lax`, and linking and step-up act on that session (it must still be live). A new sign-in through the provider ends that session | Keeps the strict session cookie, which the redirect back from the provider does not carry |
+| 2026-12-27 | M0.12: unlinking ends the account's other sessions opened through the provider; linking replaces the session ID and keeps its step-up time | Stricter than Gefuel: a removed identity should not keep devices signed in |
+| 2026-12-27 | M0.12: a sign-in through the provider counts as a step-up only with a fresh `auth_time`; the step-up through the provider is audited as `step_up` with `via: oidc` | A silent sign-in with an old provider session proves nothing new |
+| 2026-12-27 | M0.12: a public `GET /api/v1/auth/options` replaces Gefuel's public instance endpoint; the client secret comes from the environment only; an http issuer only on loopback or with a local-development `PUBLIC_URL`; the plain-HTTP mode at a private address stays out | The sign-in page needs only these two facts; Gefuel reads no file for the client secret |
+| 2026-12-27 | M0.12: the test provider runs inside the API tests (no container, no network); a provider for the browser tests follows with them (M0.16) | Lowest level that catches the bugs |
 | 2026-12-27 | O-6 settled and built (M0.11): the second factor is required by default for password accounts, as an instance setting; `REQUIRE_SECOND_FACTOR=off` overrides it for an instance reachable only at home. Switching one's own factor off stays possible and leads straight back to the set-up while it is required | The careful default (T4) without locking out a home-only install; an override in the environment cannot be switched by a stolen session |
 | 2026-12-27 | M0.11: step-up is one extractor (`StepUp`): the session's last full sign-in not older than 10 minutes, renewed by `POST /api/v1/me/step-up`; otherwise `403 step_up_required`, which the page answers with a dialog and a retry. Kalibri asks for it where Gefuel asked for the password in the body (second-factor set-up, switching off, new recovery codes) and on the "second factor required" switch | One rule in one place instead of a password field on each form; the same check serves the later sensitive actions |
 | 2026-12-27 | M0.11: TOTP secrets and recovery codes are class A, sealed with keys derived from `SECRET_KEY` (not the data key); `SECRET_KEY` from the environment, from `secrets/secret_key` (made at the first start), or a public development key only on loopback | Account secrets must stay usable when the data key is replaced, and a restore without the data key must still allow signing in |

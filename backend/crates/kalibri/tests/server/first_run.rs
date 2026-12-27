@@ -246,7 +246,10 @@ async fn the_whole_first_run_flow(pool: PgPool) {
             "default_language": "de",
             "setup_completed_at": null,
             "require_second_factor": true,
-            "second_factor_off_by_environment": true
+            "second_factor_off_by_environment": true,
+            "oidc_enabled": false,
+            "oidc_name": null,
+            "password_login": "all"
         })
     );
     let saved = send(

@@ -5,7 +5,8 @@
 //! merely because the URL starts with `http://`. The session cookie
 //! ([`crate::auth::session::SessionCookie`]) and the cross-site check
 //! ([`crate::csrf`]) both ask [`Origin`], so a later mode (plain HTTP at a
-//! private address) hooks in here and nowhere else.
+//! private address) hooks in here and nowhere else. Single sign-on asks
+//! [`is_loopback_host`] whether a provider may be reached over `http://`.
 
 use std::{fmt, net::IpAddr};
 
@@ -92,8 +93,7 @@ impl Origin {
     /// `localhost`, an address in `127.0.0.0/8`, or `[::1]`.
     #[must_use]
     pub fn is_loopback(&self) -> bool {
-        let bare = self.host.trim_start_matches('[').trim_end_matches(']');
-        self.host == "localhost" || bare.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+        is_loopback_host(&self.host)
     }
 
     /// Whether plain HTTP is allowed for this origin: development on this
@@ -114,6 +114,17 @@ impl Origin {
         // Browsers send no path, not even `/`.
         !text.ends_with('/') && Self::parse(text).is_ok_and(|origin| origin == *self)
     }
+}
+
+/// Whether a host (as in a URL: lower-case name, IPv6 in brackets) is on this
+/// machine: `localhost`, an address in `127.0.0.0/8`, or `[::1]`. Besides
+/// `PUBLIC_URL` it decides where single sign-on may use a provider over plain
+/// `http://` (the provider runs on this machine).
+#[must_use]
+pub fn is_loopback_host(host: &str) -> bool {
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || bare.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 /// As browsers serialise it: no default port, no trailing slash.

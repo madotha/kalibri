@@ -1,5 +1,5 @@
 //! `audit_log`: sign-ins, sign-outs, the first run, password changes, second
-//! factors and step-ups so far; later steps add their actions. Never secrets, never field contents.
+//! factors, step-ups and single sign-on so far; later steps add their actions. Never secrets, never field contents.
 //!
 //! The client address is stored in full for 30 days, then shortened to its network
 //! (IPv4 /24, IPv6 /48): long enough to see where failed sign-ins came from, not a
@@ -63,8 +63,21 @@ pub enum Action {
     TotpReset,
     /// A wrong password at a step-up.
     PasswordCheckFailed,
-    /// The user proved who they are again (detail: the second factor used).
+    /// The user proved who they are again (detail: the second factor used, or
+    /// `via: oidc` for a new sign-in at the provider).
     StepUp,
+    /// A flow through the identity provider did not sign in, link or confirm
+    /// (detail: the reason; without a flow at most once a minute per network).
+    OidcLoginFailed,
+    /// The user linked an identity of the provider (detail: the issuer).
+    OidcLinked,
+    /// The user removed a linked identity.
+    OidcUnlinked,
+    /// Who may use the password form changed (detail: to, via admin or cli).
+    PasswordLoginChanged,
+    /// A right password was refused because the password form is limited to
+    /// admins (break-glass); at most once a minute per user.
+    PasswordLoginRefused,
 }
 
 impl Action {
@@ -96,6 +109,11 @@ impl Action {
             Self::TotpReset => "totp_reset",
             Self::PasswordCheckFailed => "password_check_failed",
             Self::StepUp => "step_up",
+            Self::OidcLoginFailed => "oidc_login_failed",
+            Self::OidcLinked => "oidc_linked",
+            Self::OidcUnlinked => "oidc_unlinked",
+            Self::PasswordLoginChanged => "password_login_changed",
+            Self::PasswordLoginRefused => "password_login_refused",
         }
     }
 }

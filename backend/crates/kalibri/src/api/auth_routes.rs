@@ -1,5 +1,6 @@
-//! `/auth`: password sign-in, its second step (the TOTP or recovery code), and
-//! sign-out.
+//! `/auth`: what the sign-in page offers, password sign-in, its second step
+//! (the TOTP or recovery code), and sign-out. Single sign-on is in
+//! [`super::oidc`].
 
 use axum::{
     Extension, Json,
@@ -20,7 +21,7 @@ use crate::{
         totp::{Checked, TotpCode, check_code, code_failed, locked},
     },
     auth::{
-        AuthMethod, PendingSession, Principal, SessionState,
+        AuthMethod, PasswordLogin, PendingSession, Principal, SessionState,
         attempt::{self, Kind},
         password::Verified,
         session::{
@@ -34,6 +35,44 @@ use crate::{
     error::{ApiError, ProblemDoc},
     web::AppState,
 };
+
+/// What the sign-in page offers. Public: the page needs it before anyone is
+/// signed in. Says nothing about accounts.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SignInOptions {
+    /// Single sign-on is configured: the page shows its button.
+    pub oidc_enabled: bool,
+    /// The name for the button (`OIDC_NAME`); `null`: the app's generic label.
+    pub oidc_name: Option<String>,
+    /// `all`, or `break_glass`: the password form is for instance admins only
+    /// (everyone else signs in through the provider). Always `all` while
+    /// single sign-on is off.
+    pub password_login: String,
+}
+
+/// `GET /auth/options`: what the sign-in page shows (the button of the
+/// identity provider, whether the password form is for admins only).
+#[utoipa::path(
+    get,
+    path = "/auth/options",
+    tag = "auth",
+    responses(
+        (status = 200, description = "The ways to sign in", body = SignInOptions),
+    )
+)]
+pub async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions>, ApiError> {
+    let stored = db::instance::password_login(&state.pool).await?;
+    Ok(Json(SignInOptions {
+        oidc_enabled: state.oidc.is_some(),
+        oidc_name: state
+            .oidc
+            .as_ref()
+            .and_then(|oidc| oidc.name().map(str::to_owned)),
+        password_login: PasswordLogin::effective(&stored, state.oidc.is_some())
+            .as_str()
+            .to_owned(),
+    }))
+}
 
 /// No `Debug`: the password must not end up in a log line by accident.
 #[derive(Deserialize, ToSchema)]
@@ -53,6 +92,8 @@ pub struct SecondFactorRequired {
 /// `POST /auth/login`: password sign-in. Unknown user, wrong password, disabled
 /// account and an account without a password all get the same answer
 /// (`401 invalid_credentials`) after the same work (one Argon2id check).
+/// While the password form is limited to admins (break-glass), other users get
+/// `403 password_login_disabled`, only after the right password.
 /// Success without a second factor: `200` with the account and a cookie with a
 /// new session. With TOTP on: `202` and the cookie of a session that can only
 /// call `POST /auth/totp` (and sign-out), for 5 minutes.
@@ -65,6 +106,7 @@ pub struct SecondFactorRequired {
         (status = 200, description = "Signed in; sets the session cookie (a new session every time)", body = MeResponse),
         (status = 202, description = "Password right, TOTP on: sets the cookie of a session that waits 5 minutes for `POST /auth/totp`", body = SecondFactorRequired),
         (status = 401, description = "`invalid_credentials`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`password_login_disabled`: the password is right, but the password form is for instance admins only (break-glass); sign in through the identity provider", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 422, description = "`validation`: the body does not have the fields", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 429, description = "Rate limit or sign-in pause; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 503, description = "`busy`: too many password checks at once; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
@@ -107,6 +149,14 @@ pub async fn login(
         (Some(user), Some(stored)) if verified != Verified::No && !user.disabled => (user, stored),
         _ => return Err(attempt.failed(&state, ApiError::InvalidCredentials).await),
     };
+    // Break-glass: the right password, but the form is for admins only. Not a
+    // failure (the password was right), so nothing counts towards a pause.
+    if !password_form_allowed(&state, user.is_admin).await? {
+        audit_password_form_refused(&state, user.id, attempt.client()).await?;
+        return Err(attempt
+            .abandoned(&state, ApiError::PasswordLoginDisabled)
+            .await);
+    }
     // The new hash is optional: when the hasher is busy, it is redone next time.
     let rehashed = if verified == Verified::YesRehash {
         state.auth.hasher.hash(&body.password).await.ok()
@@ -169,11 +219,12 @@ pub async fn login(
 
     // Only a complete sign-in makes a network known.
     db::login_failures::remember_network(&mut tx, user.id, attempt.network).await?;
-    let me = open_session(
+    let (me, _) = open_session(
         &state,
         &mut tx,
         &token,
         user.id,
+        AuthMethod::Password,
         &headers,
         attempt.client(),
         json!({ "method": AuthMethod::Password.as_str() }),
@@ -184,23 +235,62 @@ pub async fn login(
     Ok(signed_in(&state, &token, me))
 }
 
-/// Creates the active session at the end of a password sign-in and audits it,
-/// in the caller's transaction. Returns the account for the answer.
-async fn open_session(
+/// Whether the password form is open to this user: always for admins, for
+/// others unless it is limited to admins (break-glass).
+async fn password_form_allowed(state: &AppState, is_admin: bool) -> Result<bool, ApiError> {
+    if is_admin {
+        return Ok(true);
+    }
+    let stored = db::instance::password_login(&state.pool).await?;
+    Ok(PasswordLogin::effective(&stored, state.oidc.is_some()) == PasswordLogin::All)
+}
+
+/// Audits a refusal of the password form (break-glass), at most once a minute
+/// per user.
+async fn audit_password_form_refused(
+    state: &AppState,
+    user_id: Uuid,
+    client: ClientIp,
+) -> Result<(), ApiError> {
+    if state
+        .auth
+        .limiters
+        .audit_allowed(Action::PasswordLoginRefused.as_str(), user_id.as_bytes())
+    {
+        let mut conn = state.pool.acquire().await?;
+        db::audit::record(
+            &mut conn,
+            Some(user_id),
+            Action::PasswordLoginRefused,
+            None,
+            Some(client.0),
+            json!({}),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Creates the active session at the end of a sign-in and audits it, in the
+/// caller's transaction. Returns the account for the answer and the new
+/// session's ID.
+#[allow(clippy::too_many_arguments)] // one sign-in, every fact of it
+pub(crate) async fn open_session(
     state: &AppState,
     conn: &mut PgConnection,
     token: &Token,
     user_id: Uuid,
+    auth_method: AuthMethod,
     headers: &HeaderMap,
     client: ClientIp,
     detail: Value,
-) -> Result<MeResponse, ApiError> {
+) -> Result<(MeResponse, Uuid), ApiError> {
     let session_id = db::sessions::create(
         &mut *conn,
         &token.hash(),
         user_id,
         SessionState::Active.as_str(),
-        AuthMethod::Password.as_str(),
+        auth_method.as_str(),
         short_user_agent(headers).as_deref(),
     )
     .await?;
@@ -216,10 +306,9 @@ async fn open_session(
     let profile = db::users::profile(&mut *conn, user_id)
         .await?
         .ok_or(ApiError::InvalidCredentials)?;
-    Ok(MeResponse::new(
-        profile,
-        &state.config,
-        AuthMethod::Password,
+    Ok((
+        MeResponse::new(profile, &state.config, auth_method),
+        session_id,
     ))
 }
 
@@ -321,11 +410,12 @@ pub async fn login_totp(
     db::login_failures::remember_network(&mut tx, user_id, attempt.network).await?;
     let recovery_codes_left = db::totp::recovery_codes_left(&mut *tx, user_id).await?;
     let token = Token::generate();
-    let me = open_session(
+    let (me, _) = open_session(
         &state,
         &mut tx,
         &token,
         user_id,
+        AuthMethod::Password,
         &headers,
         attempt.client(),
         json!({

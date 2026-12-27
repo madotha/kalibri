@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { failureMessage, fieldMessage } from './messages.ts';
+import { failureMessage, fieldMessage, oidcErrorMessage } from './messages.ts';
 
 describe('messages', () => {
 	it('every code the password change and the wizard send has its own sentence', () => {
@@ -50,5 +50,30 @@ describe('messages', () => {
 		expect(problem('totp_already_enabled')).toBe(m.error_totp_already_enabled());
 		expect(problem('totp_not_enabled')).toBe(m.error_totp_not_enabled());
 		expect(problem('totp_not_started')).toBe(m.error_totp_not_started());
+	});
+
+	it('single sign-on and break-glass have their sentences', () => {
+		const problem = (code: string) =>
+			failureMessage({ kind: 'problem', status: 409, code, requestId: null });
+		expect(problem('password_login_disabled')).toBe(m.error_password_login_disabled());
+		expect(problem('oidc_not_configured')).toBe(m.error_oidc_not_configured());
+		expect(problem('no_linked_identity')).toBe(m.error_no_linked_identity());
+		expect(problem('last_sign_in_method')).toBe(m.error_last_sign_in_method());
+		expect(problem('no_break_glass_admin')).toBe(m.error_no_break_glass_admin());
+		expect(
+			failureMessage({ kind: 'retry', status: 503, code: 'oidc_unavailable', seconds: null })
+		).toBe(m.error_oidc_unavailable());
+		const pairs: [string, string][] = [
+			['denied', m.oidc_error_denied()],
+			['not_linked', m.oidc_error_not_linked()],
+			['already_linked', m.oidc_error_already_linked()],
+			['unavailable', m.error_oidc_unavailable()],
+			['signed_out', m.oidc_error_signed_out()],
+			['invalid_state', m.oidc_error_invalid_state()],
+			['other_identity', m.oidc_error_other_identity()],
+			['failed', m.oidc_error_failed()],
+			['something_new', m.oidc_error_failed()]
+		];
+		for (const [code, sentence] of pairs) expect(oidcErrorMessage(code), code).toBe(sentence);
 	});
 });

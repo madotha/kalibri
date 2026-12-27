@@ -61,6 +61,13 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
       LOG_FORMAT: ${LOG_FORMAT:-}
+      # Single sign-on for `./dev serve`: off unless the first three are set. The
+      # provider must be reachable from inside the container.
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_NAME: ${OIDC_NAME:-}
+      OIDC_SIGNUP: ${OIDC_SIGNUP:-}
       STATIC_DIR: /work/frontend/build
 
   # Node.js toolchain for one-off commands: ./dev npm <args>

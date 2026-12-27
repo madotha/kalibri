@@ -1,8 +1,8 @@
 //! `/admin`: instance administration, ported from Gefuel. Only instance admins
 //! (the guard checks the prefix, the handlers take [`AdminUser`]). So far the
-//! instance settings (with the switch "second factor required", behind a
-//! step-up) and the end of the first-run wizard; the user list and invitations
-//! come with M0.13.
+//! instance settings (with the switches "second factor required" and who may
+//! use the password form, both behind a step-up) and the end of the first-run
+//! wizard; the user list and invitations come with M0.13.
 
 use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,9 @@ use utoipa::ToSchema;
 use crate::{
     access::{AdminUser, StepUp},
     api::extract::ApiJson,
+    auth::PasswordLogin,
     client_ip::ClientIp,
-    config::{Config, LANGUAGES},
+    config::LANGUAGES,
     db::{self, audit::Action},
     error::{ApiError, FieldError, ProblemDoc},
     text,
@@ -41,16 +42,30 @@ pub struct InstanceSettings {
     /// setting says (it can be changed, but has no effect until the variable
     /// is removed).
     pub second_factor_off_by_environment: bool,
+    /// Single sign-on is configured (`OIDC_*` on the server).
+    pub oidc_enabled: bool,
+    /// The name of the identity provider (`OIDC_NAME`), if set.
+    pub oidc_name: Option<String>,
+    /// Who may use the password form, as in force: `all`, or `break_glass`
+    /// (instance admins only; everyone else signs in through the provider).
+    /// Always `all` while single sign-on is off.
+    pub password_login: String,
 }
 
 impl InstanceSettings {
-    fn new(settings: db::instance::Settings, config: &Config) -> Self {
+    fn new(settings: db::instance::Settings, state: &AppState) -> Self {
+        let oidc = state.oidc.as_ref();
         Self {
             instance_name: settings.instance_name,
             default_language: settings.default_language,
             setup_completed_at: settings.setup_completed_at,
             require_second_factor: settings.require_second_factor,
-            second_factor_off_by_environment: config.second_factor_off,
+            second_factor_off_by_environment: state.config.second_factor_off,
+            oidc_enabled: oidc.is_some(),
+            oidc_name: oidc.and_then(|oidc| oidc.name().map(str::to_owned)),
+            password_login: PasswordLogin::effective(&settings.password_login, oidc.is_some())
+                .as_str()
+                .to_owned(),
         }
     }
 }
@@ -72,7 +87,7 @@ pub async fn instance_settings(
 ) -> Result<Json<InstanceSettings>, ApiError> {
     Ok(Json(InstanceSettings::new(
         db::instance::settings(&state.pool).await?,
-        &state.config,
+        &state,
     )))
 }
 
@@ -145,7 +160,7 @@ pub async fn update_instance_settings(
     )
     .await?;
     tx.commit().await?;
-    Ok(Json(InstanceSettings::new(settings, &state.config)))
+    Ok(Json(InstanceSettings::new(settings, &state)))
 }
 
 /// The switch "second factor required".
@@ -192,7 +207,93 @@ pub async fn update_second_factor(
         .await?;
     }
     tx.commit().await?;
-    Ok(Json(InstanceSettings::new(settings, &state.config)))
+    Ok(Json(InstanceSettings::new(settings, &state)))
+}
+
+/// Who may use the password form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PasswordLoginMode {
+    /// Everyone with a password.
+    All,
+    /// Only instance admins (break-glass, for when the identity provider is
+    /// down); everyone else signs in through the provider.
+    BreakGlass,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdatePasswordLogin {
+    pub password_login: PasswordLoginMode, // repo-check: allow (a type, not a value)
+    /// Switch to `break_glass` although users without a linked identity would
+    /// then be unable to sign in (see `users_without_single_sign_on`).
+    #[serde(default)]
+    pub confirm: bool,
+}
+
+/// `PUT /admin/instance/password-login`: limits the password form to admins
+/// (`break_glass`) or opens it to everyone again (`all`). A sign-in setting,
+/// so it needs the step-up. `break_glass` is refused while single sign-on is
+/// not configured, and while no enabled admin has a password (nobody could get
+/// in if the provider were down). While enabled users who are no admin have no
+/// linked identity, switching to `break_glass` needs `confirm: true` (else
+/// `409 users_without_single_sign_on` with their number in `affected_users`).
+/// Sessions that are open stay open. From the host, `kalibri admin
+/// enable-password-login` always switches back to `all`.
+#[utoipa::path(
+    put,
+    path = "/instance/password-login",
+    tag = "admin",
+    request_body = UpdatePasswordLogin,
+    responses(
+        (status = 200, description = "Saved; the settings now", body = InstanceSettings),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`oidc_not_configured`, `no_break_glass_admin`, `users_without_single_sign_on` (see `affected_users`; send `confirm: true`)", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`body`: `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn update_password_login(
+    State(state): State<AppState>,
+    admin: AdminUser,
+    _fresh: StepUp,
+    client: ClientIp,
+    ApiJson(body): ApiJson<UpdatePasswordLogin>,
+) -> Result<Json<InstanceSettings>, ApiError> {
+    let mode = match body.password_login {
+        PasswordLoginMode::All => PasswordLogin::All,
+        PasswordLoginMode::BreakGlass => PasswordLogin::BreakGlass,
+    };
+    let mut tx = state.pool.begin().await?;
+    let before = db::instance::password_login_for_update(&mut *tx).await?;
+    if mode == PasswordLogin::BreakGlass {
+        if state.oidc.is_none() {
+            return Err(ApiError::Conflict("oidc_not_configured"));
+        }
+        if db::instance::break_glass_admins(&mut *tx).await? == 0 {
+            return Err(ApiError::Conflict("no_break_glass_admin"));
+        }
+        if before != mode.as_str() && !body.confirm {
+            let count = db::oidc::users_without_identity(&mut *tx).await?;
+            if count > 0 {
+                return Err(ApiError::UsersWithoutSingleSignOn { count });
+            }
+        }
+    }
+    let settings = db::instance::set_password_login(&mut *tx, mode.as_str()).await?;
+    if before != mode.as_str() {
+        db::audit::record(
+            &mut tx,
+            Some(admin.0.id()),
+            Action::PasswordLoginChanged,
+            None,
+            Some(client.0),
+            json!({ "to": mode.as_str(), "via": "admin" }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(InstanceSettings::new(settings, &state)))
 }
 
 /// `POST /admin/setup/complete`: finishes the first-run wizard (sets
@@ -226,5 +327,5 @@ pub async fn complete_setup(
     }
     let settings = db::instance::settings(&mut *tx).await?;
     tx.commit().await?;
-    Ok(Json(InstanceSettings::new(settings, &state.config)))
+    Ok(Json(InstanceSettings::new(settings, &state)))
 }

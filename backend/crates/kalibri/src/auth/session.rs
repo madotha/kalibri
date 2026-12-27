@@ -74,6 +74,9 @@ impl Token {
 pub struct SessionCookie {
     pub name: &'static str,
     pub secure: bool,
+    /// `SameSite=Lax` instead of `Strict`: only the flow cookie of single
+    /// sign-on, which must come along with the provider's redirect back.
+    pub lax: bool,
 }
 
 impl SessionCookie {
@@ -89,11 +92,35 @@ impl SessionCookie {
             Self {
                 name: "kalibri_session",
                 secure: false,
+                lax: false,
             }
         } else {
             Self {
                 name: "__Host-kalibri_session",
                 secure: true,
+                lax: false,
+            }
+        }
+    }
+
+    /// The flow cookie of single sign-on (`__Host-kalibri_oidc`, 10 minutes):
+    /// binds the provider's redirect back to the browser that started the
+    /// flow. `SameSite=Lax`, because that redirect is a top-level navigation
+    /// from another site, which `Strict` cookies do not come along with. It
+    /// opens no session by itself. Development: as for the session cookie.
+    #[must_use]
+    pub fn flow_for_origin(origin: &Origin) -> Self {
+        if origin.is_local_development() {
+            Self {
+                name: "kalibri_oidc",
+                secure: false,
+                lax: true,
+            }
+        } else {
+            Self {
+                name: "__Host-kalibri_oidc",
+                secure: true,
+                lax: true,
             }
         }
     }
@@ -111,12 +138,15 @@ impl SessionCookie {
     }
 
     /// `SameSite=Strict` (Gefuel: `Lax`): the app has no page that another site
-    /// links to while signed in, and no sign-in returns from another site yet
-    /// (single sign-on, M0.12, brings its own flow cookie).
+    /// links to while signed in. The sign-in through the provider returns from
+    /// another site with its own flow cookie (`Lax`); the callback can still
+    /// set the session cookie, because browsers store `Strict` cookies from the
+    /// answer to a top-level navigation.
     fn header(&self, value: &str, max_age: i64) -> HeaderValue {
         let secure = if self.secure { "; Secure" } else { "" };
+        let same_site = if self.lax { "Lax" } else { "Strict" };
         HeaderValue::from_str(&format!(
-            "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}",
+            "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite={same_site}{secure}",
             self.name
         ))
         .expect("cookie header is ASCII")
@@ -212,6 +242,21 @@ mod tests {
         assert_eq!(
             dev.clear().to_str().unwrap(),
             "kalibri_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
+        );
+        let flow =
+            SessionCookie::flow_for_origin(&Origin::parse("https://kalibri.example.org").unwrap());
+        assert_eq!(
+            flow.set(&token, Duration::minutes(10)).to_str().unwrap(),
+            format!(
+                "__Host-kalibri_oidc={}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax; Secure",
+                token.expose()
+            )
+        );
+        let dev_flow =
+            SessionCookie::flow_for_origin(&Origin::parse("http://localhost:8080").unwrap());
+        assert_eq!(
+            dev_flow.clear().to_str().unwrap(),
+            "kalibri_oidc=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
         );
     }
 

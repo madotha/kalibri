@@ -10,6 +10,8 @@ pub struct LoginUser {
     pub id: Uuid,
     pub password_hash: Option<String>,
     pub disabled: bool,
+    /// Admins keep the password form while it is limited to them (break-glass).
+    pub is_admin: bool,
 }
 
 pub async fn find_for_login(
@@ -18,7 +20,7 @@ pub async fn find_for_login(
 ) -> Result<Option<LoginUser>, sqlx::Error> {
     sqlx::query_as!(
         LoginUser,
-        r#"SELECT id, password_hash, disabled_at IS NOT NULL AS "disabled!"
+        r#"SELECT id, password_hash, disabled_at IS NOT NULL AS "disabled!", is_admin
            FROM users WHERE username = $1"#,
         username,
     )

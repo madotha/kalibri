@@ -295,3 +295,63 @@ pub async fn list_of_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<Listed>, s
     .fetch_all(pool)
     .await
 }
+
+/// The ID of the session with this token hash, whatever its state or age: a
+/// sign-in through the provider ends it when it is done (the session cookie
+/// does not come along with the provider's redirect, so the flow keeps it).
+pub async fn id_by_token(
+    executor: impl PgExecutor<'_>,
+    token_hash: &[u8],
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!("SELECT id FROM sessions WHERE token_hash = $1", token_hash)
+        .fetch_optional(executor)
+        .await
+}
+
+/// A signed-in session as a flow through the provider finds it again.
+#[derive(Debug, Clone)]
+pub struct Live {
+    pub auth_method: String,
+    pub authenticated_at: OffsetDateTime,
+}
+
+/// The session `id` of `user_id`, if it is still signed in (active, not
+/// expired) and the user is not disabled; locked until the transaction ends.
+pub async fn live_active_for_update(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    user_id: Uuid,
+) -> Result<Option<Live>, sqlx::Error> {
+    sqlx::query_as!(
+        Live,
+        "SELECT s.auth_method, s.authenticated_at
+         FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.id = $1 AND s.user_id = $2 AND s.state = 'active'
+           AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+           AND u.disabled_at IS NULL
+         FOR UPDATE OF s",
+        id,
+        user_id,
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// Ends every other session of a user that was opened with `auth_method`
+/// (a sign-in method was removed). Returns how many.
+pub async fn delete_others_of_user_by_method(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+    keep: Uuid,
+    auth_method: &str,
+) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query!(
+        "DELETE FROM sessions WHERE user_id = $1 AND id <> $2 AND auth_method = $3",
+        user_id,
+        keep,
+        auth_method,
+    )
+    .execute(executor)
+    .await?;
+    Ok(done.rows_affected())
+}

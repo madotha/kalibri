@@ -33,6 +33,9 @@ pub enum Kind {
     /// A TOTP or recovery code (the second step of a sign-in, a step-up,
     /// confirming an enrolment).
     Totp,
+    /// A flow through the identity provider (sign-in, linking, step-up); only
+    /// its rate limit is used: each start makes a request to the provider.
+    Oidc,
 }
 
 impl Kind {
@@ -42,6 +45,7 @@ impl Kind {
             Self::PasswordChange => "password_change",
             Self::PasswordCheck => "password_check",
             Self::Totp => "totp",
+            Self::Oidc => "oidc",
         }
     }
 
@@ -51,6 +55,7 @@ impl Kind {
             Self::PasswordChange => Action::PasswordChangeFailed,
             Self::PasswordCheck => Action::PasswordCheckFailed,
             Self::Totp => Action::TotpFailed,
+            Self::Oidc => Action::OidcLoginFailed,
         }
     }
 

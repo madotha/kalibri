@@ -4,6 +4,7 @@ import {
 	api,
 	failureOf,
 	fieldErrors,
+	goToProvider,
 	needsSecondFactor,
 	parseRetryAfter,
 	redirectFor,
@@ -83,6 +84,19 @@ describe('toFailure', () => {
 	});
 });
 
+describe('break-glass', () => {
+	it('carries how many accounts break-glass would lock out', () => {
+		const body = { code: 'users_without_single_sign_on', affected_users: 3 };
+		expect(toFailure(409, headers(), body)).toEqual({
+			kind: 'problem',
+			status: 409,
+			code: 'users_without_single_sign_on',
+			requestId: null,
+			affectedUsers: 3
+		});
+	});
+});
+
 describe('needsSecondFactor', () => {
 	it('tells the code step from a finished sign-in', () => {
 		expect(needsSecondFactor({ second_factor: 'totp' })).toBe(true);
@@ -154,5 +168,28 @@ describe('request', () => {
 		vi.stubGlobal('fetch', fetchFn);
 		await expect(api.logout()).resolves.toBeUndefined();
 		vi.unstubAllGlobals();
+	});
+});
+
+describe('goToProvider', () => {
+	it('goes to https providers and to http only on a loopback address', () => {
+		const went: string[] = [];
+		const go = (url: string) => goToProvider({ authorization_url: url }, (to) => went.push(to));
+		go('https://id.example.org/authorize?state=x');
+		go('http://127.0.0.1:9000/authorize');
+		go('http://localhost:9000/authorize');
+		expect(went).toEqual([
+			'https://id.example.org/authorize?state=x',
+			'http://127.0.0.1:9000/authorize',
+			'http://localhost:9000/authorize'
+		]);
+		for (const url of [
+			'http://id.example.org/authorize',
+			'javascript:alert(1)',
+			'data:text/html,x'
+		]) {
+			expect(() => go(url), url).toThrow(ApiError);
+		}
+		expect(went).toHaveLength(3);
 	});
 });

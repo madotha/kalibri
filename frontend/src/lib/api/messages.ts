@@ -7,6 +7,7 @@ export function failureMessage(failure: Failure): string {
 		case 'network':
 			return m.error_network();
 		case 'retry':
+			if (failure.code === 'oidc_unavailable') return m.error_oidc_unavailable();
 			return failure.status === 429 && failure.seconds !== null
 				? m.error_retry({ seconds: failure.seconds })
 				: m.error_retry_later();
@@ -38,11 +39,48 @@ export function failureMessage(failure: Failure): string {
 					return m.error_totp_not_enabled();
 				case 'totp_not_started':
 					return m.error_totp_not_started();
+				case 'password_login_disabled':
+					return m.error_password_login_disabled();
+				case 'oidc_unavailable':
+					return m.error_oidc_unavailable();
+				case 'oidc_not_configured':
+					return m.error_oidc_not_configured();
+				case 'no_linked_identity':
+					return m.error_no_linked_identity();
+				case 'last_sign_in_method':
+					return m.error_last_sign_in_method();
+				case 'no_break_glass_admin':
+					return m.error_no_break_glass_admin();
 				default:
 					return m.error_unknown();
 			}
 		default:
 			return m.error_unknown();
+	}
+}
+
+/**
+ * The sentence for `?oidc_error=<code>`, which the server adds when it sends the browser back from the identity
+ * provider without a sign-in, a link or a step-up.
+ */
+export function oidcErrorMessage(code: string): string {
+	switch (code) {
+		case 'denied':
+			return m.oidc_error_denied();
+		case 'not_linked':
+			return m.oidc_error_not_linked();
+		case 'already_linked':
+			return m.oidc_error_already_linked();
+		case 'unavailable':
+			return m.error_oidc_unavailable();
+		case 'signed_out':
+			return m.oidc_error_signed_out();
+		case 'invalid_state':
+			return m.oidc_error_invalid_state();
+		case 'other_identity':
+			return m.oidc_error_other_identity();
+		default:
+			return m.oidc_error_failed();
 	}
 }
 

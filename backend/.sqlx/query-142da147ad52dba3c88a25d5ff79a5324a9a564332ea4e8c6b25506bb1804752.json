@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT instance_name, default_language, setup_completed_at, require_second_factor\n         FROM instance_settings",
+  "query": "UPDATE instance_settings SET require_second_factor = $1\n         RETURNING instance_name, default_language, setup_completed_at, require_second_factor,\n                   password_login",
   "describe": {
     "columns": [
       {
@@ -46,17 +46,31 @@
             "name": "require_second_factor"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "password_login",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "password_login"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Bool"
+      ]
     },
     "nullable": [
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "722e5aeac9fd65040ebd8b1232944122020d55d1509f110ad7240283b4c0304f"
+  "hash": "142da147ad52dba3c88a25d5ff79a5324a9a564332ea4e8c6b25506bb1804752"
 }

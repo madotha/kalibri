@@ -27,7 +27,8 @@ column lists are complete enough to write migrations from; types follow PostgreS
 Taken over from Gefuel: `users`, `sessions` (sign-in sessions; `state` `active` or `totp_pending`,
 `authenticated_at` for the step-up), `totp_credentials` (one per user, the secret sealed, the last used step,
 wrong codes in a row), `totp_recovery_codes` (hashes, `used_at`),
-`oidc_identities`, `invitations`, `instance_settings`, without what only Gefuel needs (currencies, default
+`auth_identities` (linked OIDC identities: issuer and subject, a display label), `login_flows` (OIDC sign-ins
+under way, 10 minutes), `invitations`, `instance_settings` (`password_login` for break-glass), without what only Gefuel needs (currencies, default
 vehicle); a new instance speaks German (`instance_settings.default_language`) and requires a second factor
 (`instance_settings.require_second_factor`). `audit_log` has the shape of
 section 8. A column that belongs to a later step is added by that step's migration.
