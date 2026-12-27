@@ -249,3 +249,55 @@ async fn reset_totp_removes_the_factor_ends_sessions_lifts_pauses_and_audits(poo
     let (_, stdout, _) = kalibri_admin(&pool, &["help"], "");
     assert!(stdout.contains("reset-totp <user>"), "{stdout}");
 }
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn list_users_shows_every_account_and_no_secret(pool: PgPool) {
+    let admin = create_user(&pool, "anna", PASSWORD).await;
+    let off = create_user(&pool, "ben", PASSWORD).await;
+    let sso = create_user(&pool, "cleo", PASSWORD).await;
+    let session = login(&auth_app(pool.clone()), "anna", PASSWORD).await;
+    for sql in [
+        "UPDATE users SET is_admin = true, email = 'anna@example.org', display_name = 'Anna Demo',
+             last_active_at = '2026-03-04 23:30:00+00' WHERE id = $1",
+        "INSERT INTO totp_credentials (user_id, secret_enc, confirmed_at)
+         VALUES ($1, decode(repeat('ab', 42), 'hex'), now())",
+    ] {
+        sqlx::query(sql).bind(admin).execute(&pool).await.unwrap();
+    }
+    sqlx::query("UPDATE users SET disabled_at = now() WHERE id = $1")
+        .bind(off)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for sql in [
+        "UPDATE users SET password_hash = NULL WHERE id = $1",
+        "INSERT INTO auth_identities (user_id, issuer, subject, display_label)
+         VALUES ($1, 'https://id.example.org', 'subject-1234', 'cleo@example.org')",
+    ] {
+        sqlx::query(sql).bind(sso).execute(&pool).await.unwrap();
+    }
+    let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(admin)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let (ok, stdout, stderr) = kalibri_admin(&pool, &["list-users"], "");
+    assert!(ok, "{stderr}");
+    // The whole output: nothing but these facts.
+    assert_eq!(
+        stdout,
+        "\"anna\"  display name: \"Anna Demo\"  admin: yes  disabled: no  \
+         sign-in: password, second factor  last active: 2026-03-04\n\
+         \"ben\"  display name: \"ben\"  admin: no  disabled: yes  \
+         sign-in: password  last active: never\n\
+         \"cleo\"  display name: \"cleo\"  admin: no  disabled: no  \
+         sign-in: provider linked  last active: never\n"
+    );
+    let database = database_url(&pool);
+    for secret in [hash.as_str(), &session, &database, "argon2", "example.org"] {
+        assert!(!stdout.contains(secret) && !stderr.contains(secret));
+    }
+    let (_, stdout, _) = kalibri_admin(&pool, &["help"], "");
+    assert!(stdout.contains("list-users"), "{stdout}");
+}

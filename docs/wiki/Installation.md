@@ -63,6 +63,17 @@ The log says so at every start, and the administration shows it too. When you mo
 If the sign-in page says "Kalibri is not set up for this address", the address in the browser is not exactly
 `PUBLIC_URL` (another name, port or IP address, or `https://` instead of `http://`).
 
+## Forgotten name or password
+
+Whoever controls the server can help from the folder with `compose.yaml`:
+
+```
+docker compose exec app kalibri admin list-users               # every account: name, role, sign-in methods
+docker compose exec app kalibri admin reset-password <user>    # a new password, shown once
+docker compose exec app kalibri admin reset-totp <user>        # remove a lost second factor
+docker compose exec app kalibri admin help                     # all commands
+```
+
 ## What is stored where
 
 Everything the install keeps is in two folders next to `compose.yaml`:

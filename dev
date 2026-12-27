@@ -51,12 +51,13 @@ Tools (each runs in a fresh container, as your user)
 
 Checks
   check           Fast: cargo fmt --check, clippy -D warnings, sqlx prepare --check,
-                  API document and types up to date (./dev openapi), svelte-check,
+                  TypeScript types up to date with backend/openapi.json, svelte-check,
                   prettier --check, eslint, i18n key parity, repo checks
                   (scripts/repo-check.sh), actionlint on the workflows (if
                   .github/workflows exists). Starts the database if needed
   test [args]     Backend tests against a real PostgreSQL (starts the database if needed;
-                  every API test gets its own fresh database), frontend unit tests,
+                  every API test gets its own fresh database; one test fails while
+                  backend/openapi.json is stale), frontend unit tests,
                   frontend production build. Arguments go to cargo test
   audit           Dependency audit: cargo-deny (licences, advisories, sources;
                   backend/deny.toml) and npm audit (all npm packages). Needs network access
@@ -168,21 +169,32 @@ openapi_all() {
   run_tool node npx --no-install openapi-typescript ../backend/openapi.json --output "$API_TYPES"
 }
 
-# Fails when backend/openapi.json or the TypeScript types differ from what the code gives.
-check_openapi() {
-  local doc
-  doc="$(mktemp)"
-  generate_openapi > "$doc"
-  if ! cmp -s "$doc" backend/openapi.json; then
-    rm -f "$doc"
-    echo "check: backend/openapi.json is out of date; run ./dev openapi and commit the result" >&2
-    return 1
-  fi
-  rm -f "$doc"
+# Fails when the TypeScript types differ from what backend/openapi.json gives. That the
+# document matches the code is a test (api/mod.rs), so nothing is built here for it.
+check_api_types() {
   if ! run_tool node sh -c "npx --no-install openapi-typescript ../backend/openapi.json --output /tmp/api-types.d.ts >/dev/null 2>&1 && cmp -s /tmp/api-types.d.ts $API_TYPES"; then
     echo "check: frontend/$API_TYPES is out of date; run ./dev openapi and commit the result" >&2
     return 1
   fi
+}
+
+# cargo sqlx prepare --check touches the crate roots to make the query macros run again.
+# The new times would make the next clippy, test or check build the crate once more, so
+# the sources get their old times back (only those whose text did not change meanwhile).
+check_query_metadata() {
+  local keep file status=0
+  keep="$(mktemp -d)"
+  while IFS= read -r file; do
+    mkdir -p "$keep/$(dirname "$file")"
+    cp -p "$file" "$keep/$file"
+  done < <(find backend/crates -name '*.rs')
+  # SQLX_OFFLINE=false: ask the live database, not the old metadata.
+  run_tool -e SQLX_OFFLINE=false rust cargo sqlx prepare --workspace --check -- --all-targets || status=$?
+  while IFS= read -r file; do
+    ! cmp -s "$keep/$file" "$file" || touch -r "$keep/$file" "$file"
+  done < <(find backend/crates -name '*.rs')
+  rm -rf -- "$keep"
+  return "$status"
 }
 
 fmt_all() {
@@ -199,12 +211,11 @@ check_all() {
   echo "==> check: query metadata (cargo sqlx prepare --check)"
   check_network
   "${COMPOSE[@]}" up -d --wait db
-  # SQLX_OFFLINE=false: ask the live database, not the old metadata.
   run_tool -e SQLX_OFFLINE=false rust cargo sqlx migrate run --source migrations
-  run_tool -e SQLX_OFFLINE=false rust cargo sqlx prepare --workspace --check -- --all-targets
+  check_query_metadata
   ensure_node_modules
-  echo "==> check: API document and TypeScript types (./dev openapi)"
-  check_openapi
+  echo "==> check: TypeScript types of the API (./dev openapi)"
+  check_api_types
   echo "==> check: svelte-check"
   run_tool node npm run --silent check
   echo "==> check: prettier and eslint"

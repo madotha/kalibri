@@ -202,3 +202,19 @@ pub async fn not_found() -> ApiError {
 async fn method_not_allowed() -> ApiError {
     ApiError::MethodNotAllowed
 }
+
+#[cfg(test)]
+mod tests {
+    /// The gate against a stale API document (`./dev test`, `./dev ci`). Read at
+    /// run time, so a regenerated document needs no rebuild.
+    #[test]
+    fn the_committed_api_document_is_current() {
+        let committed =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../openapi.json"))
+                .expect("backend/openapi.json");
+        assert!(
+            committed == super::openapi_json_text(),
+            "backend/openapi.json is out of date; run ./dev openapi and commit the result"
+        );
+    }
+}

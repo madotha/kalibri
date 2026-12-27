@@ -89,7 +89,8 @@ Whole Rappen and integers; no floating point. Calculations only in `calc`, with 
   in `access.rs` refuses everything that is not public without a session, so a forgotten guard stays closed.
 - Domain queries take the owner from `CurrentUser::id()`, never from the request; another user's ID answers `404`.
 - After changing a route or a type in the API, run `./dev openapi` and commit `backend/openapi.json` and
-  `frontend/src/lib/api/schema.d.ts`; `./dev check` fails while they are stale. The frontend takes API types from
+  `frontend/src/lib/api/schema.d.ts`; `./dev test` fails while the document is stale, `./dev check` while the types
+  do not match the document. The frontend takes API types from
   `schema.d.ts` (through `src/lib/api/client.ts`), never writes them by hand.
 
 ## Tests

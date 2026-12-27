@@ -123,7 +123,7 @@ Built in M0.14 (ported from Gefuel 0.13.2):
 | Topic | Decision |
 |---|---|
 | API | JSON under `/api/v1`; resources: `items`, `mounts`, `ammo-types`, `ammo-boxes`, `purchases`, `movements`, `sessions`, `events`, the lists, `import`, `export`, `stats`, plus Gefuel's `auth`, `me`, `admin` |
-| Contract | OpenAPI document generated from the code (`utoipa`) and committed as `backend/openapi.json`; TypeScript types generated from it (`openapi-typescript`); `./dev openapi` writes both and `./dev check` fails when they differ. The app does not serve the document (Gefuel does, publicly): nothing at runtime needs it, and it would be one more public route |
+| Contract | OpenAPI document generated from the code (`utoipa`) and committed as `backend/openapi.json`; TypeScript types generated from it (`openapi-typescript`); `./dev openapi` writes both; a unit test (`./dev test`) fails when the document differs from the code, and `./dev check` when the types differ from the document. The app does not serve the document (Gefuel does, publicly): nothing at runtime needs it, and it would be one more public route |
 | Database access | `sqlx` with compile-time checked queries and migrations; query metadata committed for offline builds |
 | Transactions | Every booking (purchase, session, adjustment, import batch) is one transaction. Order of locks: product row, then boxes by ID, so two bookings cannot deadlock |
 | Idempotency | Creating a session takes the `client_id` of its draft; sending it twice creates it once |
@@ -132,7 +132,7 @@ Built in M0.14 (ported from Gefuel 0.13.2):
 | Import | XLSX read on the server with a read-only parser (`calamine`), in memory, with limits; the wizard's state lives in the browser, the server gets file + mapping and answers preview or result |
 | Export | CSV and XLSX (`rust_xlsxwriter`) streamed |
 | Jobs | In the app process on a timer: trash older than 30 days, ended sessions, audit entries older than 400 days |
-| Admin CLI | `kalibri admin …`: reset a password or second factor, list key slots, rotate keys, `restore-check` |
+| Admin CLI | `kalibri admin …`: list the accounts, reset a password or second factor, list key slots, rotate keys, `restore-check` |
 
 ## 5. No offline mode, but drafts
 

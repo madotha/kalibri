@@ -187,8 +187,8 @@ The levels and what each tests: [architecture.md](architecture.md) 8.
 
 | Run | When | Content |
 |---|---|---|
-| `./dev check` | While working | Formatting, linters, type checks, `sqlx prepare --check`, OpenAPI and types up to date, i18n key parity, repo checks, `actionlint` |
-| `./dev test` | While working | Unit and API tests, frontend unit tests, frontend build |
+| `./dev check` | While working | Formatting, linters, type checks, `sqlx prepare --check`, TypeScript types up to date with the committed OpenAPI document, i18n key parity, repo checks, `actionlint` |
+| `./dev test` | While working | Unit and API tests (one fails while the committed OpenAPI document is stale), frontend unit tests, frontend build |
 | `./dev ci` | Before every squash merge | `check` + `test` + dependency audit + image with smoke and hardening checks + `upgrade-check` + `restore-check` + the browser tests that matter for the change |
 | `./dev ci --full` | GitHub, after every push to `main`; required green for a release | The same with the tests marked ignored (real Argon2 timing), every browser test on every size and browser, amd64 and arm64 |
 | Nightly on GitHub | | Dependency audit, base image freshness |
@@ -211,7 +211,7 @@ release (the newest `vX.Y.Z` tag, image from GHCR or `UPGRADE_FROM_IMAGE`), fill
 instead from the schema of the first migration (applied with `sqlx-cli`) filled by SQL, updates it and checks rows,
 constraints, instance settings and the two sessions, without a way back. Both remove everything they created,
 also on failure. The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
-the browser tests from M0.16, `openapi` in `check` from M0.9, `actionlint` once there are workflows (M0.19).
+the browser tests from M0.16, the API document and types from M0.9 (the document as a unit test in `test`), `actionlint` once there are workflows (M0.19).
 `./dev ci` stops at the first failure (`--keep-going` runs the rest), prints the time of each step, warns when the
 test time of a short run is above `DEV_CI_WARN_MIN` (15) and `DEV_CI_MOST_MIN` (20) minutes, and records the tree
 only from a clean working tree. `audit` runs `npm audit` over all packages: the app is a static build, so what

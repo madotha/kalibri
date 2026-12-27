@@ -1,7 +1,8 @@
 //! `kalibri admin ...`: break-glass commands for whoever controls the host,
 //! ported from Gefuel. They run inside the container
 //! (`docker compose exec app kalibri admin ...`), connect with `DATABASE_URL`
-//! and print nothing about other users.
+//! and print nothing about other users, except `list-users`: the account
+//! facts the admin user list shows, never a secret or an e-mail address.
 
 use std::{
     io::{BufRead, Write},
@@ -14,6 +15,7 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use time::UtcOffset;
 
 use crate::{
     auth::{
@@ -31,6 +33,9 @@ pub const USAGE: &str = "\
 Usage: kalibri admin <command>
 
 Commands
+  list-users
+      Lists every account: username, display name, admin, disabled, sign-in
+      methods and the day it was last active (UTC). Changes nothing.
   reset-password <user> [--password-stdin]
       Gives <user> a new password that must be changed at the next sign-in,
       ends all of their sessions and lifts their sign-in pauses. Without
@@ -52,6 +57,7 @@ Needs DATABASE_URL (set in the app container).";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
+    ListUsers,
     ResetPassword { user: String, from_stdin: bool },
     ResetTotp { user: String },
     EnablePasswordLogin,
@@ -63,6 +69,7 @@ impl Command {
     pub fn parse(args: &[String]) -> Result<Self, String> {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         match args.as_slice() {
+            ["list-users"] => Ok(Self::ListUsers),
             ["reset-password", user] if !user.starts_with('-') => Ok(Self::ResetPassword {
                 user: (*user).to_owned(),
                 from_stdin: false,
@@ -218,6 +225,50 @@ pub async fn enable_password_login(pool: &PgPool) -> Result<bool, Error> {
     Ok(changed)
 }
 
+/// `list-users`: one line per account, in username order. Reads only what the
+/// admin user list reads, so no hash, token, address or e-mail can get in.
+pub async fn list_users(pool: &PgPool, out: &mut impl Write) -> Result<(), Error> {
+    let users = db::users::list_for_admin(pool, None, i64::MAX).await?;
+    if users.is_empty() {
+        let _ = writeln!(out, "There are no accounts yet.");
+    }
+    for user in users {
+        let mut methods = Vec::new();
+        if user.has_password {
+            methods.push("password");
+        }
+        if user.totp_enabled {
+            methods.push("second factor");
+        }
+        if user.single_sign_on > 0 {
+            methods.push("provider linked");
+        }
+        let methods = if methods.is_empty() {
+            "none".to_owned()
+        } else {
+            methods.join(", ")
+        };
+        let last_active = user.last_active_at.map_or_else(
+            || "never".to_owned(),
+            |at| at.to_offset(UtcOffset::UTC).date().to_string(),
+        );
+        // {:?} quotes the names and keeps control characters off the terminal.
+        let _ = writeln!(
+            out,
+            "{:?}  display name: {:?}  admin: {}  disabled: {}  sign-in: {methods}  last active: {last_active}",
+            user.username,
+            user.display_name,
+            yes_no(user.is_admin),
+            yes_no(user.disabled_at.is_some()),
+        );
+    }
+    Ok(())
+}
+
+fn yes_no(value: bool) -> &'static str {
+    if value { "yes" } else { "no" }
+}
+
 /// Runs a command with `hasher` and writes what it did to `out`. `input` is
 /// standard input (for `--password-stdin`).
 pub async fn run(
@@ -231,6 +282,7 @@ pub async fn run(
         Command::Help => {
             let _ = writeln!(out, "{USAGE}");
         }
+        Command::ListUsers => list_users(pool, out).await?,
         Command::ResetTotp { user } => {
             let (username, removed, sessions_ended) = reset_totp(pool, user).await?;
             print_totp_reset(out, &username, removed, sessions_ended);
@@ -413,6 +465,11 @@ mod tests {
             Ok(Command::EnablePasswordLogin)
         );
         assert!(Command::parse(&args(&["enable-password-login", "bob"])).is_err());
+        assert_eq!(
+            Command::parse(&args(&["list-users"])),
+            Ok(Command::ListUsers)
+        );
+        assert!(Command::parse(&args(&["list-users", "bob"])).is_err());
         assert!(Command::parse(&args(&["drop-everything"])).is_err());
     }
 

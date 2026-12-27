@@ -148,7 +148,8 @@ Decided in M0.10 (first run, ported from Gefuel):
 - Unlike Gefuel, a later start never replaces an unused generated password: an existing account is never touched
   by a start. While an admin still has to change a first or reset password, each start logs (without a secret) that
   `kalibri admin reset-password <username>` gives a new one. *Why: one way to a new password, by whoever controls
-  the host, instead of a password that changes with every restart.*
+  the host, instead of a password that changes with every restart.* The owner confirmed this (2026-12-27); for a
+  forgotten username there is now `kalibri admin list-users`.
 - New passwords (change, reset, `INITIAL_ADMIN_PASSWORD`): 12 to 128 characters, no composition rules, not on the
   shipped list of common passwords (compared case-insensitively), not the username, not one character repeated; a
   change also refuses the current password. The rules are checked before any password check, so a refused rule
@@ -164,6 +165,9 @@ Decided in M0.10 (first run, ported from Gefuel):
   or given password, `must_change_password`, all sessions of the user ended, the user's pauses lifted. It prints
   nothing about other users and needs only `DATABASE_URL`. `reset-totp` came with M0.11, Gefuel's
   `enable-password-login` with M0.12.
+- `kalibri admin list-users` (2026-12-27): read-only; per account the username, display name, admin, disabled,
+  sign-in methods (password, second factor, provider linked) and the last active day (UTC), the facts of the admin
+  user list. No secret, hash, token, session ID, IP address or e-mail address.
 - Audit: `first_run_admin_created` (detail: generated or from the environment, the language),
   `password_changed` (forced or not, how many other sessions ended), `password_change_failed`, `password_reset`
   (via the command), `username_changed` (from, to), `session_ended` (reason), `instance_settings_changed` (the new

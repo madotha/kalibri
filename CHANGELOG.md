@@ -12,6 +12,9 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Changed
 
+- Development tooling: `./dev check` no longer builds the server a second time (the source times survive
+  `sqlx prepare --check`, and the API document is compared by a unit test in `./dev test` instead of running the
+  program).
 - Development tooling: `./dev fmt` no longer waits for the build lock, and the sign-in timing test with real
   Argon2 runs in `./dev ci --full` only; the short run still checks that every refused sign-in computes exactly
   one hash.
@@ -20,6 +23,8 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- `kalibri admin list-users`: the accounts with display name, admin, disabled, sign-in methods and last active
+  day, for an operator who forgot a username. No secrets or e-mail addresses.
 - Concept, licence and repository checks.
 - Development tooling: the `./dev` script with pinned PostgreSQL, Rust and Node.js containers (only Docker is
   needed), an explicit network range per checkout, resource limits and a build lock.
@@ -46,7 +51,7 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   instance admin; anything else is refused by default (`401`, `403 forbidden`), and a session that must change its
   password can only sign out (`403 password_change_required`). A test walks every route. The API is described by
   an OpenAPI document generated from the code (`backend/openapi.json`, `./dev openapi`), the web app's API types
-  are generated from it, and `./dev check` fails when either is stale.
+  are generated from it, and `./dev test` or `./dev check` fails when either is stale.
 - First run: the first start creates the account `admin` (instance admin) with `INITIAL_ADMIN_PASSWORD` or a
   generated password that is printed once to the log, in the line marked `KALIBRI FIRST RUN`; it must be changed
   at the first sign-in, and until then that session can only change the password or sign out. `DEFAULT_LANGUAGE`
