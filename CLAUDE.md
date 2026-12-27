@@ -13,7 +13,7 @@ concept in sync both ways): Rust/Axum API-first backend, SvelteKit static PWA, P
 
 ## Keep the repo generic
 
-The repo is public on GitHub (`git@github.com:madotha/ammo-erp.git`, to be renamed to `kalibri`) and meant to be
+The repo is public on GitHub (`git@github.com:madotha/kalibri.git`) and meant to be
 installable on any machine. Commits use the pseudonym set in the repo's local git config (`user.name`, `user.email`);
 the global git config may hold a real name, so check the local one is set in a fresh clone before committing. Never
 commit real names, personal email addresses or other personal data.
