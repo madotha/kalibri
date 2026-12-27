@@ -110,7 +110,7 @@ As in Gefuel: distroless base pinned by digest, non-root, `read_only`, `cap_drop
 | Topic | Decision |
 |---|---|
 | API | JSON under `/api/v1`; resources: `items`, `mounts`, `ammo-types`, `ammo-boxes`, `purchases`, `movements`, `sessions`, `events`, the lists, `import`, `export`, `stats`, plus Gefuel's `auth`, `me`, `admin` |
-| Contract | OpenAPI document generated from the code and committed; TypeScript types generated from it; a check fails when they differ |
+| Contract | OpenAPI document generated from the code (`utoipa`) and committed as `backend/openapi.json`; TypeScript types generated from it (`openapi-typescript`); `./dev openapi` writes both and `./dev check` fails when they differ. The app does not serve the document (Gefuel does, publicly): nothing at runtime needs it, and it would be one more public route |
 | Database access | `sqlx` with compile-time checked queries and migrations; query metadata committed for offline builds |
 | Transactions | Every booking (purchase, session, adjustment, import batch) is one transaction. Order of locks: product row, then boxes by ID, so two bookings cannot deadlock |
 | Idempotency | Creating a session takes the `client_id` of its draft; sending it twice creates it once |

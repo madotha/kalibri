@@ -1,42 +1,22 @@
 /**
- * Client for the Kalibri API, cut down from Gefuel's. The types are written by hand until M0.9 generates them
- * from the OpenAPI document.
+ * Client for the Kalibri API, cut down from Gefuel's, built on the types generated from backend/openapi.json
+ * (`./dev openapi` writes `schema.d.ts`; `./dev check` fails when it is stale).
  *
  * Same origin only (relative /api/v1 paths), JSON only, cookies sent by the browser. Errors arrive as
  * application/problem+json with a stable `code`; they are turned into a `Failure` the pages act on: 401 means
  * "sign in", 429 and 503 carry the seconds from Retry-After.
  */
+import type { components } from './schema';
 
+type Schemas = components['schemas'];
 /** The signed-in user's account (`GET /api/v1/me`, and the answer to a sign-in). */
-export interface Me {
-	id: string;
-	username: string;
-	display_name: string;
-	is_admin: boolean;
-	must_change_password: boolean;
-	language: string | null;
-	color_mode: 'system' | 'light' | 'dark';
-}
-
-export interface LoginRequest {
-	username: string;
-	password: string;
-}
-
+export type Me = Schemas['MeResponse'];
+export type ColorMode = Schemas['ColorMode'];
+export type LoginRequest = Schemas['LoginRequest'];
 /** One of the user's sessions. */
-export interface SessionInfo {
-	id: string;
-	current: boolean;
-	auth_method: string;
-	signed_in_at: string;
-	last_seen_at: string;
-	user_agent: string | null;
-}
-
-export interface FieldError {
-	field: string;
-	code: string;
-}
+export type SessionInfo = Schemas['SessionInfo'];
+export type EndedSessions = Schemas['EndedSessions'];
+export type FieldError = Schemas['FieldError'];
 
 export type Failure =
 	/** No (valid) session: go to the sign-in page. */
@@ -158,5 +138,5 @@ export const api = {
 	logout: () => request<void>('POST', '/api/v1/auth/logout'),
 	sessions: () => request<SessionInfo[]>('GET', '/api/v1/me/sessions'),
 	endSession: (id: string) => request<void>('DELETE', sessionPath(id)),
-	endOtherSessions: () => request<{ ended: number }>('POST', '/api/v1/me/sessions/end-others')
+	endOtherSessions: () => request<EndedSessions>('POST', '/api/v1/me/sessions/end-others')
 };

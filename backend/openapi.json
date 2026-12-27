@@ -1,0 +1,539 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kalibri API",
+    "description": "JSON API of Kalibri. Errors are `application/problem+json` with a stable `code`. Browsers authenticate with the session cookie; state-changing requests must be same-origin and `application/json`.",
+    "license": {
+      "name": "AGPL-3.0-or-later",
+      "identifier": "AGPL-3.0-or-later"
+    },
+    "version": "1"
+  },
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "`POST /auth/login`: password sign-in. Unknown user, wrong password, disabled\naccount and an account without a password all get the same answer\n(`401 invalid_credentials`) after the same work (one Argon2id check).\nSuccess: `200` with the account and a cookie with a new session.",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; sets the session cookie (a new session every time)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation`: the body does not have the fields",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit or sign-in pause; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`busy`: too many password checks at once; see `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "`POST /auth/logout`: ends the current session and removes the cookie\n(`204`; `401` without a session).",
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "Signed out; removes the session cookie"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Public and cheap: says only that the app answers. No version, no details.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "The app and its database answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`: the database is not reachable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`GET /me`.",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "The account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`GET /me/sessions`: the user's own live sessions, most recently used first.",
+        "operationId": "sessions",
+        "responses": {
+          "200": {
+            "description": "Most recently used first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/end-others": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`POST /me/sessions/end-others`: signs out every other session of the user;\nthis one stays.",
+        "operationId": "end_other_sessions",
+        "responses": {
+          "200": {
+            "description": "How many sessions were ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndedSessions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`DELETE /me/sessions/{id}`: signs out one of the user's own sessions (\"lost\nphone\"). Someone else's session ID gives `404`, exactly like an unknown one.",
+        "operationId": "revoke_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session ID from the list",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out (removes the cookie if it was this session)"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such session of this user",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ColorMode": {
+        "type": "string",
+        "description": "The values of `color_mode` (the database allows only these), for the\n`OpenAPI` document.",
+        "enum": [
+          "system",
+          "light",
+          "dark"
+        ]
+      },
+      "EndedSessions": {
+        "type": "object",
+        "description": "How many sessions \"sign out everywhere else\" ended.",
+        "required": [
+          "ended"
+        ],
+        "properties": {
+          "ended": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "description": "A rejected field in a validation error.",
+        "required": [
+          "field",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Always `ok`."
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "description": "No `Debug`: the password must not end up in a log line by accident.",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MeResponse": {
+        "type": "object",
+        "description": "The signed-in user's own account. Later steps add what the app needs at its\nstart (setup state, the second factor, the inventory).",
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "is_admin",
+          "must_change_password",
+          "color_mode"
+        ],
+        "properties": {
+          "color_mode": {
+            "$ref": "#/components/schemas/ColorMode",
+            "description": "The theme."
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None`: the instance default."
+          },
+          "must_change_password": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "The shape of every error answer, for the `OpenAPI` document. The answers\nthemselves are built from [`ApiError`].",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable, `snake_case`; clients translate it."
+          },
+          "current": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Only for `version_conflict`: the row as it is now (the same shape as\nthe resource's normal answer)."
+          },
+          "errors": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "description": "Only for `validation`."
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only for `internal`: quote it when reporting the problem."
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Always `about:blank`."
+          }
+        }
+      },
+      "SessionInfo": {
+        "type": "object",
+        "description": "One of the user's sessions (device and last use). Never the token or its hash.",
+        "required": [
+          "id",
+          "current",
+          "auth_method",
+          "signed_in_at",
+          "last_seen_at"
+        ],
+        "properties": {
+          "auth_method": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The session this request was made with."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signed_in_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "instance",
+      "description": "Public information about this instance"
+    },
+    {
+      "name": "auth",
+      "description": "Sign-in and sign-out"
+    },
+    {
+      "name": "me",
+      "description": "The signed-in user's account and sessions"
+    }
+  ]
+}

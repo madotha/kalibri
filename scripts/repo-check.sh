@@ -21,6 +21,8 @@
 #     machine's own network and cut all its containers off.
 #  9. No dead relative links in README.md and docs/wiki/.
 # 10. Versions in backend/Cargo.toml, frontend/package.json and CHANGELOG.md agree.
+# 11. Every operation of backend/openapi.json has a name of its own (`operationId`): the generated
+#     TypeScript types are keyed by it.
 #
 # A line that must stay despite matching a pattern can carry the marker `repo-check: allow`.
 set -eu
@@ -207,6 +209,12 @@ if [ -f backend/Cargo.toml ] && [ -f frontend/package.json ]; then
       *)     [ "$log_v" = "$cargo_v" ] || fail "version $cargo_v: the top CHANGELOG.md section must be [$cargo_v], found [$log_v]" ;;
     esac
   fi
+fi
+
+# 11. Names of the API operations
+if [ -f backend/openapi.json ]; then
+  twice="$(grep -o '"operationId": "[^"]*"' backend/openapi.json | sort | uniq -d || true)"
+  [ -z "$twice" ] || fail "operations with the same name (set operation_id in #[utoipa::path]): $twice"
 fi
 
 if [ "$failed" -ne 0 ]; then

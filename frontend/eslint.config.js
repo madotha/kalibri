@@ -5,7 +5,14 @@ import ts from 'typescript-eslint';
 
 export default ts.config(
 	{
-		ignores: ['build/', '.svelte-kit/', 'src/lib/paraglide/', 'node_modules/']
+		ignores: [
+			'build/',
+			'.svelte-kit/',
+			'src/lib/paraglide/',
+			'node_modules/',
+			// Generated from backend/openapi.json by ./dev openapi
+			'src/lib/api/schema.d.ts'
+		]
 	},
 	js.configs.recommended,
 	...ts.configs.recommended,

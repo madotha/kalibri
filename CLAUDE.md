@@ -70,6 +70,17 @@ Whole Rappen and integers; no floating point. Calculations only in `calc`, with 
   exactly the tagged commit: look at its result.
 - Never push without the user's OK: show what would be pushed first (`git log origin/main..main`, `git diff --stat`).
 
+## Routes and the API contract
+
+- Every `/api/v1` route is registered in `backend/crates/kalibri/src/api/mod.rs` with `#[utoipa::path]` in one of
+  three routers: `public()` (the explicit list; a new entry also changes `PUBLIC` in `tests/server/access.rs`),
+  `authenticated()` (handler takes `CurrentUser`) or `admin()` under `/admin` (handler takes `AdminUser`). The guard
+  in `access.rs` refuses everything that is not public without a session, so a forgotten guard stays closed.
+- Domain queries take the owner from `CurrentUser::id()`, never from the request; another user's ID answers `404`.
+- After changing a route or a type in the API, run `./dev openapi` and commit `backend/openapi.json` and
+  `frontend/src/lib/api/schema.d.ts`; `./dev check` fails while they are stale. The frontend takes API types from
+  `schema.d.ts` (through `src/lib/api/client.ts`), never writes them by hand.
+
 ## Tests
 
 Test each behaviour once, on the lowest level that can catch the bug; see `concept/architecture.md` 8. Never drop tests

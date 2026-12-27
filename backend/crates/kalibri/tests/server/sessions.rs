@@ -8,25 +8,6 @@ use crate::common::{
 };
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
-async fn without_a_session_the_account_routes_answer_401(pool: PgPool) {
-    let app = auth_app(pool);
-    for (method, path) in [
-        (Method::GET, "/api/v1/me"),
-        (Method::GET, "/api/v1/me/sessions"),
-        (Method::POST, "/api/v1/me/sessions/end-others"),
-        (
-            Method::DELETE,
-            "/api/v1/me/sessions/01900000-0000-7000-8000-000000000000",
-        ),
-        (Method::POST, "/api/v1/auth/logout"),
-    ] {
-        let reply = request(method.clone(), path).send(&app).await;
-        reply.assert(StatusCode::UNAUTHORIZED);
-        assert_eq!(reply.code(), "unauthorized", "{method} {path}");
-    }
-}
-
-#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
 async fn an_unknown_or_malformed_cookie_is_no_session_and_is_removed(pool: PgPool) {
     let app = auth_app(pool);
     for token in [

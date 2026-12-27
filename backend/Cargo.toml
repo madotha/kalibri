@@ -39,6 +39,8 @@ tower-http = { version = "0.7.1", features = ["fs"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std", "json"] }
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
+utoipa = { version = "6.0.0", features = ["uuid", "time"] }
+utoipa-axum = "0.3.0"
 
 # Password hashing is deliberately expensive (Argon2id, 64 MiB, 3 passes); unoptimised it
 # takes seconds per hash. The few tests that keep the real parameters need it fast; the

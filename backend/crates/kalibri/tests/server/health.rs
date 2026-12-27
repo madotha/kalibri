@@ -4,7 +4,7 @@ use axum::http::{Method, StatusCode, header};
 use kalibri::web::{AppState, router};
 use sqlx::PgPool;
 
-use crate::common::{app, call, config_with};
+use crate::common::{PASSWORD, app, auth_app, call, config_with, create_user, login, request};
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
 async fn health_is_ok(pool: PgPool) {
@@ -46,8 +46,20 @@ async fn unknown_path_is_a_json_404_with_a_stable_code(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
-async fn wrong_method_is_a_json_405(pool: PgPool) {
-    let reply = call(&app(pool), Method::POST, "/api/v1/health").await;
+async fn wrong_method_is_a_json_405_for_a_signed_in_user(pool: PgPool) {
+    create_user(&pool, "alice", PASSWORD).await;
+    let app = auth_app(pool);
+    // Without a session, only the listed public (method, route) pairs are open:
+    // POST /health is not one of them, so deny by default answers first.
+    request(Method::POST, "/api/v1/health")
+        .send(&app)
+        .await
+        .assert(StatusCode::UNAUTHORIZED);
+    let token = login(&app, "alice", PASSWORD).await;
+    let reply = request(Method::POST, "/api/v1/health")
+        .token(&token)
+        .send(&app)
+        .await;
     assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(
         reply.headers[header::CONTENT_TYPE],

@@ -9,6 +9,7 @@ use axum::{
 use serde::Serialize;
 use serde_json::json;
 use time::OffsetDateTime;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -16,13 +17,13 @@ use crate::{
     api::extract::ApiPath,
     client_ip::ClientIp,
     db::{self, audit::Action, users::Profile},
-    error::ApiError,
+    error::{ApiError, ProblemDoc},
     web::AppState,
 };
 
 /// The signed-in user's own account. Later steps add what the app needs at its
 /// start (setup state, the second factor, the inventory).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct MeResponse {
     pub id: Uuid,
     pub username: String,
@@ -31,8 +32,20 @@ pub struct MeResponse {
     pub must_change_password: bool,
     /// `None`: the instance default.
     pub language: Option<String>,
-    /// The theme: `system`, `light` or `dark`.
+    /// The theme.
+    #[schema(value_type = ColorMode)]
     pub color_mode: String,
+}
+
+/// The values of `color_mode` (the database allows only these), for the
+/// `OpenAPI` document.
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+#[allow(dead_code)] // never built: describes the column for the API document
+pub enum ColorMode {
+    System,
+    Light,
+    Dark,
 }
 
 impl From<Profile> for MeResponse {
@@ -50,6 +63,16 @@ impl From<Profile> for MeResponse {
 }
 
 /// `GET /me`.
+#[utoipa::path(
+    get,
+    path = "/me",
+    tag = "me",
+    responses(
+        (status = 200, description = "The account", body = MeResponse),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`password_change_required`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
 pub async fn me(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -61,7 +84,7 @@ pub async fn me(
 }
 
 /// One of the user's sessions (device and last use). Never the token or its hash.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct SessionInfo {
     pub id: Uuid,
     /// The session this request was made with.
@@ -75,6 +98,16 @@ pub struct SessionInfo {
 }
 
 /// `GET /me/sessions`: the user's own live sessions, most recently used first.
+#[utoipa::path(
+    get,
+    path = "/me/sessions",
+    tag = "me",
+    responses(
+        (status = 200, description = "Most recently used first", body = Vec<SessionInfo>),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`password_change_required`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
 pub async fn sessions(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -96,6 +129,18 @@ pub async fn sessions(
 
 /// `DELETE /me/sessions/{id}`: signs out one of the user's own sessions ("lost
 /// phone"). Someone else's session ID gives `404`, exactly like an unknown one.
+#[utoipa::path(
+    delete,
+    path = "/me/sessions/{id}",
+    tag = "me",
+    params(("id" = Uuid, Path, description = "Session ID from the list")),
+    responses(
+        (status = 204, description = "Signed out (removes the cookie if it was this session)"),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`password_change_required`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 404, description = "`not_found`: no such session of this user", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
 pub async fn revoke_session(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -127,13 +172,23 @@ pub async fn revoke_session(
 }
 
 /// How many sessions "sign out everywhere else" ended.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct EndedSessions {
     pub ended: u64,
 }
 
 /// `POST /me/sessions/end-others`: signs out every other session of the user;
 /// this one stays.
+#[utoipa::path(
+    post,
+    path = "/me/sessions/end-others",
+    tag = "me",
+    responses(
+        (status = 200, description = "How many sessions were ended", body = EndedSessions),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`password_change_required`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
 pub async fn end_other_sessions(
     State(state): State<AppState>,
     user: CurrentUser,

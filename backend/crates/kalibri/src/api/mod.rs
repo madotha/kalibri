@@ -1,13 +1,21 @@
 //! The JSON API under `/api/v1`, one file per resource.
+//!
+//! Routes are registered with `utoipa`, so the router and the `OpenAPI` document
+//! (`backend/openapi.json`, written by `./dev openapi`) come from the same code.
+//! Every route is in exactly one of three routers, see [`crate::access`].
 
-use axum::{
-    Router,
-    extract::DefaultBodyLimit,
-    middleware,
-    routing::{delete, get, post},
+use std::sync::Arc;
+
+use axum::{Router, extract::DefaultBodyLimit, middleware};
+use utoipa::{OpenApi, openapi};
+use utoipa_axum::{router::OpenApiRouter, routes};
+
+use crate::{
+    access::{self, API_PREFIX, GuardState, Policy},
+    csrf,
+    error::ApiError,
+    web::AppState,
 };
-
-use crate::{access, csrf, error::ApiError, web::AppState};
 
 mod auth_routes;
 pub mod extract;
@@ -17,21 +25,124 @@ pub mod me;
 /// JSON bodies are small; anything bigger is refused.
 const BODY_LIMIT: usize = 64 * 1024;
 
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "Kalibri API",
+        // The API version, not the app's: a public document must not tell
+        // attackers which release runs.
+        version = "1",
+        description = "JSON API of Kalibri. Errors are `application/problem+json` with a stable `code`. \
+            Browsers authenticate with the session cookie; state-changing requests must be same-origin \
+            and `application/json`.",
+        license(name = "AGPL-3.0-or-later", identifier = "AGPL-3.0-or-later"),
+    ),
+    tags(
+        (name = "instance", description = "Public information about this instance"),
+        (name = "auth", description = "Sign-in and sign-out"),
+        (name = "me", description = "The signed-in user's account and sessions"),
+    )
+)]
+struct ApiDoc;
+
+/// Routes anyone may call. Keep this list short; `tests/server/access.rs`
+/// compares it with a fixed list.
+fn public() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(health::health))
+        .routes(routes!(auth_routes::login))
+}
+
+/// Routes for any signed-in user. Each handler takes [`access::CurrentUser`];
+/// the guard refuses callers without a session even when one does not.
+fn authenticated() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(auth_routes::logout))
+        .routes(routes!(me::me))
+        .routes(routes!(me::sessions))
+        .routes(routes!(me::end_other_sessions))
+        .routes(routes!(me::revoke_session))
+}
+
+/// Routes for instance admins, all under `/admin`; handlers take
+/// [`access::AdminUser`]. The first ones come with M0.10 and M0.13.
+fn admin() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+}
+
+/// (method, full route template) of every operation in a document.
+fn operations(doc: &openapi::OpenApi) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for (path, item) in &doc.paths.paths {
+        let methods = [
+            ("GET", item.get.is_some()),
+            ("POST", item.post.is_some()),
+            ("PUT", item.put.is_some()),
+            ("PATCH", item.patch.is_some()),
+            ("DELETE", item.delete.is_some()),
+            // Anything else would be missed by the access tests: refuse to build.
+            (
+                "other",
+                item.head.is_some() || item.options.is_some() || item.trace.is_some(),
+            ),
+        ];
+        for (method, present) in methods {
+            assert!(
+                !(present && method == "other"),
+                "unsupported method on {path}"
+            );
+            if present {
+                found.push((method.to_owned(), format!("{API_PREFIX}{path}")));
+            }
+        }
+    }
+    found
+}
+
+/// The access policy: the public list comes from the `public` router itself.
+#[must_use]
+pub fn policy() -> Policy {
+    Policy::new(operations(&public().into_openapi()))
+}
+
+/// The `OpenAPI` document of the whole API.
+#[must_use]
+pub fn openapi() -> openapi::OpenApi {
+    OpenApiRouter::<AppState>::with_openapi(ApiDoc::openapi())
+        .nest(API_PREFIX, routes_without_layers())
+        .into_openapi()
+}
+
+/// The document as committed in `backend/openapi.json` (pretty, newline at the end).
+#[must_use]
+pub fn openapi_json_text() -> String {
+    let mut text = openapi()
+        .to_pretty_json()
+        .expect("the API document serialises");
+    text.push('\n');
+    text
+}
+
+fn routes_without_layers() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .merge(public())
+        .merge(authenticated())
+        .nest("/admin", admin())
+}
+
 /// All `/api/v1` routes. Every request first passes the cross-site check, then
-/// the access guard (client IP, rate limits, session).
+/// the access guard (client IP, rate limits, session, decision).
 pub fn router(state: &AppState) -> Router<AppState> {
-    Router::new()
-        .route("/health", get(health::health))
-        .route("/auth/login", post(auth_routes::login))
-        .route("/auth/logout", post(auth_routes::logout))
-        .route("/me", get(me::me))
-        .route("/me/sessions", get(me::sessions))
-        .route("/me/sessions/end-others", post(me::end_other_sessions))
-        .route("/me/sessions/{id}", delete(me::revoke_session))
+    let guard = GuardState {
+        app: state.clone(),
+        policy: Arc::new(policy()),
+    };
+    let (router, _) = routes_without_layers().split_for_parts();
+    router
         .method_not_allowed_fallback(method_not_allowed)
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
-        .layer(middleware::from_fn_with_state(state.clone(), access::guard))
+        .layer(middleware::from_fn_with_state(guard, access::guard))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             csrf::middleware,

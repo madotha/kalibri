@@ -29,7 +29,7 @@ backend/              Cargo workspace
   migrations/         sqlx migrations
   .sqlx/              query metadata for offline builds (committed)
   deny.toml           licence and advisory policy
-  openapi.json        generated, committed
+  openapi.json        generated, committed (./dev openapi)
 frontend/             SvelteKit app
   messages/           de.json, en.json
   src/                routes, lib (api, calc, drafts, ui, …), service worker

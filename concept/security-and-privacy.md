@@ -138,7 +138,11 @@ Decided in M0.8 (password sign-in, ported from Gefuel):
 
 ### 4.2 Authorisation
 
-- Deny by default: a route without a guard fails a test.
+- Deny by default: a route without a guard fails a test. Every route is in one of three routers: public (a short,
+  explicit list: health and sign-in today), signed in, or admin (under `/api/v1/admin/`). One layer on the whole API
+  refuses anything not public without a session (`401`), admin routes to non-admins (`403`), and everything but
+  sign-out (and, from M0.10, the password change) to a session that must change its password; the handlers repeat
+  the check through their extractor (`CurrentUser`, `AdminUser`).
 - Every domain query takes the inventory from the session, never from the request.
 - An ID of another inventory answers `404`, exactly like an unknown ID.
 - Nothing is shared between accounts; there is no feature that shows one user's data to another.

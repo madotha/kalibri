@@ -8,6 +8,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::json;
+use utoipa::ToSchema;
 
 use crate::{
     access::CurrentUser,
@@ -22,12 +23,12 @@ use crate::{
     },
     client_ip::ClientIp,
     db::{self, audit::Action},
-    error::ApiError,
+    error::{ApiError, ProblemDoc},
     web::AppState,
 };
 
 /// No `Debug`: the password must not end up in a log line by accident.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LoginRequest {
     pub username: String,
@@ -38,6 +39,19 @@ pub struct LoginRequest {
 /// account and an account without a password all get the same answer
 /// (`401 invalid_credentials`) after the same work (one Argon2id check).
 /// Success: `200` with the account and a cookie with a new session.
+#[utoipa::path(
+    post,
+    path = "/auth/login",
+    tag = "auth",
+    request_body = LoginRequest,
+    responses(
+        (status = 200, description = "Signed in; sets the session cookie (a new session every time)", body = MeResponse),
+        (status = 401, description = "`invalid_credentials`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`validation`: the body does not have the fields", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 429, description = "Rate limit or sign-in pause; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 503, description = "`busy`: too many password checks at once; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
 pub async fn login(
     State(state): State<AppState>,
     client: ClientIp,
@@ -137,6 +151,15 @@ pub async fn login(
 
 /// `POST /auth/logout`: ends the current session and removes the cookie
 /// (`204`; `401` without a session).
+#[utoipa::path(
+    post,
+    path = "/auth/logout",
+    tag = "auth",
+    responses(
+        (status = 204, description = "Signed out; removes the session cookie"),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
 pub async fn logout(
     State(state): State<AppState>,
     user: CurrentUser,

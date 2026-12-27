@@ -34,3 +34,8 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   client network (`TRUSTED_PROXIES` for the address behind a reverse proxy), and audit entries with the client
   address (full for 30 days, then shortened). `GET /api/v1/me`, the list of one's own sessions with "end" and
   "end all others". A plain sign-in page in the web app.
+- Access layer: every API route is public by an explicit list, or needs a session, or (under `/api/v1/admin/`) an
+  instance admin; anything else is refused by default (`401`, `403 forbidden`), and a session that must change its
+  password can only sign out (`403 password_change_required`). A test walks every route. The API is described by
+  an OpenAPI document generated from the code (`backend/openapi.json`, `./dev openapi`), the web app's API types
+  are generated from it, and `./dev check` fails when either is stale.

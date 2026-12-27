@@ -19,7 +19,7 @@ tokio::task_local! {
 }
 
 /// A rejected field in a validation error.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, utoipa::ToSchema)]
 pub struct FieldError {
     pub field: String,
     pub code: String,
@@ -34,6 +34,12 @@ pub enum ApiError {
     MalformedBody,
     #[error("authentication required")]
     Unauthorized,
+    /// Signed in, but not allowed (for example an admin route for a user).
+    #[error("forbidden")]
+    Forbidden,
+    /// The session may only change the password (and sign out) until it does.
+    #[error("password change required")]
+    PasswordChangeRequired,
     /// Sign-in failed. The same answer for an unknown user, a wrong password, a
     /// disabled account and an account without a password.
     #[error("invalid credentials")]
@@ -97,7 +103,9 @@ impl ApiError {
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::MalformedBody => StatusCode::BAD_REQUEST,
             Self::Unauthorized | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
-            Self::CrossSite => StatusCode::FORBIDDEN,
+            Self::CrossSite | Self::Forbidden | Self::PasswordChangeRequired => {
+                StatusCode::FORBIDDEN
+            }
             Self::Conflict(_) | Self::VersionConflict(_) => StatusCode::CONFLICT,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -116,6 +124,8 @@ impl ApiError {
             Self::Validation(_) => "validation",
             Self::MalformedBody => "malformed_body",
             Self::Unauthorized => "unauthorized",
+            Self::Forbidden => "forbidden",
+            Self::PasswordChangeRequired => "password_change_required",
             Self::InvalidCredentials => "invalid_credentials",
             Self::CrossSite => "cross_site",
             Self::Conflict(code) => code,
@@ -138,6 +148,29 @@ impl From<sqlx::Error> for ApiError {
     fn from(error: sqlx::Error) -> Self {
         Self::Internal(db::error_for_log(&error).into())
     }
+}
+
+/// The shape of every error answer, for the `OpenAPI` document. The answers
+/// themselves are built from [`ApiError`].
+#[derive(Serialize, utoipa::ToSchema)]
+#[schema(as = Problem)]
+#[allow(dead_code)] // never built: describes `Problem` for the API document
+pub struct ProblemDoc {
+    /// Always `about:blank`.
+    #[serde(rename = "type")]
+    kind: String,
+    title: String,
+    status: u16,
+    /// Stable, `snake_case`; clients translate it.
+    code: String,
+    /// Only for `validation`.
+    errors: Option<Vec<FieldError>>,
+    /// Only for `version_conflict`: the row as it is now (the same shape as
+    /// the resource's normal answer).
+    #[schema(value_type = Option<Object>)]
+    current: Option<serde_json::Value>,
+    /// Only for `internal`: quote it when reporting the problem.
+    request_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -203,6 +236,8 @@ mod tests {
             ApiError::Validation(vec![]),
             ApiError::MalformedBody,
             ApiError::Unauthorized,
+            ApiError::Forbidden,
+            ApiError::PasswordChangeRequired,
             ApiError::InvalidCredentials,
             ApiError::CrossSite,
             ApiError::Conflict("number_taken"),
@@ -227,6 +262,8 @@ mod tests {
                 "validation",
                 "malformed_body",
                 "unauthorized",
+                "forbidden",
+                "password_change_required",
                 "invalid_credentials",
                 "cross_site",
                 "number_taken",

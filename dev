@@ -42,12 +42,16 @@ Tools (each runs in a fresh container, as your user)
   psql [args]     PostgreSQL prompt in the dev database (stack must be up)
   prepare         Refresh the compile-time query metadata in backend/.sqlx/ (after
                   changing a query or a migration)
+  openapi         Regenerate the API document (backend/openapi.json, from the
+                  routes in the code) and the TypeScript types for the frontend
+                  (frontend/src/lib/api/schema.d.ts); commit both
   build           (Re)build the tool images; cargo and npm build a missing one
   fmt             Format all code (cargo fmt, prettier --write)
 
 Checks
   check           Fast: cargo fmt --check, clippy -D warnings, sqlx prepare --check,
-                  svelte-check, prettier --check, eslint, i18n key parity, repo checks
+                  API document and types up to date (./dev openapi), svelte-check,
+                  prettier --check, eslint, i18n key parity, repo checks
                   (scripts/repo-check.sh), actionlint on the workflows (if
                   .github/workflows exists). Starts the database if needed
   test [args]     Backend tests against a real PostgreSQL (starts the database if needed;
@@ -116,6 +120,42 @@ ensure_node_modules() {
   run_tool node sh -c 'test node_modules/.package-lock.json -nt package-lock.json || npm ci --no-audit --no-fund'
 }
 
+# Prints the API document generated from the code (needs no database or settings).
+generate_openapi() {
+  run_tool rust cargo run --quiet -p kalibri -- openapi
+}
+
+# The TypeScript types for the frontend, generated from backend/openapi.json.
+API_TYPES=src/lib/api/schema.d.ts
+
+openapi_all() {
+  local doc
+  doc="$(mktemp)"
+  generate_openapi > "$doc"
+  mv "$doc" backend/openapi.json
+  chmod 644 backend/openapi.json
+  echo "Wrote backend/openapi.json"
+  ensure_node_modules
+  run_tool node npx --no-install openapi-typescript ../backend/openapi.json --output "$API_TYPES"
+}
+
+# Fails when backend/openapi.json or the TypeScript types differ from what the code gives.
+check_openapi() {
+  local doc
+  doc="$(mktemp)"
+  generate_openapi > "$doc"
+  if ! cmp -s "$doc" backend/openapi.json; then
+    rm -f "$doc"
+    echo "check: backend/openapi.json is out of date; run ./dev openapi and commit the result" >&2
+    return 1
+  fi
+  rm -f "$doc"
+  if ! run_tool node sh -c "npx --no-install openapi-typescript ../backend/openapi.json --output /tmp/api-types.d.ts >/dev/null 2>&1 && cmp -s /tmp/api-types.d.ts $API_TYPES"; then
+    echo "check: frontend/$API_TYPES is out of date; run ./dev openapi and commit the result" >&2
+    return 1
+  fi
+}
+
 fmt_all() {
   run_tool rust cargo fmt --all
   ensure_node_modules
@@ -134,7 +174,8 @@ check_all() {
   run_tool -e SQLX_OFFLINE=false rust cargo sqlx migrate run --source migrations
   run_tool -e SQLX_OFFLINE=false rust cargo sqlx prepare --workspace --check -- --all-targets
   ensure_node_modules
-  # The API document and TypeScript types are compared here from step M0.9 on.
+  echo "==> check: API document and TypeScript types (./dev openapi)"
+  check_openapi
   echo "==> check: svelte-check"
   run_tool node npm run --silent check
   echo "==> check: prettier and eslint"
@@ -425,7 +466,7 @@ lock_paths
 # Heavy commands run in a child process while this one holds the lock, so a command's
 # own traps cannot remove the lock's release.
 case "$cmd" in
-  build|cargo|npm|clean|prepare|fmt|check|test|audit|ci)
+  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|ci)
     if [[ -z "${KALIBRI_NO_LOCK:-}" && -z "${KALIBRI_HEAVY_LOCK_HELD:-}" ]]; then
       heavy_lock "./dev $cmd${*:+ $*}"
       trap heavy_unlock EXIT
@@ -451,6 +492,7 @@ case "$cmd" in
     "${COMPOSE[@]}" exec ${tty[@]+"${tty[@]}"} db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql "$@"
     ;;
   build)  build_tools ;;
+  openapi) openapi_all ;;
   prepare)
     check_network
     "${COMPOSE[@]}" up -d --wait db
