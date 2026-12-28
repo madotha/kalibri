@@ -44,11 +44,12 @@ deploy/
   compose.e2e.yaml    overlay for ./dev e2e
   .env.example        settings of an install (release asset env.example)
   docker/             Dockerfile, backup.Dockerfile with backup.sh, rust.dev.Dockerfile, node.dev.Dockerfile
-.github/workflows/    checks, image, release, rebuild, wiki
+.github/              actionlint.yaml, ISSUE_TEMPLATE/; workflows/: checks, image, release, rebuild, wiki
 concept/              this concept (source of truth)
 docs/                 logos; wiki/: the pages of the GitHub wiki; screenshots/
 scripts/              repo-check.sh, hooks/pre-push, release-gate.sh, smoke.sh, browser-tests.sh,
-                      upgrade-api.sh, wiki.sh, make-import-fixtures, readme-pictures
+                      upgrade-api.sh, wiki.sh, ci-volumes.sh, npm-licences.mjs, make-import-fixtures,
+                      readme-pictures
 dev                   the one helper script
 .env.example          every development setting, with comments
 CHANGELOG.md  CLAUDE.md  LICENSE  NOTICE  README.md  SECURITY.md
@@ -181,7 +182,7 @@ There is no key that turns on a third-party request.
 | `scripts/hooks/pre-push` | Installed by `./dev hooks` (before M0.2: copied by hand). Only `main` and tags may be pushed; `main` only when its tree has passed `./dev ci` (recorded by tree hash). For a commit without `./dev ci` (before M0.7; the hook looks for the name of the record file in `dev`): only `main`, from a clean checkout that passes `repo-check.sh` |
 | Branches | `main` is the only branch on GitHub. Work happens on local branches that are never pushed, and reaches `main` by squash merge; the squash commit body is the description a pull request would have |
 | Pushing | Never without the owner's OK; first show `git log origin/main..main` and `git diff --stat` |
-| GitHub settings | Dependabot alerts and secret scanning with push protection on; issues on with a template that says "never post real serial numbers or inventories"; private vulnerability reporting on (`SECURITY.md`) |
+| GitHub settings | Dependabot alerts on, but no Dependabot pull requests (version or security updates) and no `dependabot.yml`: they would create branches on GitHub, and only `main` is there; alerts are answered on a local branch like any change. Secret scanning with push protection on; issues on with a template that says "never post real serial numbers or inventories" (its config links the private report); private vulnerability reporting on (`SECURITY.md`); the workflow token read-only by default (each job asks for more in its `permissions:`); the two packages on GHCR public (the install pulls them without signing in; `upgrade-check` pulls the previous release) |
 
 ## 6. Tests and CI
 
@@ -192,13 +193,14 @@ The levels and what each tests: [architecture.md](architecture.md) 8.
 | `./dev check` | While working | Formatting, linters, type checks, `sqlx prepare --check`, TypeScript types up to date with the committed OpenAPI document, i18n key parity, repo checks, `actionlint` |
 | `./dev test` | While working | Unit and API tests (one fails while the committed OpenAPI document is stale), frontend unit tests, frontend build |
 | `./dev ci` | Before every squash merge | `check` + `test` + dependency audit + image with smoke and hardening checks + `upgrade-check` + `restore-check` + the browser tests that matter for the change (`frontend/tests/areas.txt`), on the phone |
-| `./dev ci --full` | GitHub, after every push to `main`; required green for a release | The same with the tests marked ignored (real Argon2 timing), every browser test on phone and desktop, amd64 and arm64 |
-| Nightly on GitHub | | Dependency audit, base image freshness |
+| `./dev ci --full` | GitHub (`checks.yml`), after every push to `main`, every night and by hand; required green for a release | The same with the tests marked ignored (real Argon2 timing), every browser test on phone and desktop, natively on amd64 and on arm64 |
+| Nightly on GitHub | | The full check again: new advisories (`audit`), base images that moved under their tags |
+| Weekly on GitHub | | `rebuild.yml`: the newest release on the newest digests of its base images (section 7) |
 
 Each part of `ci` joins with the step that builds it. Since M0.7: tool images, `check`, `test` and `audit`;
 `--full` adds `cargo test -- --include-ignored`: the sign-in timing with real Argon2, a wall-clock test that the
 short run and `./dev test` leave out (the short run checks that every refused sign-in computes exactly one hash).
-Until the workflows exist (M0.19), `./dev ci --full` is run by hand before a release. Since M0.14 both runs also build
+Since M0.19 GitHub runs it (`checks.yml`, below); before that it was run by hand. Since M0.14 both runs also build
 the production image (`./dev image`, a build step) and run `./dev upgrade-check` and `./dev e2e` (test steps), in that
 order, only when the image was built; the hardening checks are in `e2e`, so they are part of every gate before a merge
 and a release. `e2e` installs `deploy/compose.yaml` alone in an empty directory under `.e2e/` (no settings file;
@@ -225,7 +227,9 @@ database (same tables, row counts and contents by hash, valid constraints), the 
 settings, invitations through the API), and that a restore with another key, over a filled database or while the
 app is connected is refused, and `--replace` keeps the state before, encrypted. "Without data key" joins with M1.1.
 The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
-the browser tests in `e2e` from M0.16, the API document and types from M0.9 (the document as a unit test in `test`), `actionlint` once there are workflows (M0.19).
+the browser tests in `e2e` from M0.16, the API document and types from M0.9 (the document as a unit test in `test`), `actionlint` (pinned
+image, with shellcheck on the workflows' scripts) and the wiki's links and anchors (`scripts/wiki.sh check`) in
+`check` since M0.19, the npm licence check in `audit` since M0.19 (section 8).
 `./dev ci` stops at the first failure (`--keep-going` runs the rest), prints the time of each step, warns when the
 test time of a short run is above `DEV_CI_WARN_MIN` (15) and `DEV_CI_MOST_MIN` (20) minutes, and records the tree
 only from a clean working tree. `audit` runs `npm audit` over all packages: the app is a static build, so what
@@ -240,6 +244,24 @@ two `fmt` runs never write the same file, and it waits for the build lock after 
 Rules: the owner's global rules apply (lowest level, no dropped security or data-loss tests, no retries, watch the
 duration). CI runs on GitHub-hosted runners only: the repository is public, so no self-hosted runner ever touches
 it.
+
+Workflows (M0.19, ported from Gefuel 0.13.2; every action pinned by full commit SHA with its version as a comment,
+`permissions: {}` at the top and per job only what it needs, no `pull_request_target`, no secret but the built-in token,
+which reaches `docker login` and `git` only through standard input or the environment):
+
+| Workflow | Starts on | Does | Rights |
+|---|---|---|---|
+| `checks.yml` | push to `main`, nightly, by hand | `./dev ci --full --keep-going` on `ubuntu-26.04` (amd64) and `ubuntu-26.04-arm` (arm64), each native; then the job `full check`, green only when both are | `contents: read`; the last job none |
+| `release.yml` | tag `v*`; by hand: a dry run that builds and tests only | Tag `vX.Y.Z` on `main`, versions and changelog section match, compose follows the major tag of both images, `repo-check.sh`; waits for the green full check of exactly the tagged commit (`scripts/release-gate.sh`); `image.yml`; the GitHub release; `wiki.yml` for the newest release | `contents: read`, `actions: read` (the gate), `packages: write` (images), `contents: write` (release, wiki) |
+| `image.yml` | called by `release.yml` and `rebuild.yml` | App and backup image per architecture on its own runner, `./dev e2e` with exactly these images (install checks and the first run on the phone), then pushed by digest with provenance and SBOM attestations and joined into multi-arch tags | `contents: read`, `packages: write` |
+| `rebuild.yml` | weekly, by hand | The newest release on the newest digests of `RUNTIME_BASE` (distroless) and `BACKUP_BASE` (PostgreSQL, same tag); a scheduled run does nothing while both published images have them | `contents: read`, `packages: write` |
+| `wiki.yml` | called by `release.yml`, by hand | `docs/wiki/` replaces GitHub's wiki (`scripts/wiki.sh`) | `contents: write` |
+
+`checks.yml` has no concurrency group, so a newer push never cancels the run a release needs; `release.yml`,
+`rebuild.yml` and `wiki.yml` have one each that never cancels. Gefuel splits its full check into more jobs (browser tests
+in three, arm64 only for the image and one phone size); Kalibri's is small enough to run whole once per architecture,
+which is what the build plan asks for. The tool images' layer cache and the cargo and npm volumes
+(`scripts/ci-volumes.sh`) are kept with `actions/cache`, per architecture.
 
 Browser tests (M0.16, ported from Gefuel): the last part of `./dev e2e`. One Playwright container (the official image,
 pinned by tag and digest, version equal to `@playwright/test`; the packages come read-only from the dev stack's
@@ -260,9 +282,14 @@ and the `when` lines that select it. `./dev check` fails on a file without a lin
 ## 7. Releases
 
 - SemVer; `CHANGELOG.md` in Keep a Changelog format, written with each change.
-- A tag `vX.Y.Z` builds the multi-arch images (app and backup) and publishes them to GHCR, only when the full check
-  of exactly that commit is green; the release carries `compose.yaml` and `env.example`.
-- A weekly rebuild brings base-image security updates to the newest release.
+- A release is a commit on `main` that sets the version (no `-dev`) in `Cargo.toml` and `package.json` and renames
+  `[Unreleased]` to `[X.Y.Z] - date`, as in Gefuel; it is pushed, the full check turns green on GitHub, then the tag
+  `vX.Y.Z` is pushed. The tag builds the multi-arch images (`ghcr.io/madotha/kalibri` and
+  `ghcr.io/madotha/kalibri-backup`, amd64 and arm64) and publishes them to GHCR with the tags `X.Y.Z`, `X.Y`, `X` and
+  `latest` (the last two only for the newest release of the line), only when the full check of exactly that commit is
+  green; the release carries `compose.yaml` and `env.example` with the changelog section as notes.
+- A weekly rebuild brings base-image security updates to the newest release: tags `X.Y`, `X`, `latest` and
+  `X.Y.Z-<date>`; `X.Y.Z` never changes.
 - `0.1.0` = M0 (empty app with sign-in), `0.2.0` = M1 (first usable), `0.3.0` = M2, `0.4.0` = M3, `1.0.0` = M4.
 - Before each release from `0.2.0` on: tried on a phone and a PC with real data on the friend's own instance, by
   the friend, after a fresh backup. The owner has no access to that instance or its data.
@@ -275,7 +302,12 @@ and the `when` lines that select it. `./dev check` fails on a file without a lin
 
 AGPL-3.0-or-later, as Gefuel: code taken from Gefuel keeps its licence, and whoever hosts a changed version for
 others must share the changes. The name and the logo are excluded (all rights reserved), stated in `NOTICE`.
-`cargo deny` and a licence check for npm packages keep the dependencies compatible.
+`cargo deny` and a licence check for npm packages keep the dependencies compatible. The npm check (M0.19,
+`scripts/npm-licences.mjs`, in `./dev audit`) reads the licence npm records for every package in `package-lock.json`
+(no network, no extra package) and accepts an SPDX expression only when it can be met with licences of its list: that
+of `backend/deny.toml` plus `0BSD`, `BlueOak-1.0.0` and `Python-2.0` (all permissive or GPL-compatible). A package
+without a licence fails. Every package counts, devDependencies too: the app ships as a static build, so what reaches
+the browser is listed there, and tools and bundled code cannot be told apart from the lock file.
 
 ## 9. `CLAUDE.md` outline for this repository
 

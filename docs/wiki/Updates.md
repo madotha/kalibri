@@ -41,6 +41,10 @@ Changes of your own belong into `compose.override.yaml`, see
 
 - By default the image tag is `0`: the newest 0.x release. A release with a new major version, which may break
   something, never arrives with a plain pull.
+- The images of the newest release are rebuilt every week when their base images (Debian distroless for the app,
+  PostgreSQL for the backup) have security updates. Such a rebuild moves the tags `0.1`, `0` and `latest` and gets a
+  tag of its own such as `0.1.0-20270105`; the tag `0.1.0` always stays the image of the release. With the default
+  tag a plain pull brings these updates too; a full version in `KALIBRI_VERSION` does not.
 - To update only on purpose, set `KALIBRI_VERSION` in `.env` to a full version such as `0.2.0`, and change it when you
   want to.
 

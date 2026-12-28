@@ -57,18 +57,20 @@ Checks
   check           Fast: cargo fmt --check, clippy -D warnings, sqlx prepare --check,
                   TypeScript types up to date with backend/openapi.json, svelte-check,
                   prettier --check, eslint, i18n key parity, repo checks
-                  (scripts/repo-check.sh), actionlint on the workflows (if
-                  .github/workflows exists). Starts the database if needed
+                  (scripts/repo-check.sh with the wiki links), actionlint on the
+                  workflows in .github/workflows. Starts the database if needed
   test [args]     Backend tests against a real PostgreSQL (starts the database if needed;
                   every API test gets its own fresh database; one test fails while
                   backend/openapi.json is stale), frontend unit tests,
                   frontend production build. Arguments go to cargo test
   audit           Dependency audit: cargo-deny (licences, advisories, sources;
-                  backend/deny.toml) and npm audit (all npm packages). Needs network access
+                  backend/deny.toml), npm audit and the npm licence check
+                  (scripts/npm-licences.mjs), both over all npm packages. Needs network access
   image           Build the production images for this machine's architecture: the app
                   (deploy/docker/Dockerfile), tagged kalibri:dev, and the backup
                   (deploy/docker/backup.Dockerfile), tagged kalibri-backup:dev
-  e2e             Builds the production image and installs it as the wiki says:
+  e2e [app image] [backup image]
+                  Builds the production images (unless given) and installs them as the wiki says:
                   deploy/compose.yaml alone in an empty directory (under .e2e/),
                   `docker compose up -d` without settings (deploy/compose.e2e.yaml only
                   takes the port away; the checks use the install's network, on the
@@ -248,11 +250,9 @@ check_all() {
   scripts/browser-tests.sh check
   echo "==> check: repo checks"
   scripts/repo-check.sh
-  if [[ -d .github/workflows ]]; then
-    echo "==> check: workflows (actionlint)"
-    # Official image, pinned by tag and digest (multi-arch index); read-only mount.
-    docker run --rm --network none --user "$HOST_UID:$HOST_GID" -v "$ROOT:/repo:ro" -w /repo "$ACTIONLINT_IMAGE"
-  fi
+  echo "==> check: workflows (actionlint, with shellcheck on their scripts)"
+  # Official image, pinned by tag and digest (multi-arch index); read-only mount.
+  docker run --rm --network none --user "$HOST_UID:$HOST_GID" -v "$ROOT:/repo:ro" -w /repo "$ACTIONLINT_IMAGE"
 }
 
 test_all() {
@@ -274,6 +274,9 @@ audit_all() {
   # browser is listed under devDependencies.
   echo "==> audit: npm audit"
   run_tool node npm audit
+  # The licences recorded in the lock file, every package (no network; scripts/npm-licences.mjs).
+  echo "==> audit: npm licences"
+  run_tool node node ../scripts/npm-licences.mjs package-lock.json
 }
 
 # --- Production image, test install (e2e) and update check ----------------------------
@@ -337,7 +340,8 @@ e2e_cleanup() {
   E2E_DIR=
 }
 
-# ./dev e2e: the production image, installed the way the wiki says: deploy/compose.yaml
+# ./dev e2e [app image] [backup image]: the production images (built from this checkout unless
+# given; release.yml gives the images it is about to publish), installed the way the wiki says: deploy/compose.yaml
 # alone in an empty directory, `docker compose up -d` without a settings file. Only the
 # image and the subnets (the third and fourth quarter of DEV_SUBNET) come from the
 # environment, and compose.e2e.yaml publishes no port (the checks reach the app over
@@ -346,12 +350,17 @@ e2e_cleanup() {
 # and an update (every container recreated) that keep key and data, and plain HTTP at a
 # private address. Everything is removed at the end, also on failure or Ctrl-C.
 e2e_all() {
-  echo "==> e2e: production image"
-  image_build
+  E2E_APP_IMAGE="${1:-}" E2E_BACKUP_IMAGE="${2:-}"
+  if [[ -z "$E2E_APP_IMAGE" ]]; then
+    echo "==> e2e: production image"
+    image_build
+    E2E_APP_IMAGE="$DEV_IMAGE"
+  fi
+  E2E_BACKUP_IMAGE="${E2E_BACKUP_IMAGE:-$DEV_BACKUP_IMAGE}"
   local failed=0 project="${COMPOSE_PROJECT_NAME}-e2e"
   E2E_DIR="$(install_dir)"
   cp deploy/compose.yaml "$E2E_DIR/compose.yaml"
-  E2E_COMPOSE=(env "KALIBRI_IMAGE=$DEV_IMAGE" "KALIBRI_BACKUP_IMAGE=$DEV_BACKUP_IMAGE" "KALIBRI_SUBNET=$E2E_SUBNET" "KALIBRI_INTERNAL_SUBNET=$E2E_INTERNAL_SUBNET"
+  E2E_COMPOSE=(env "KALIBRI_IMAGE=$E2E_APP_IMAGE" "KALIBRI_BACKUP_IMAGE=$E2E_BACKUP_IMAGE" "KALIBRI_SUBNET=$E2E_SUBNET" "KALIBRI_INTERNAL_SUBNET=$E2E_INTERNAL_SUBNET"
     docker compose --progress quiet -p "$project" --project-directory "$E2E_DIR"
     -f "$E2E_DIR/compose.yaml" -f "$ROOT/deploy/compose.e2e.yaml")
   local e2e=("${E2E_COMPOSE[@]}")
@@ -378,7 +387,7 @@ e2e_all() {
     bad "the port is not published on 127.0.0.1:8080 by default"
   fi
 
-  echo "==> e2e: docker compose up -d in an empty directory ($DEV_IMAGE, $DEV_BACKUP_IMAGE)"
+  echo "==> e2e: docker compose up -d in an empty directory ($E2E_APP_IMAGE, $E2E_BACKUP_IMAGE)"
   if ! "${e2e[@]}" up -d --wait --wait-timeout 180; then
     "${e2e[@]}" logs --tail 50 >&2 || true
     return 1
@@ -481,7 +490,7 @@ e2e_all() {
     # private key opens it (as root, without network, in the backup image).
     "${e2e[@]}" exec -T backup kalibri-backup now >/dev/null && ok "a dump right now (docker compose exec backup kalibri-backup now)" || bad "kalibri-backup now failed"
     if docker run --rm --network none -u 0 -v "$E2E_DIR/secrets:/s:ro" -v "$E2E_DIR/backup:/b:ro" --entrypoint sh \
-      "$DEV_BACKUP_IMAGE" -c "age -d -i /s/backup_identity /b/daily/$dump | pg_restore --list | grep -q 'TABLE DATA public users'"; then
+      "$E2E_BACKUP_IMAGE" -c "age -d -i /s/backup_identity /b/daily/$dump | pg_restore --list | grep -q 'TABLE DATA public users'"; then
       ok "the generated private key opens the dump (pg_restore lists the users table)"
     else
       bad "the generated private key does not open the dump"
@@ -1191,7 +1200,7 @@ ci_all() {
   # Without the image the rest would test an old one.
   if [[ "$CI_FAILED" != *"production image"* ]]; then
     ci_step "upgrade-check" test upgrade-check "" "$DEV_IMAGE"
-    ci_step "e2e" test e2e
+    ci_step "e2e" test e2e "$DEV_IMAGE" "$DEV_BACKUP_IMAGE"
     ci_step "restore-check" test restore-check "$DEV_IMAGE" "$DEV_BACKUP_IMAGE"
   fi
   if [[ "$CI_KIND" == short ]]; then
@@ -1496,7 +1505,7 @@ case "$cmd" in
   audit)  audit_all ;;
   ci)     ci_all ;;
   image)  image_build ;;
-  e2e)    e2e_all ;;
+  e2e)    e2e_all "$@" ;;
   upgrade-check) upgrade_check "$@" ;;
   restore-check) restore_check "$@" ;;
   help|-h|--help) usage ;;

@@ -8,55 +8,14 @@ The version in `backend/Cargo.toml`, `frontend/package.json` and the top section
 (`scripts/repo-check.sh` checks it). While a release is in preparation the version ends in `-dev` and the top
 section is `[Unreleased]`; a release replaces `-dev` and renames that section to `[X.Y.Z] - date`.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-28
 
-### Changed
-
-- Development tooling: `./dev check` no longer builds the server a second time (the source times survive
-  `sqlx prepare --check`, and the API document is compared by a unit test in `./dev test` instead of running the
-  program).
-- Development tooling: `./dev fmt` no longer waits for the build lock, and the sign-in timing test with real
-  Argon2 runs in `./dev ci --full` only; the short run still checks that every refused sign-in computes exactly
-  one hash.
-- Development tooling: `DEV_SUBNET` is now the checkout's `/24`; the dev network takes its first half (an
-  existing dev network moves there by itself, its data stays) and the test install of `./dev e2e` the second.
+The first release (milestone M0): an empty app with sign-in, user administration, a hardened install with encrypted
+backups and the installed app on the phone. It holds no inventory yet.
 
 ### Added
 
-- Kalibri installs on the phone like an app (name "Kalibri", the hummingbird as icon). It opens without a connection
-  and says that the server cannot be reached; no data is kept on the device for that. A new version is offered with
-  "Reload". This needs HTTPS (or localhost).
-- In the installed app, pulling the page down loads it again; what is typed stays.
-- Browser tests (Playwright, in `./dev e2e`): the first run from the generated password to the home page on a
-  360 px phone, sign-in and password change also with the keyboard alone, and accessibility, 44 px targets and width
-  checks on every page so far; every test fails on a request to another server, a Content-Security-Policy violation
-  or an error in the console. `./dev ci` runs those the change touches on the phone, `./dev ci --full` all of them
-  also on a desktop browser.
-
-### Fixed
-
-- An invitation link opened in a browser that was signed in to an account which still had to set up its second
-  factor (or its password, or the wizard) led to that page instead of the invitation.
-- Encrypted backups: a `backup` service in `compose.yaml` (the PostgreSQL image plus `age`, hardened like the
-  others, only on the internal network) dumps the database at the start when no dump from the last 24 hours exists
-  and every night at `BACKUP_HOUR` (03:00 UTC), and keeps 30 daily and 12 monthly dumps (`BACKUP_KEEP_DAILY`,
-  `BACKUP_KEEP_MONTHLY`) in `backup/` (`BACKUP_PATH`). Each dump is piped straight from `pg_dump` into `age`: it is
-  never written in clear, and a failed one leaves nothing behind. The dumps are encrypted to
-  `KALIBRI_BACKUP_RECIPIENTS`, or to a post-quantum key pair that `init` makes once in `secrets/` (the private key
-  `backup_identity` is readable by the app only, never by the backup container; store it away from the server and
-  delete the file). `kalibri-backup check` and `restore [--replace]` read the private key from standard input; a
-  restore goes only into an empty database, or with `--replace` after keeping the state before, encrypted. New wiki
-  page "Backups".
-- Development tooling: `./dev image` also builds the backup image (`kalibri-backup:dev`); `./dev e2e` checks the
-  backup service, the key pair and the first dump; `./dev restore-check` (part of `./dev ci`) proves that a dump is
-  not readable without the key, that no plain or partial dump is ever in the backup folder, the retention, and a
-  restore into an empty database with the same tables, rows and contents, on which the app starts and its accounts
-  and sessions work.
-- `kalibri admin list-users`: the accounts with display name, admin, disabled, sign-in methods and last active
-  day, for an operator who forgot a username. No secrets or e-mail addresses.
 - Concept, licence and repository checks.
-- Development tooling: the `./dev` script with pinned PostgreSQL, Rust and Node.js containers (only Docker is
-  needed), an explicit network range per checkout, resource limits and a build lock.
 - Backend skeleton: configuration that lists every problem at once, JSON or text logging, problem+json errors,
   `GET /api/v1/health`, the `healthcheck` subcommand and `./dev serve`.
 - Database base: `DATABASE_URL`, migrations that run at start, the first tables (instance settings, users,
@@ -68,8 +27,6 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   allows only the app's own origin and the hash of the start script, the other security headers on every
   response, and cache rules (`no-store` for every API answer, `immutable` for hashed files). `./dev serve`
   serves `frontend/build`.
-- Gates: `./dev check`, `test`, `audit` (cargo-deny with `backend/deny.toml`, npm audit), `fmt` and `ci`, which
-  prints the time of each step and records the checked tree for the `pre-push` hook.
 - Password sign-in (`POST /api/v1/auth/login`, `/auth/logout`): Argon2id, enumeration-safe answers, a session
   cookie `__Host-kalibri_session` (`SameSite=Strict`) that ends after 7 days without use and after 30 days in
   any case, the cross-site check on every changing request, rate limits and sign-in pauses per account and
@@ -131,6 +88,8 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   role, reset the password (a one-time password shown once) or the second factor; each with the step-up and an
   audit entry. There is always at least one enabled admin. Pages "Verwaltung" (invitations and users) and
   "Einladung".
+- `kalibri admin list-users`: the accounts with display name, admin, disabled, sign-in methods and last active
+  day, for an operator who forgot a username. No secrets or e-mail addresses.
 - Image and install (M0.14, ported from Gefuel): the production image (`deploy/docker/Dockerfile`: the server and
   the built web app on distroless, base images pinned by tag and digest, user 65532, no shell, `kalibri
   healthcheck` as its health check) and `deploy/compose.yaml`: install with `docker compose up -d` in an empty
@@ -142,10 +101,6 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   `KALIBRI_INTERNAL_SUBNET`). The server reads the database password from `DATABASE_PASSWORD` or
   `SECRETS_DIR/db_password` when `DATABASE_URL` holds none (so does `kalibri admin`). `deploy/.env.example` lists
   the settings of an install; wiki pages for installation (asks for disk encryption) and updates.
-- `./dev image`, `./dev e2e` (the install from an empty folder: smoke checks, hardening of the running containers
-  seen from outside, generated secrets, sign-in, restart and update) and `./dev upgrade-check` (the previous
-  release, or before the first release the schema of the first migration, updated to this checkout with every
-  row, constraint and session kept); `./dev ci` runs all three.
 - Try it at a private IP address without HTTPS (M0.14b, ported from Gefuel 0.13.2):
   `PUBLIC_URL=http://192.168.10.20:8080` together with `KALIBRI_BIND`. Only when set, only for private addresses
   (RFC 1918, `fc00::/7`), never for names; with a warning in the log, on the administration and in the setup
@@ -153,3 +108,47 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   is ignored and single sign-on is refused. Copy and share buttons appear only where the browser has them.
 - Signing in at an address Kalibri is not set up for says so and names `PUBLIC_URL`, instead of "Something went
   wrong".
+- Encrypted backups: a `backup` service in `compose.yaml` (the PostgreSQL image plus `age`, hardened like the
+  others, only on the internal network) dumps the database at the start when no dump from the last 24 hours exists
+  and every night at `BACKUP_HOUR` (03:00 UTC), and keeps 30 daily and 12 monthly dumps (`BACKUP_KEEP_DAILY`,
+  `BACKUP_KEEP_MONTHLY`) in `backup/` (`BACKUP_PATH`). Each dump is piped straight from `pg_dump` into `age`: it is
+  never written in clear, and a failed one leaves nothing behind. The dumps are encrypted to
+  `KALIBRI_BACKUP_RECIPIENTS`, or to a post-quantum key pair that `init` makes once in `secrets/` (the private key
+  `backup_identity` is readable by the app only, never by the backup container; store it away from the server and
+  delete the file). `kalibri-backup check` and `restore [--replace]` read the private key from standard input; a
+  restore goes only into an empty database, or with `--replace` after keeping the state before, encrypted. New wiki
+  page "Backups".
+- Kalibri installs on the phone like an app (name "Kalibri", the hummingbird as icon). It opens without a connection
+  and says that the server cannot be reached; no data is kept on the device for that. A new version is offered with
+  "Reload". This needs HTTPS (or localhost).
+- In the installed app, pulling the page down loads it again; what is typed stays.
+- Development tooling: the `./dev` script with pinned PostgreSQL, Rust and Node.js containers (only Docker is
+  needed), an explicit network range per checkout, resource limits and a build lock.
+- Gates: `./dev check`, `test`, `audit` (cargo-deny with `backend/deny.toml`, npm audit), `fmt` and `ci`, which
+  prints the time of each step and records the checked tree for the `pre-push` hook.
+- `./dev image`, `./dev e2e` (the install from an empty folder: smoke checks, hardening of the running containers
+  seen from outside, generated secrets, sign-in, restart and update) and `./dev upgrade-check` (the previous
+  release, or before the first release the schema of the first migration, updated to this checkout with every
+  row, constraint and session kept); `./dev ci` runs all three.
+- Development tooling: `./dev image` also builds the backup image (`kalibri-backup:dev`); `./dev e2e` checks the
+  backup service, the key pair and the first dump; `./dev restore-check` (part of `./dev ci`) proves that a dump is
+  not readable without the key, that no plain or partial dump is ever in the backup folder, the retention, and a
+  restore into an empty database with the same tables, rows and contents, on which the app starts and its accounts
+  and sessions work.
+- Browser tests (Playwright, in `./dev e2e`): the first run from the generated password to the home page on a
+  360 px phone, sign-in and password change also with the keyboard alone, and accessibility, 44 px targets and width
+  checks on every page so far; every test fails on a request to another server, a Content-Security-Policy violation
+  or an error in the console. `./dev ci` runs those the change touches on the phone, `./dev ci --full` all of them
+  also on a desktop browser.
+- Development tooling: `./dev fmt` does not wait for the build lock; `DEV_SUBNET` is the checkout's `/24` (the dev
+  network takes its first half, the test install of `./dev e2e` the second).
+- CI and release (M0.19, ported from Gefuel): `./dev ci --full` runs on GitHub for every push to `main` and every
+  night, natively on amd64 and arm64 (`.github/workflows/checks.yml`). A tag `vX.Y.Z` on `main` publishes
+  `ghcr.io/madotha/kalibri` and `ghcr.io/madotha/kalibri-backup` for both architectures (with provenance and SBOM
+  attestations) and a GitHub release with `compose.yaml` and `env.example`, only when the full check of exactly that
+  commit is green (`release.yml`, `image.yml`, `scripts/release-gate.sh`); it copies `docs/wiki/` to the GitHub wiki
+  (`wiki.yml`). A weekly rebuild brings security updates of the base images to the newest release (`rebuild.yml`).
+  Every action is pinned by commit SHA; every job has only the permissions it needs.
+- Development tooling: `./dev check` runs `actionlint` on the workflows and checks the wiki's links and anchors
+  (`scripts/wiki.sh`); `./dev audit` also checks the licences of all npm packages against the list that
+  `backend/deny.toml` allows (`scripts/npm-licences.mjs`). `./dev e2e` takes the images to test.

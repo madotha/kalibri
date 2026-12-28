@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability (private)
+    url: https://github.com/madotha/kalibri/security/advisories/new
+    about: Security problems never go into a public issue. Invented data only, also there.

@@ -12,6 +12,12 @@ import axe from 'axe-core';
  * Ported from Gefuel.
  */
 
+// WebKit: a test that opens the next page while SvelteKit still loads a style sheet or a script (preloading the code
+// of a route) cancels that load, and WebKit reports it as failed, in the console or as an uncaught exception. A file
+// that is really missing still counts: as "Failed to load resource". Ported from Gefuel.
+const CANCELLED_PRELOAD =
+	/^(Error: Unable to preload CSS for |TypeError: Importing a module script failed\.)/;
+
 /**
  * Collects what must never happen: a request to another origin, a CSP violation, an error in the console, an uncaught
  * exception. The test fails at its end if anything was collected.
@@ -36,6 +42,7 @@ export class Guard {
 				// WebKit under Playwright: the inspector's own style sheet is refused too.
 				return;
 			}
+			if (browserName === 'webkit' && CANCELLED_PRELOAD.test(text)) return;
 			// The browser logs every failed HTTP request as an error. Only the requests a test names are expected.
 			if (text.startsWith('Failed to load resource')) {
 				const path = new URL(message.location().url || 'about:blank').pathname;
@@ -44,6 +51,8 @@ export class Guard {
 			this.problems.push(`console error: ${text} (${message.location().url})`);
 		});
 		context.on('weberror', (error) => {
+			// The same cancelled load, when nothing in the page was waiting for it any more.
+			if (browserName === 'webkit' && CANCELLED_PRELOAD.test(error.error().message)) return;
 			this.problems.push(`uncaught exception: ${error.error().message}`);
 		});
 		await context.addInitScript((webkit) => {

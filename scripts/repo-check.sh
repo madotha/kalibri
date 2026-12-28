@@ -19,7 +19,8 @@
 #  7. Released migrations unchanged (compared with the newest `v*` tag, if any).
 #  8. Every Docker network has an explicit subnet: an automatic one can take the range of the
 #     machine's own network and cut all its containers off.
-#  9. No dead relative links in README.md and docs/wiki/.
+#  9. No dead links in README.md and docs/wiki/ (scripts/wiki.sh check: relative links, anchors,
+#     addresses into this repository and its wiki, every page in the sidebar).
 # 10. Versions in backend/Cargo.toml, frontend/package.json and CHANGELOG.md agree.
 # 11. Every operation of backend/openapi.json has a name of its own (`operationId`): the generated
 #     TypeScript types are keyed by it.
@@ -187,15 +188,8 @@ for f in deploy/compose*.yaml; do
 done
 scan "docker network create without --subnet" 'docker network create' '--subnet'
 
-# 9. Relative links of the README and the wiki pages
-for f in README.md docs/wiki/*.md; do
-  [ -f "$f" ] || continue
-  for l in $(grep -o -E '\]\([^)# ]+|(src|srcset|href)="[^"# ]+' "$f" | sed -E 's/^\]\(//; s/^[a-z]+="//' | grep -v -E '^(https?|mailto):' || true); do
-    d="$(dirname "$f")"
-    # wiki pages link each other without the extension
-    [ -e "$d/$l" ] || [ -e "$d/$l.md" ] || fail "$f: dead link: $l"
-  done
-done
+# 9. Links of the README and the wiki pages
+scripts/wiki.sh check || fail "dead links in README.md or docs/wiki/ (above)"
 
 # 10. Versions agree
 if [ -f backend/Cargo.toml ] && [ -f frontend/package.json ]; then

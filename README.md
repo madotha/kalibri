@@ -33,7 +33,7 @@ docker compose logs app | grep "KALIBRI FIRST RUN"     # the password of the fir
 Open <http://localhost:8080> and sign in as `admin` with that password. The database password and `SECRET_KEY` are
 generated at the first start; everything the install keeps is in folders next to `compose.yaml`. Until the first
 release (0.1.0) is published, build the image from a clone first:
-[Installation](docs/wiki/Installation.md#build-the-image-yourself).
+[Installation](docs/wiki/Installation.md#build-the-images-yourself).
 
 **On a server?** Without settings, signing in works only at exactly `http://localhost:8080`, not at the server's
 name or IP address. To try it at a private IP address, put these two lines with the server's own address into a

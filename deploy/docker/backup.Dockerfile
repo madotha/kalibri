@@ -1,9 +1,14 @@
 # syntax=docker/dockerfile:1
 # The backup image: the install's PostgreSQL image (same tag and digest as `db` in
-# deploy/compose.yaml, so pg_dump matches the server) plus `age` and the backup script.
+# deploy/compose.yaml, so pg_dump matches the server; a weekly rebuild may take a newer
+# digest of the same tag) plus `age` and the backup script.
 # Build from the repository root:
 #   docker build -f deploy/docker/backup.Dockerfile deploy/docker   (or `./dev image`)
 # The build context is deploy/docker: the image needs nothing else of the repository.
+
+# Base of the image. The weekly rebuild (.github/workflows/rebuild.yml) passes the newest
+# digest of the same tag, so security updates of the base arrive without a new release.
+ARG BACKUP_BASE=postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
 
 # --- Stage 1: age, a pinned release, checked against its SHA-256 ----------------
 # The official release archive of github.com/FiloSottile/age for the build's
@@ -28,7 +33,7 @@ RUN set -eu; \
     ./age/age --version
 
 # --- Stage 2: the image -----------------------------------------------------------
-FROM postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+FROM ${BACKUP_BASE}
 
 LABEL org.opencontainers.image.title="Kalibri backup" \
       org.opencontainers.image.description="Nightly PostgreSQL dumps of a Kalibri install, encrypted with age" \

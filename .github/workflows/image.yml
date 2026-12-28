@@ -1,0 +1,192 @@
+# The production images, app and backup, for both architectures, called by release.yml and
+# rebuild.yml. Each architecture builds natively on its own runner (no emulation) and is
+# tested before anything is published: `./dev e2e` installs exactly these images the way the
+# wiki does (compose.yaml alone, no settings) and checks smoke, hardening, generated secrets,
+# the first encrypted backup, restart, update and plain HTTP at a private address, then the
+# first run in a browser on the phone. With tags given, every image is pushed by digest (with
+# provenance and SBOM attestations) and joined into one multi-arch tag list on GHCR:
+# ghcr.io/<owner>/kalibri and ghcr.io/<owner>/kalibri-backup.
+name: image
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build (a release tag)
+        type: string
+        required: true
+      version:
+        description: Version for the image label, e.g. 0.1.0
+        type: string
+        required: true
+      tags:
+        description: Space-separated image tags to publish; empty builds and tests only
+        type: string
+        default: ""
+      runtime-base:
+        description: Base of the app's final image (name@digest); empty uses the one the Dockerfile pins
+        type: string
+        default: ""
+      backup-base:
+        description: Base of the backup image (name@digest); empty uses the one backup.Dockerfile pins
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  BACKUP_IMAGE: ghcr.io/${{ github.repository }}-backup
+
+jobs:
+  build:
+    name: build and test (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The build arguments and labels of both builds below (the second reuses the cache).
+      - name: Build settings
+        env:
+          VERSION: ${{ inputs.version }}
+          RUNTIME_BASE: ${{ inputs.runtime-base }}
+          BACKUP_BASE: ${{ inputs.backup-base }}
+        run: |
+          set -eu
+          base="${RUNTIME_BASE:-$(sed -n 's/^ARG RUNTIME_BASE=//p' deploy/docker/Dockerfile)}"
+          [ -n "$base" ] || { echo "::error::no ARG RUNTIME_BASE in deploy/docker/Dockerfile"; exit 1; }
+          backup_base="${BACKUP_BASE:-$(sed -n 's/^ARG BACKUP_BASE=//p' deploy/docker/backup.Dockerfile)}"
+          [ -n "$backup_base" ] || { echo "::error::no ARG BACKUP_BASE in deploy/docker/backup.Dockerfile"; exit 1; }
+          revision="$(git rev-parse HEAD)"
+          {
+            echo "BUILD_ARGS<<EOF"
+            echo "--file deploy/docker/Dockerfile"
+            echo "--build-arg RUNTIME_BASE=$base"
+            echo "--label org.opencontainers.image.version=$VERSION"
+            echo "--label org.opencontainers.image.revision=$revision"
+            echo "--label org.opencontainers.image.base.name=$base"
+            echo "EOF"
+            echo "BACKUP_BUILD_ARGS<<EOF"
+            echo "--file deploy/docker/backup.Dockerfile"
+            echo "--build-arg BACKUP_BASE=$backup_base"
+            echo "--label org.opencontainers.image.version=$VERSION"
+            echo "--label org.opencontainers.image.revision=$revision"
+            echo "--label org.opencontainers.image.base.name=$backup_base"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          set -eu
+          # shellcheck disable=SC2086 # BUILD_ARGS is a list of arguments
+          docker buildx build $BUILD_ARGS --load --tag kalibri:test .
+          # shellcheck disable=SC2086 # BACKUP_BUILD_ARGS is a list of arguments
+          docker buildx build $BACKUP_BUILD_ARGS --load --tag kalibri-backup:test deploy/docker
+
+      - name: Install test (./dev e2e)
+        env:
+          E2E_ONLY: "^first-run:phone$"
+        run: ./dev e2e kalibri:test kalibri-backup:test
+
+      - name: Log in to GHCR
+        if: inputs.tags != ''
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push by digest
+        if: inputs.tags != ''
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/digests"
+          # <name> <image> <arguments> <context>
+          push() {
+            # shellcheck disable=SC2086 # $3 is a list of arguments
+            docker buildx build $3 --provenance=mode=max --sbom=true \
+              --output "type=image,name=$2,push-by-digest=true,name-canonical=true,push=true" \
+              --metadata-file "$RUNNER_TEMP/metadata-$1.json" "$4"
+            digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/metadata-$1.json")"
+            [[ "$digest" == sha256:* ]] || { echo "::error::no digest in the build metadata of $1"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/digests/$1"
+            touch "$RUNNER_TEMP/digests/$1/${digest#sha256:}"
+          }
+          push kalibri "$IMAGE" "$BUILD_ARGS" .
+          push kalibri-backup "$BACKUP_IMAGE" "$BACKUP_BUILD_ARGS" deploy/docker
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.tags != ''
+        with:
+          name: digests-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: publish the tags (${{ matrix.name }})
+    needs: build
+    if: inputs.tags != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: kalibri
+            description: Self-hosted, phone-first inventory of weapons, ammunition and shooting sessions
+          - name: kalibri-backup
+            description: Nightly PostgreSQL dumps of a Kalibri install, encrypted with age
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Join both architectures under the tags
+        working-directory: ${{ runner.temp }}/digests/${{ matrix.name }}
+        env:
+          TAGS: ${{ inputs.tags }}
+          NAME: ${{ matrix.name }}
+          DESCRIPTION: ${{ matrix.description }}
+        run: |
+          set -eu
+          if [ "$NAME" = kalibri ]; then image="$IMAGE"; else image="$BACKUP_IMAGE"; fi
+          [ "$(find . -type f | wc -l)" -eq 2 ] || { echo "::error::expected two digests of $NAME"; ls -la; exit 1; }
+          args=()
+          for tag in $TAGS; do args+=(--tag "$image:$tag"); done
+          sources=()
+          for digest in *; do sources+=("$image@sha256:$digest"); done
+          # The annotations give the package page on GitHub its description and repository link.
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+            --annotation "index:org.opencontainers.image.licenses=AGPL-3.0-or-later" \
+            "${args[@]}" "${sources[@]}"
+          for tag in $TAGS; do echo "published $image:$tag"; done
+          docker buildx imagetools inspect "$image:${TAGS%% *}"

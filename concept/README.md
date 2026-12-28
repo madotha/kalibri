@@ -138,6 +138,11 @@ Newest first. "F-n" and "O-n" are the question numbers of [open-questions.md](op
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-28 | M0.19: the full check runs whole (`./dev ci --full`) once on amd64 and once on arm64, each native, instead of Gefuel's split into jobs; one job `full check` sums them up for the release gate | The build plan asks for the full check on both architectures; Kalibri's is small enough, and one job per architecture needs no `--job` mode in `dev` |
+| 2026-12-28 | M0.19: `image.yml` builds and publishes both images, app and backup, and tests them with `./dev e2e <app> <backup>` (the install checks and the first run on the phone) instead of Gefuel's `quickstart`; `rebuild.yml` also refreshes the backup's PostgreSQL base (`ARG BACKUP_BASE`, same tag) | The install needs both images; `e2e` already is the install test |
+| 2026-12-28 | M0.19: Dependabot alerts only, no Dependabot pull requests, no `dependabot.yml` (as Gefuel) | They would create branches on GitHub, where only `main` is |
+| 2026-12-28 | M0.19: npm licence check in `./dev audit`, over every package of the lock file, with the list of `deny.toml` plus `0BSD`, `BlueOak-1.0.0`, `Python-2.0` | The app is a static build, so devDependencies reach the browser; the lock file is read offline, with no new package |
+| 2026-12-28 | M0.19: the wiki is copied to GitHub's wiki by the release (`wiki.yml`, `scripts/wiki.sh`, as Gefuel), with `Home.md` and `_Sidebar.md`; `scripts/wiki.sh check` replaces the link check of `repo-check.sh` and also checks anchors | One source in the repository; the install guide is the page the friend follows |
 | 2026-12-27 | M0.17: pull to refresh depends on the installed look (standalone), not on the service worker; over plain HTTP at a private address there is no worker and no update prompt, and the pull works only where the page opens without the browser's bars | The same rule as Gefuel; in a browser tab the browser reloads itself |
 | 2026-12-27 | M0.17 (O-11): name "Kalibri", the hummingbird tile as icon, no description in the manifest; no dark favicon, the tile reads on both | Nothing on the phone says "weapons" |
 | 2026-12-27 | M0.17: push messages, share target and offline copies of Gefuel's worker are not taken over | Not in this app |

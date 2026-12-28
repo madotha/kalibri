@@ -3,9 +3,9 @@
 Kalibri runs as three containers (the app, PostgreSQL and the nightly encrypted backup) with Docker Compose, on amd64
 and arm64: a PC, a small ARM board or a NAS with Docker will do.
 
-> **Before the first release (0.1.0)** there are no published images yet. Build them from a clone of the repository
-> first, see [Build the images yourself](#build-the-images-yourself), and set `KALIBRI_IMAGE` and
-> `KALIBRI_BACKUP_IMAGE` as described there.
+The images are published on GitHub's container registry: `ghcr.io/madotha/kalibri` (the app) and
+`ghcr.io/madotha/kalibri-backup` (the backup), each for amd64 and arm64. `compose.yaml` names both; Docker picks the
+right architecture by itself.
 
 ## Before you start: encrypt the disk
 

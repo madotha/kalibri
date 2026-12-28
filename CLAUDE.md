@@ -57,8 +57,9 @@ Whole Rappen and integers; no floating point. Calculations only in `calc`, with 
 ## Dev tooling
 
 - Everything runs in Docker through `./dev` (`./dev help`); don't install or call Rust or Node.js on the host.
-- `./dev check` (fast) and `./dev test` while working, `./dev fmt` to format, `./dev ci` before a merge (tool images,
-  check, test, dependency audit).
+- `./dev check` (fast; also `actionlint` on `.github/workflows/` and the wiki's links) and `./dev test` while working,
+  `./dev fmt` to format, `./dev ci` before a merge (tool images, check, test, dependency and licence audit, images,
+  install and browser tests). GitHub runs `./dev ci --full` on amd64 and arm64 after every push to `main`.
 - `cargo`, `npm`, `build`, `clean`, `prepare`, `openapi`, `check`, `test`, `audit` and `ci` wait for one build lock
   (first come, first served; `./dev queue`). `fmt` does not, unless a tool image or `node_modules` is missing. Just
   run them; don't write loops that wait for other processes. They refuse to start when Docker's disk is nearly full.

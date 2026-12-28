@@ -3,7 +3,8 @@
 ## Reporting a vulnerability
 
 Please do not open a public issue. Use GitHub's private vulnerability reporting instead: the "Security" tab of this
-repository, then "Report a vulnerability".
+repository, then "Report a vulnerability"
+(<https://github.com/madotha/kalibri/security/advisories/new>).
 
 Describe what you found, the version and the steps to reproduce it, using invented data only.
 
@@ -12,4 +13,6 @@ keys, passwords, database dumps or screenshots of a real install. Serial numbers
 
 ## Supported versions
 
-Kalibri has no release yet. Once it has, fixes go into the newest release.
+Fixes go into the newest release; older releases get none. The images of the newest release are also rebuilt every
+week on the newest digests of their base images, so security updates of the bases arrive with
+`docker compose pull` (see the wiki page "Updates").

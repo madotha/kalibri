@@ -1,0 +1,117 @@
+# The full check: `./dev ci --full` on GitHub-hosted runners (free for public repositories),
+# once on amd64 and once on arm64, each built natively (no emulation). Locally `./dev ci` is a
+# short check, so this is where the desktop browser, the ignored tests and arm64 are tested.
+# There are no pull requests: it runs on pushes to main, every night (new advisories, base
+# image drift) and on demand. Needs no secrets. Ported from Gefuel, which splits the same
+# work into more jobs; Kalibri's full check is small enough for one job per architecture.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# No concurrency group on purpose: a newer push must not cancel the run of an older commit,
+# because a release needs the finished run of exactly the commit it tags.
+
+jobs:
+  # Everything ./dev ci --full runs: tool images, check (with actionlint), test with the
+  # ignored tests, audit, production images, upgrade-check (pulls the previous release's
+  # public images), e2e with every browser test on phone and desktop, restore-check.
+  full-arch:
+    name: ./dev ci --full (${{ matrix.arch }})
+    strategy:
+      fail-fast: false # one push shows everything that is red
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # History and tags: upgrade-check looks up the previous release, repo-check
+          # compares the released migrations with it.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The tool images, the production images and the browser image need more room than a
+      # fresh runner leaves (./dev refuses to start below DEV_MIN_FREE_GB). Toolchains this
+      # repository never uses go first.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Layer cache of the two tool images (sqlx-cli and cargo-deny take minutes to
+      # compile). The files are the cache key: a changed Dockerfile misses and rebuilds.
+      - name: Restore the tool image cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/buildkit-cache
+          key: buildkit-${{ runner.arch }}-${{ hashFiles('deploy/docker/*.dev.Dockerfile') }}
+      - name: Build the tool images (fills the builder's cache)
+        run: |
+          set -eu
+          cache="$RUNNER_TEMP/buildkit-cache"
+          for tool in rust node; do
+            docker buildx build --file "deploy/docker/$tool.dev.Dockerfile" \
+              --cache-from "type=local,src=$cache/$tool" \
+              --cache-to "type=local,dest=$cache/$tool.new,mode=max" deploy
+            # Replace the old cache by the new one (otherwise it only grows).
+            rm -rf "${cache:?}/$tool"
+            mv "$cache/$tool.new" "$cache/$tool"
+          done
+          cp .env.example .env
+          ./dev build
+
+      # cargo and npm caches live in Docker volumes (see deploy/compose.dev.yaml). They are
+      # saved as tar files, so the cache action can handle them. The tar runs in the tool
+      # image itself, without a network, on the volume as compose names and labels it.
+      - name: Restore the cargo and npm caches
+        id: tools-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/volume-cache
+          key: volumes-${{ runner.arch }}-${{ hashFiles('backend/Cargo.lock', 'frontend/package-lock.json', 'deploy/docker/*.dev.Dockerfile') }}
+          restore-keys: volumes-${{ runner.arch }}-
+      - name: Fill the volumes from the cache
+        if: steps.tools-cache.outputs.cache-matched-key != ''
+        run: scripts/ci-volumes.sh restore "$RUNNER_TEMP/volume-cache"
+
+      - name: ./dev ci --full
+        run: ./dev ci --full --keep-going
+
+      - name: Save the cargo and npm caches
+        if: success() && steps.tools-cache.outputs.cache-hit != 'true'
+        run: scripts/ci-volumes.sh save "$RUNNER_TEMP/volume-cache"
+
+  # The one result a release looks at (scripts/release-gate.sh knows its name): green only
+  # if both architectures are. A skipped or cancelled job counts as red.
+  full:
+    name: full check
+    needs: [full-arch]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job is green
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -eu
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null \
+            || { echo "::error::not every job is green"; exit 1; }
