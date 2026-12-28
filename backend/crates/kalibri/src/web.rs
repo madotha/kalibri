@@ -20,6 +20,7 @@ use crate::{
     db,
     error::REQUEST_ID,
     first_run,
+    keys::{self, Keys},
     origin::Scheme,
     security::{self, SecurityPolicy},
     static_app::{self, StaticApp},
@@ -34,6 +35,8 @@ pub struct AppState {
     /// document is fetched at the first use, not at the start: the app starts
     /// while the provider is down.
     pub oidc: Option<Arc<Oidc>>,
+    /// The data key of the field encryption, opened at the first use.
+    pub keys: Arc<Keys>,
 }
 
 impl AppState {
@@ -48,11 +51,13 @@ impl AppState {
     #[must_use]
     pub fn with_auth(config: Config, pool: PgPool, auth: Auth) -> Self {
         let oidc = Oidc::new(config.oidc.as_ref(), &config.public_url).map(Arc::new);
+        let keys = Arc::new(Keys::new(config.data_key.clone()));
         Self {
             config: Arc::new(config),
             pool,
             auth: Arc::new(auth),
             oidc,
+            keys,
         }
     }
 }
@@ -140,6 +145,9 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error + Sen
         state.config.initial_admin_password.is_some(),
     );
     drop(outcome);
+    // The data key is made (first start) or opened now; a key file that does not open it
+    // is logged and leaves only the sensitive fields unreadable.
+    keys::log_state(&state.keys, &state.pool).await?;
     // The dummy hash for unknown users is made now, not at the first sign-in.
     state.auth.hasher.warm_up().await?;
     let app = try_router(state)?;

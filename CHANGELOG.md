@@ -8,6 +8,29 @@ The version in `backend/Cargo.toml`, `frontend/package.json` and the top section
 (`scripts/repo-check.sh` checks it). While a release is in preparation the version ends in `-dev` and the top
 section is `[Unreleased]`; a release replaces `-dev` and renames that section to `[X.Y.Z] - date`.
 
+## [Unreleased]
+
+### Added
+
+- Field encryption for the sensitive fields to come (class A): a data key of 32 random bytes, encrypted values bound
+  to their table, column, row and inventory (XChaCha20-Poly1305), and a keyed hash for finding a full serial
+  number. The data key is stored only wrapped, in two key slots: one opened by the key file `secrets/data_key`
+  (made at the first start like `secret_key`, or `DATA_KEY`), one by the recovery code of the recovery kit.
+- The recovery kit, a step of the first-run wizard that cannot be skipped and a section of Mehr → Sicherheit for
+  admins: the recovery code of the data key and, while `secrets/backup_identity` is on the server, the private key
+  of the backups, in one file to download or print (it also works as the key for `kalibri-backup restore`), with the
+  request to delete that file from the server. Making a kit needs a fresh sign-in and replaces the previous one;
+  making and confirming it are audited.
+- `kalibri admin key-status`, `recover-data-key` (the recovery code or the kit file on standard input),
+  `rotate-key-file` and `replace-lost-data-key`.
+- `./dev restore-check` also restores without the data key: the app starts, accounts and settings work, the data
+  key stays closed until the recovery code opens it. `./dev e2e` checks `secrets/data_key` like `secret_key`.
+
+### Changed
+
+- The wiki, `.env.example` and the hints in the log (first run, closed data key) call the admin commands as
+  `docker compose exec app /app/kalibri admin ...`: the image has no `kalibri` on its path.
+
 ## [0.1.2] - 2026-12-29
 
 ### Fixed

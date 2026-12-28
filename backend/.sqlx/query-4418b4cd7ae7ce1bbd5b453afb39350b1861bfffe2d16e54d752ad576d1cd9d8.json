@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH before AS (SELECT confirmed_at FROM key_slots WHERE kind = 'recovery' FOR UPDATE)\n           UPDATE key_slots SET confirmed_at = coalesce(key_slots.confirmed_at, now())\n           FROM before WHERE kind = 'recovery'\n           RETURNING kind, created_at, key_slots.confirmed_at, before.confirmed_at IS NULL AS \"newly!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "key_slots",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "key_slots",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "confirmed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "key_slots",
+            "name": "confirmed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "newly!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "4418b4cd7ae7ce1bbd5b453afb39350b1861bfffe2d16e54d752ad576d1cd9d8"
+}

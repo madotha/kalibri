@@ -67,6 +67,12 @@ export function failureMessage(failure: Failure): string {
 					return m.error_target_is_admin();
 				case 'single_sign_on_only':
 					return m.error_single_sign_on_only();
+				case 'data_key_unavailable':
+					return m.error_data_key_unavailable();
+				case 'recovery_kit_missing':
+					return m.error_recovery_kit_missing();
+				case 'recovery_kit_unconfirmed':
+					return m.error_recovery_kit_unconfirmed();
 				default:
 					return m.error_unknown();
 			}

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/calc", "crates/crypto", "crates/kalibri"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.2.0-dev"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 rust-version = "1.100"
@@ -52,6 +52,8 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
 utoipa = { version = "6.0.0", features = ["uuid", "time"] }
 utoipa-axum = "0.3.0"
+# Keys of the field encryption are wiped from memory when dropped (crypto crate).
+zeroize = "1.9.2"
 
 # Password hashing is deliberately expensive (Argon2id, 64 MiB, 3 passes); unoptimised it
 # takes seconds per hash. The few tests that keep the real parameters need it fast; the

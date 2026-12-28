@@ -1,6 +1,6 @@
 //! `audit_log`: sign-ins, sign-outs, the first run, password changes, second
-//! factors, step-ups, single sign-on, invitations and admin actions on
-//! accounts so far; later steps add their actions. Never secrets (passwords,
+//! factors, step-ups, single sign-on, invitations, admin actions on accounts,
+//! the data key and the recovery kit so far; later steps add their actions. Never secrets (passwords,
 //! codes, tokens, invitation links), never field contents.
 //!
 //! The client address is stored in full for 30 days, then shortened to its network
@@ -101,6 +101,21 @@ pub enum Action {
     AdminGranted,
     /// An admin removed a user's admin role (detail: invitations revoked).
     AdminRevoked,
+    /// The first start made the data key and its `file` slot.
+    DataKeyCreated,
+    /// An admin made a recovery kit (detail: whether it carries the backup
+    /// private key, whether it replaced an earlier kit). Never the code or a key.
+    RecoveryKitCreated,
+    /// An admin confirmed that the kit is stored away from the server.
+    RecoveryKitConfirmed,
+    /// The recovery code opened the data key and wrapped it for the current
+    /// key file (`kalibri admin recover-data-key`).
+    DataKeyRecovered,
+    /// The data key was wrapped for a new key file (`kalibri admin rotate-key-file`).
+    KeyFileRotated,
+    /// A lost data key was replaced by a new one; the old values stay unreadable
+    /// (`kalibri admin replace-lost-data-key`, detail: how many slots went).
+    DataKeyReplaced,
 }
 
 impl Action {
@@ -145,6 +160,12 @@ impl Action {
             Self::UserEnabled => "user_enabled",
             Self::AdminGranted => "admin_granted",
             Self::AdminRevoked => "admin_revoked",
+            Self::DataKeyCreated => "data_key_created",
+            Self::RecoveryKitCreated => "recovery_kit_created",
+            Self::RecoveryKitConfirmed => "recovery_kit_confirmed",
+            Self::DataKeyRecovered => "data_key_recovered",
+            Self::KeyFileRotated => "key_file_rotated",
+            Self::DataKeyReplaced => "data_key_replaced",
         }
     }
 }

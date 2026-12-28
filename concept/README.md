@@ -127,6 +127,10 @@ the English ones.
 | Diskretmodus | discreet mode | Hides sensitive values on the screen |
 | Zwei-Faktor-Anmeldung | second factor, `totp` | A code from an authenticator app in addition to the password |
 | Wiederherstellungscode | recovery code | Replaces one app code once, when the phone is lost |
+| Wiederherstellungs-Kit | recovery kit | One file with the recovery code of the data key and the private key of the backups, kept away from the server |
+| Wiederherstellungsschlüssel | recovery code (of the kit), `recovery` slot | Opens the data key when `secrets/data_key` is lost; not the account's Wiederherstellungscode |
+| Datenschlüssel | data key | The key of the encrypted fields (class A); stored only wrapped, in key slots |
+| Schlüsseldatei | key file, `secrets/data_key`, `file` slot | Opens the data key at every start |
 | Anmeldung bestätigen | step-up | Password (and code) again before a sensitive action, or a new sign-in at the provider; valid 10 minutes |
 | Single Sign-on | single sign-on, `oidc` | Signing in through an identity provider (OpenID Connect) instead of the password |
 | Anmeldedienst | identity provider | The service single sign-on signs in at |
@@ -138,6 +142,12 @@ Newest first. "F-n" and "O-n" are the question numbers of [open-questions.md](op
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-28 | M1.1: `kalibri admin rotate-data-key` (a new data key, every value encrypted again, offline) comes with the first encrypted column (M1.5); M1.1 builds the rest of the rotation table: `rotate-key-file` (a new key file, the data key re-wrapped), `recover-data-key` and `replace-lost-data-key` | Before M1.5 there is no encrypted value to re-encrypt, and a command without a value to test would be untested |
+| 2026-12-28 | M1.1: the kit file is a text file whose lines are all age comments except the backup private key, so the same file is the key for `kalibri-backup restore` and, on standard input, for `kalibri admin recover-data-key` | One file to keep, nothing to copy out of it by hand in a stressful moment |
+| 2026-12-28 | M1.1: an instance set up before M1.1 is not sent back into the wizard; its admin makes the kit on Mehr → Sicherheit, where a missing or unconfirmed kit is shown | Sending a set-up instance back into the wizard would lock the user out of the app for a step the security page offers too |
+| 2026-12-28 | M1.1: confirming that the kit is stored needs no step-up (making it does); a new kit replaces the recovery slot and has to be confirmed again | Confirming reveals and changes no key; the kit itself was made after a fresh sign-in moments before |
+| 2026-12-28 | M1.1: the key file comes from `DATA_KEY`, else `secrets/data_key` (made at the first start, mode 0600, like `secret_key`), else the public development key on loopback only; it must differ from `SECRET_KEY`. The data key is made only while `key_slots` is empty; a key file that does not open it leaves class A closed but the app running, with a warning that names `recover-data-key`. `kalibri admin` never makes a key file | A restore without the data key must still sign in and show class B (3.4); a second data key made by mistake would orphan every value |
+| 2026-12-28 | M1.1: version `0.2.0-dev` in the manifests while M1 is built; the changelog collects it under [Unreleased] | M1 ends with `v0.2.0`; the repo check wants the version in preparation to have its section |
 | 2026-12-28 | M0.19: the full check runs whole (`./dev ci --full`) once on amd64 and once on arm64, each native, instead of Gefuel's split into jobs; one job `full check` sums them up for the release gate | The build plan asks for the full check on both architectures; Kalibri's is small enough, and one job per architecture needs no `--job` mode in `dev` |
 | 2026-12-28 | M0.19: `image.yml` builds and publishes both images, app and backup, and tests them with `./dev e2e <app> <backup>` (the install checks and the first run on the phone) instead of Gefuel's `quickstart`; `rebuild.yml` also refreshes the backup's PostgreSQL base (`ARG BACKUP_BASE`, same tag) | The install needs both images; `e2e` already is the install test |
 | 2026-12-28 | M0.19: Dependabot alerts only, no Dependabot pull requests, no `dependabot.yml` (as Gefuel) | They would create branches on GitHub, where only `main` is |

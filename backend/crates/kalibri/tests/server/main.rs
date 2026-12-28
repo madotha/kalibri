@@ -14,6 +14,7 @@ mod invitations;
 mod oidc;
 mod password_change;
 mod plain_http;
+mod recovery_kit;
 mod second_factor;
 mod sessions;
 mod sign_in;

@@ -13,11 +13,13 @@
 #
 # Everything the install keeps lives in folders next to this file:
 #   postgres/   the database (or POSTGRES_PATH)
-#   secrets/    the database password, SECRET_KEY and the backup key pair, generated at
-#               the first start (unless set in .env), or SECRETS_PATH; keep it private.
-#               Keep secrets/secret_key WITH the backups (without it no TOTP code and no
-#               recovery code works), but the backup key secrets/backup_identity AWAY
-#               from them: it is what opens the dumps (docs/wiki/Backups.md)
+#   secrets/    the database password, SECRET_KEY, DATA_KEY and the backup key pair,
+#               generated at the first start (unless set in .env), or SECRETS_PATH; keep
+#               it private. Keep secrets/secret_key and secrets/data_key WITH the backups
+#               (without them no TOTP code works and the encrypted fields stay closed
+#               until the recovery kit opens them), but the backup key
+#               secrets/backup_identity AWAY from them: it is what opens the dumps. The
+#               recovery kit of the first-run wizard carries it (docs/wiki/Backups.md)
 #   backup/     the nightly dumps, encrypted with age (or BACKUP_PATH); copy them to
 #               another machine
 # The folders belong to the containers' users (postgres and backup: 70, app: 65532);
@@ -66,7 +68,7 @@ services:
         mode() { [ "$$(stat -c %a "$$2")" = "$$1" ] || chmod "$$1" "$$2"; }
         own 70:70 /srv/postgres
         mode 700 /srv/postgres
-        # The app (65532) writes secret_key here; others may only open files by name.
+        # The app (65532) writes secret_key and data_key here; others may only open files by name.
         own 65532:65532 /srv/secrets
         mode 711 /srv/secrets
         f=/srv/secrets/db_password
@@ -148,6 +150,9 @@ services:
       DATABASE_PASSWORD: ${DB_PASSWORD:-}
       # Unset: generated at the first start and kept in secrets/secret_key.
       SECRET_KEY: ${SECRET_KEY:-}
+      # The key file of the encrypted fields. Unset: generated at the first start and
+      # kept in secrets/data_key (owner the app, mode 600).
+      DATA_KEY: ${DATA_KEY:-}
       SECRETS_DIR: /secrets
       # Only the reverse proxy may set X-Forwarded-For; without this every request seems
       # to come from the proxy and all users share one limit of sign-in attempts. The
@@ -175,7 +180,8 @@ services:
       # host. Another proxy host: set KALIBRI_BIND to an address on a private network.
       - "${KALIBRI_BIND:-127.0.0.1}:${KALIBRI_PORT:-8080}:8080"
     networks: [web, internal]
-    # Hardening: the image has no shell; the only writable places are secrets/ and /tmp.
+    # Hardening: the image has no shell; the only writable places are secrets/ and /tmp
+    # (the app writes secret_key and data_key at the first start).
     read_only: true
     tmpfs:
       - /tmp:size=16m,mode=1777
@@ -257,7 +263,7 @@ services:
     volumes:
       - ${BACKUP_PATH:-./backup}:/backup
       # Read-only. Of its files this container can read db_password and
-      # backup_recipient only: secret_key and backup_identity belong to the app.
+      # backup_recipient only: secret_key, data_key and backup_identity belong to the app.
       - ${SECRETS_PATH:-./secrets}:/secrets:ro
     healthcheck:
       # Unhealthy when the last dump failed or the newest is older than 26 hours.

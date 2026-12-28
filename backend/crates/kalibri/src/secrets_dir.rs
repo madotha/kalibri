@@ -7,13 +7,16 @@
 //!   not exist yet, 32 random bytes are generated and written there (mode
 //!   0600, never overwritten), so every later start uses the same key.
 //!
+//! - `DATA_KEY`, the key file of the data key (M1.1), the same way from
+//!   `<SECRETS_DIR>/data_key`.
+//!
 //! - The database password, when `DATABASE_URL` holds none and
 //!   `DATABASE_PASSWORD` is not set, is read from `<SECRETS_DIR>/db_password`.
 //!   The app never makes this one: the database needs it before the app
 //!   starts, so the install's `init` step writes it (see `deploy/compose.yaml`).
 //!
 //! Ported from Gefuel with `SECRET_KEY` (M0.11) and the database password
-//! (M0.14); the data key joins with the field encryption (M1).
+//! (M0.14); the data key's key file joined with the field encryption (M1.1).
 //!
 //! The directory belongs in every backup next to the database dumps: with
 //! another key no TOTP code and no recovery code works any more.
@@ -29,6 +32,11 @@ use std::{
 
 /// File name of the generated `SECRET_KEY` inside `SECRETS_DIR`.
 pub const SECRET_KEY_FILE: &str = "secret_key";
+/// File name of the data key's key file (`DATA_KEY`) inside `SECRETS_DIR`.
+pub const DATA_KEY_FILE: &str = "data_key";
+/// File name of the backup private key inside `SECRETS_DIR` (written by the
+/// install's `init`; the recovery kit carries it).
+pub const BACKUP_IDENTITY_FILE: &str = "backup_identity";
 /// File name of the database password inside `SECRETS_DIR`.
 pub const DB_PASSWORD_FILE: &str = "db_password";
 

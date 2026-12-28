@@ -1,14 +1,23 @@
 //! `kalibri admin ...`: break-glass commands for whoever controls the host,
 //! ported from Gefuel. They run inside the container
-//! (`docker compose exec app kalibri admin ...`), connect with `DATABASE_URL`
+//! (`docker compose exec app /app/kalibri admin ...`), connect with `DATABASE_URL`
 //! and print nothing about other users, except `list-users`: the account
 //! facts the admin user list shows, never a secret or an e-mail address.
+//!
+//! The data key commands (M1.1) also read the key file as the server does
+//! (`DATA_KEY`, else `SECRETS_DIR/data_key`; never made here). They print no
+//! key and no code.
 
 use std::{
-    io::{BufRead, Write},
+    fs,
+    io::{BufRead, Read, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
     process::ExitCode,
     str::FromStr,
 };
+
+use kalibri_crypto::{DataKey, RecoveryCode, field};
 
 use serde_json::json;
 use sqlx::{
@@ -24,9 +33,11 @@ use crate::{
         throttle::{totp_hash, user_hash, username_hash},
         username,
     },
-    db::{self, audit::Action},
+    config::{self, SECRET_KEY_BYTES},
+    db::{self, audit::Action, key_slots},
     error::ApiError,
     secret::Secret,
+    secrets_dir::Source,
 };
 
 pub const USAGE: &str = "\
@@ -50,6 +61,23 @@ Commands
       Lets everyone use the password form again (instance setting
       password_login = all), for when it was limited to admins (break-glass)
       and nobody can get in through single sign-on.
+  key-status
+      Says whether the key file opens the data key and whether there is a
+      recovery kit (made, confirmed). Changes nothing.
+  recover-data-key
+      Reads the recovery code from standard input (the kit file as it is, or
+      the code typed on the first line) and wraps the data key for the current key file again
+      (after a restore without secrets/data_key, or a new DATA_KEY). When the
+      key file opens it already, only checks the code. The app needs no
+      restart.
+  rotate-key-file
+      Writes a new secrets/data_key and wraps the data key for it; the stored
+      values stay as they are. Not with DATA_KEY set in the environment: put
+      the new value there, then use recover-data-key.
+  replace-lost-data-key --confirm
+      Only when neither the key file nor the recovery code opens the data key
+      any more: makes a new one. The sensitive fields stored so far stay
+      unreadable for good; the recovery kit is void (make a new one).
   help
       Shows this text.
 
@@ -61,6 +89,10 @@ pub enum Command {
     ResetPassword { user: String, from_stdin: bool },
     ResetTotp { user: String },
     EnablePasswordLogin,
+    KeyStatus,
+    RecoverDataKey,
+    RotateKeyFile,
+    ReplaceLostDataKey { confirmed: bool },
     Help,
 }
 
@@ -87,6 +119,13 @@ impl Command {
                 user: (*user).to_owned(),
             }),
             ["enable-password-login"] => Ok(Self::EnablePasswordLogin),
+            ["key-status"] => Ok(Self::KeyStatus),
+            ["recover-data-key"] => Ok(Self::RecoverDataKey),
+            ["rotate-key-file"] => Ok(Self::RotateKeyFile),
+            ["replace-lost-data-key"] => Ok(Self::ReplaceLostDataKey { confirmed: false }),
+            ["replace-lost-data-key", "--confirm"] => {
+                Ok(Self::ReplaceLostDataKey { confirmed: true })
+            }
             [] | ["help" | "-h" | "--help"] => Ok(Self::Help),
             _ => Err(USAGE.to_owned()),
         }
@@ -105,6 +144,37 @@ pub enum Error {
     Database(#[from] sqlx::Error),
     #[error("password hashing: {0}")]
     Hashing(#[from] ApiError),
+    #[error("DATA_KEY: {0}")]
+    KeyFile(String),
+    #[error("there is no data key yet: the app makes it at its first start")]
+    NoDataKey,
+    #[error(
+        "the key file does not open the data key: put back secrets/data_key from the backup, \
+         or use recover-data-key with the recovery code"
+    )]
+    KeyFileDoesNotOpen,
+    #[error("the key file opens the data key: nothing is lost, nothing was changed")]
+    DataKeyNotLost,
+    #[error("there is no recovery kit: make one in the app (Mehr → Sicherheit)")]
+    NoRecoveryKit,
+    #[error("no recovery code on standard input")]
+    NoCode,
+    #[error("this is not a recovery code (8 groups of 4 letters and digits)")]
+    NotACode,
+    #[error("the recovery code does not open the data key (a code of an older kit?)")]
+    WrongCode,
+    #[error(
+        "DATA_KEY is set in the environment, not in a file: put a new value there \
+         (openssl rand -base64 32) and run recover-data-key with the recovery code"
+    )]
+    KeyFromEnvironment,
+    #[error(
+        "replace-lost-data-key gives up every sensitive field stored so far; \
+         run it again with --confirm if that is what you want"
+    )]
+    NotConfirmed,
+    #[error("key file: {0}")]
+    Io(String),
 }
 
 fn describe(rejected: Rejected) -> &'static str {
@@ -225,6 +295,225 @@ pub async fn enable_password_login(pool: &PgPool) -> Result<bool, Error> {
     Ok(changed)
 }
 
+/// Where the data key stands, for `key-status`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyState {
+    /// No slot yet: the app makes the data key at its first start.
+    None,
+    Opens,
+    DoesNotOpen,
+}
+
+/// Whether the key file opens the data key.
+pub async fn key_state(
+    pool: &PgPool,
+    key_file: &[u8; SECRET_KEY_BYTES],
+) -> Result<KeyState, Error> {
+    Ok(match key_slots::wrapped(pool, key_slots::FILE).await? {
+        None => KeyState::None,
+        Some(wrapped) if field::unwrap_with_key_file(&wrapped, key_file).is_some() => {
+            KeyState::Opens
+        }
+        Some(_) => KeyState::DoesNotOpen,
+    })
+}
+
+/// `key-status`: the data key and the recovery kit, without a key or a code.
+pub async fn key_status(
+    pool: &PgPool,
+    key_file: &[u8; SECRET_KEY_BYTES],
+    source: &Source,
+    out: &mut impl Write,
+) -> Result<(), Error> {
+    let line = match key_state(pool, key_file).await? {
+        KeyState::None => "no data key yet (the app makes it at its first start)".to_owned(),
+        KeyState::Opens => format!("opens with the key file ({source})"),
+        KeyState::DoesNotOpen => format!(
+            "DOES NOT open with the key file ({source}): the sensitive fields cannot be read; \
+             use recover-data-key with the recovery code"
+        ),
+    };
+    let _ = writeln!(out, "Data key: {line}");
+    let kit = match key_slots::recovery(pool).await? {
+        None => "none; make one in the app (Mehr → Sicherheit)".to_owned(),
+        Some(slot) => format!(
+            "made {} (UTC), {}",
+            slot.created_at.to_offset(UtcOffset::UTC).date(),
+            match slot.confirmed_at {
+                Some(at) => format!("confirmed {}", at.to_offset(UtcOffset::UTC).date()),
+                None => "not confirmed yet".to_owned(),
+            }
+        ),
+    };
+    let _ = writeln!(out, "Recovery kit: {kit}");
+    Ok(())
+}
+
+/// What `recover-data-key` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recovered {
+    /// The `file` slot now opens with the key file.
+    Rewrapped,
+    /// The key file opened it already; the code is right, nothing changed.
+    CodeChecked,
+}
+
+/// `recover-data-key`: opens the `recovery` slot with `code` and wraps the
+/// data key for `key_file` (audited). Changes nothing when the key file
+/// opens the data key already.
+pub async fn recover_data_key(
+    pool: &PgPool,
+    key_file: &[u8; SECRET_KEY_BYTES],
+    code: &RecoveryCode,
+) -> Result<Recovered, Error> {
+    let wrapped = key_slots::wrapped(pool, key_slots::RECOVERY)
+        .await?
+        .ok_or(Error::NoRecoveryKit)?;
+    let data_key = field::unwrap_with_recovery_code(&wrapped, code).ok_or(Error::WrongCode)?;
+    if key_state(pool, key_file).await? == KeyState::Opens {
+        return Ok(Recovered::CodeChecked);
+    }
+    let mut tx = pool.begin().await?;
+    key_slots::put(
+        &mut *tx,
+        key_slots::FILE,
+        &field::wrap_with_key_file(&data_key, key_file),
+    )
+    .await?;
+    db::audit::record(
+        &mut tx,
+        None,
+        Action::DataKeyRecovered,
+        None,
+        None,
+        json!({ "via": "cli" }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Recovered::Rewrapped)
+}
+
+/// `rotate-key-file`: writes a new key file at `path` and wraps the data key
+/// for it, in this order: the new file next to the old one
+/// (`data_key.new`, mode 0600), the slot in the database (audited), then the
+/// new file in place of the old. If the last step fails, the message names the
+/// file to move by hand; the recovery code opens the data key in any case.
+pub async fn rotate_key_file(
+    pool: &PgPool,
+    key_file: &[u8; SECRET_KEY_BYTES],
+    path: &Path,
+) -> Result<(), Error> {
+    let wrapped = key_slots::wrapped(pool, key_slots::FILE)
+        .await?
+        .ok_or(Error::NoDataKey)?;
+    let data_key =
+        field::unwrap_with_key_file(&wrapped, key_file).ok_or(Error::KeyFileDoesNotOpen)?;
+    let text = kalibri_crypto::Zeroizing::new(config::generate_secret_key());
+    let new_key = config::parse_secret_key(&text).expect("a generated key parses");
+    let staged = staged_path(path);
+    write_new_key_file(&staged, &text)?;
+    let committed = async {
+        let mut tx = pool.begin().await?;
+        key_slots::put(
+            &mut *tx,
+            key_slots::FILE,
+            &field::wrap_with_key_file(&data_key, &new_key),
+        )
+        .await?;
+        db::audit::record(
+            &mut tx,
+            None,
+            Action::KeyFileRotated,
+            None,
+            None,
+            json!({ "via": "cli" }),
+        )
+        .await?;
+        tx.commit().await
+    }
+    .await;
+    if let Err(error) = committed {
+        let _ = fs::remove_file(&staged);
+        return Err(error.into());
+    }
+    fs::rename(&staged, path).map_err(|error| {
+        Error::Io(format!(
+            "the data key is wrapped for the new key file {}, but it could not replace {} ({error}): \
+             move it there by hand before the app starts again",
+            staged.display(),
+            path.display()
+        ))
+    })
+}
+
+fn staged_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".new");
+    path.with_file_name(name)
+}
+
+/// Mode 0600 from the start; a leftover from an earlier failed run is replaced.
+fn write_new_key_file(path: &Path, text: &str) -> Result<(), Error> {
+    let fail =
+        |error: std::io::Error| Error::Io(format!("cannot write {}: {error}", path.display()));
+    match fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(fail(error)),
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(fail)?;
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.write_all(b"\n"))
+        .and_then(|()| file.sync_all())
+        .map_err(|error| {
+            let _ = fs::remove_file(path);
+            fail(error)
+        })
+}
+
+/// `replace-lost-data-key --confirm`: only when the key file does not open the
+/// data key (or there is no `file` slot): removes every slot and makes a new
+/// data key with a `file` slot, audited. Returns how many slots went.
+pub async fn replace_lost_data_key(
+    pool: &PgPool,
+    key_file: &[u8; SECRET_KEY_BYTES],
+) -> Result<u64, Error> {
+    let mut tx = pool.begin().await?;
+    // One at a time, and never while the app makes the first key.
+    sqlx::query!("LOCK TABLE key_slots IN EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    if let Some(wrapped) = key_slots::wrapped(&mut *tx, key_slots::FILE).await?
+        && field::unwrap_with_key_file(&wrapped, key_file).is_some()
+    {
+        return Err(Error::DataKeyNotLost);
+    }
+    let removed = key_slots::delete_all(&mut *tx).await?;
+    let data_key = DataKey::generate();
+    key_slots::put(
+        &mut *tx,
+        key_slots::FILE,
+        &field::wrap_with_key_file(&data_key, key_file),
+    )
+    .await?;
+    db::audit::record(
+        &mut tx,
+        None,
+        Action::DataKeyReplaced,
+        None,
+        None,
+        json!({ "via": "cli", "slots_removed": removed }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(removed)
+}
+
 /// `list-users`: one line per account, in username order. Reads only what the
 /// admin user list reads, so no hash, token, address or e-mail can get in.
 pub async fn list_users(pool: &PgPool, out: &mut impl Write) -> Result<(), Error> {
@@ -300,6 +589,52 @@ pub async fn run(
                 )
             };
         }
+        Command::KeyStatus => {
+            let (key_file, source) = read_key_file()?;
+            key_status(pool, key_file.expose(), &source, out).await?;
+        }
+        Command::RecoverDataKey => {
+            let (key_file, _) = read_key_file()?;
+            let code = read_code(input)?;
+            let _ = match recover_data_key(pool, key_file.expose(), &code).await? {
+                Recovered::Rewrapped => writeln!(
+                    out,
+                    "The recovery code opened the data key; it is wrapped for the current key file \
+                     again. The sensitive fields can be read (the app needs no restart).\n\
+                     Keep the key file with the backups."
+                ),
+                Recovered::CodeChecked => writeln!(
+                    out,
+                    "The recovery code is right. The key file opened the data key already: nothing changed."
+                ),
+            };
+        }
+        Command::RotateKeyFile => {
+            let (key_file, source) = read_key_file()?;
+            let Source::File(path) = source else {
+                return Err(Error::KeyFromEnvironment);
+            };
+            rotate_key_file(pool, key_file.expose(), &path).await?;
+            let _ = writeln!(
+                out,
+                "Wrote a new key file to {} and wrapped the data key for it; the old key file no \
+                 longer opens it. Replace the copy in your backups. The recovery kit stays valid.",
+                path.display()
+            );
+        }
+        Command::ReplaceLostDataKey { confirmed } => {
+            if !confirmed {
+                return Err(Error::NotConfirmed);
+            }
+            let (key_file, _) = read_key_file()?;
+            let removed = replace_lost_data_key(pool, key_file.expose()).await?;
+            let _ = writeln!(
+                out,
+                "Made a new data key ({removed} old slot(s) removed). Sensitive fields stored before \
+                 cannot be read any more; type them again. The old recovery kit is void: make a new \
+                 one in the app (Mehr → Sicherheit)."
+            );
+        }
         Command::ResetPassword { user, from_stdin } => {
             let new = if *from_stdin {
                 Some(read_password(input)?)
@@ -345,6 +680,43 @@ fn print_totp_reset(out: &mut impl Write, username: &str, removed: bool, session
             "{username:?} has no second factor to remove; pauses from wrong codes lifted."
         );
     }
+}
+
+/// The key file as the server reads it, from this process's environment.
+fn read_key_file() -> Result<(Secret<[u8; SECRET_KEY_BYTES]>, Source), Error> {
+    let get = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    let secrets_dir = get("SECRETS_DIR").map_or_else(
+        || PathBuf::from(config::DEFAULT_SECRETS_DIR),
+        |dir| PathBuf::from(dir.trim()),
+    );
+    config::read_data_key(&get, &secrets_dir).map_err(Error::KeyFile)
+}
+
+/// The line of the kit file that holds the recovery code (the web app writes it).
+pub const RECOVERY_KEY_MARKER: &str = "kalibri-recovery-key:";
+/// The most standard input that is read (a kit file is a few kilobytes).
+const INPUT_MAX: u64 = 64 * 1024;
+
+/// The recovery code from standard input: the whole kit file (the line
+/// `# kalibri-recovery-key: …`), or the code typed as the first line.
+fn read_code(input: &mut impl BufRead) -> Result<RecoveryCode, Error> {
+    let mut text = kalibri_crypto::Zeroizing::new(String::new());
+    input
+        .take(INPUT_MAX)
+        .read_to_string(&mut text)
+        .map_err(|_| Error::NoCode)?;
+    let marked = text.lines().find_map(|line| {
+        line.trim_start_matches(['#', ' ', '\t'])
+            .strip_prefix(RECOVERY_KEY_MARKER)
+    });
+    let line = match marked {
+        Some(code) => code,
+        None => text
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .ok_or(Error::NoCode)?,
+    };
+    RecoveryCode::parse(line).ok_or(Error::NotACode)
 }
 
 fn read_password(input: &mut impl BufRead) -> Result<Secret<String>, Error> {
@@ -471,6 +843,71 @@ mod tests {
         );
         assert!(Command::parse(&args(&["list-users", "bob"])).is_err());
         assert!(Command::parse(&args(&["drop-everything"])).is_err());
+        assert_eq!(
+            Command::parse(&args(&["key-status"])),
+            Ok(Command::KeyStatus)
+        );
+        assert_eq!(
+            Command::parse(&args(&["recover-data-key"])),
+            Ok(Command::RecoverDataKey)
+        );
+        assert!(Command::parse(&args(&["recover-data-key", "ABCD"])).is_err());
+        assert_eq!(
+            Command::parse(&args(&["rotate-key-file"])),
+            Ok(Command::RotateKeyFile)
+        );
+        assert_eq!(
+            Command::parse(&args(&["replace-lost-data-key"])),
+            Ok(Command::ReplaceLostDataKey { confirmed: false })
+        );
+        assert_eq!(
+            Command::parse(&args(&["replace-lost-data-key", "--confirm"])),
+            Ok(Command::ReplaceLostDataKey { confirmed: true })
+        );
+        assert!(Command::parse(&args(&["replace-lost-data-key", "--yes"])).is_err());
+    }
+
+    #[test]
+    fn the_recovery_code_is_one_line_and_never_echoed() {
+        let code = RecoveryCode::generate();
+        let text = code.to_text();
+        let typed = format!("\n{}\nsecond line\n", text.as_str());
+        assert_eq!(
+            read_code(&mut typed.as_bytes()).unwrap().to_text().as_str(),
+            text.as_str()
+        );
+        // The kit file as the web app writes it: comments, the marked line, the backup key.
+        let kit = format!(
+            "# Kalibri: recovery kit\n#\n# 1. Recovery key\n# {RECOVERY_KEY_MARKER} {}\n# more\nAGE-SECRET-KEY-1DEMO-NOT-A-KEY\n",
+            text.as_str()
+        );
+        assert_eq!(
+            read_code(&mut kit.as_bytes()).unwrap().to_text().as_str(),
+            text.as_str()
+        );
+        assert!(matches!(
+            read_code(&mut "\n \n".as_bytes()),
+            Err(Error::NoCode)
+        ));
+        let wrong = read_code(&mut "ABCD-EFGH\n".as_bytes()).unwrap_err();
+        assert!(matches!(wrong, Error::NotACode));
+        assert!(!wrong.to_string().contains("ABCD"));
+    }
+
+    #[test]
+    fn a_new_key_file_is_staged_next_to_the_old_one_with_mode_0600() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::secrets_dir::tests::TempDir::new("cli-key-file");
+        let path = dir.0.join("data_key");
+        let staged = staged_path(&path);
+        assert_eq!(staged, dir.0.join("data_key.new"));
+        fs::write(&staged, "left over from a failed run").unwrap();
+        write_new_key_file(&staged, "bmV3").unwrap();
+        assert_eq!(fs::read_to_string(&staged).unwrap(), "bmV3\n");
+        assert_eq!(
+            fs::metadata(&staged).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
 
     #[test]

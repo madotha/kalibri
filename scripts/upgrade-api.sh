@@ -4,6 +4,9 @@
 #   upgrade-api.sh verify <base-url> <state-dir>     checks that data, the sessions and new sign-ins work
 #   upgrade-api.sh sessions <base-url> <state-dir>   only the sessions of the baseline (no release yet): the
 #                                                    tokens in <state-dir>/<who>.token, made by ./dev itself
+#   upgrade-api.sh data-key-closed|data-key-open <base-url> <state-dir>
+#                                                    restore-check: the data key is closed (another key file)
+#                                                    or open again; no kit can be made while it is closed
 # `setup` talks to the previous release, `verify` to the previous and to the new one, so
 # only use routes both have. The state directory (in the container's memory) holds the
 # generated passwords, the invitation tokens and the session cookies between the calls.
@@ -54,6 +57,19 @@ case "$mode" in
       "{\"current_password\":\"$INITIAL_ADMIN_PASSWORD\",\"new_password\":\"$(get admin.pw)\"}" || exit 1
     expect "instance settings saved" 200 admin PUT /admin/instance \
       '{"instance_name":"Upgrade check","default_language":"en"}' || exit 1
+    # The recovery kit (a release before it has no such route: 404). Its code stays in the state
+    # directory for restore-check's "without data key".
+    kit="$(call admin POST /admin/recovery-kit)"
+    case "$kit" in
+      201)
+        sed -n 's/.*"recovery_code":"\([0-9A-Z-]*\)".*/\1/p' "$state/body" > "$state/recovery.code"
+        : > "$state/body"
+        [ -s "$state/recovery.code" ] && pass "recovery kit made" || { fail "no recovery code in the kit"; exit 1; }
+        expect "recovery kit confirmed" 200 admin POST /admin/recovery-kit/confirm || exit 1
+        ;;
+      404) pass "no recovery kit in this release" ;;
+      *) fail "recovery kit: expected 201, got $kit"; exit 1 ;;
+    esac
     expect "setup completed" 200 admin POST /admin/setup/complete || exit 1
     invite used.token "used invitation" || exit 1
     expect "second user accepts the invitation" 200 user POST /invitations/accept \
@@ -95,6 +111,20 @@ case "$mode" in
       fi
     done
     ;;
-  *) echo "unknown mode: $mode" >&2; exit 2 ;;
+  data-key-closed)
+    expect "admin signs in" 200 admin-keys POST /auth/login "$(login admin "$(get admin.pw)")" || exit 1
+    if expect "admin reads the state of the recovery kit" 200 admin-keys GET /admin/recovery-kit; then
+      has "the data key is closed" '"data_key_available":false'
+    fi
+    if expect "no kit while the data key is closed" 409 admin-keys POST /admin/recovery-kit; then
+      has "... because of the data key" '"data_key_unavailable"'
+    fi
+    ;;
+  data-key-open)
+    if expect "admin reads the state of the recovery kit" 200 admin-keys GET /admin/recovery-kit; then
+      has "the data key is open again" '"data_key_available":true'
+      has "the kit is still the confirmed one" '"confirmed_at":"'
+    fi
+    ;;
 esac
 exit "$failed"

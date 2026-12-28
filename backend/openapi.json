@@ -401,12 +401,153 @@
         }
       }
     },
+    "/api/v1/admin/recovery-kit": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`GET /admin/recovery-kit`: whether there is a kit, whether it is confirmed,\nand whether the data key and the backup key file are on the server.",
+        "operationId": "recovery_kit_status",
+        "responses": {
+          "200": {
+            "description": "The state of the kit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryKitStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`POST /admin/recovery-kit`: makes a new kit (needs the step-up). The\nrecovery code replaces the `recovery` slot, so every earlier kit stops\nopening the data key; the new kit is not confirmed yet. Audited without\nthe code or a key.",
+        "operationId": "create_recovery_kit",
+        "responses": {
+          "201": {
+            "description": "The kit, shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryKit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`: the server's key file does not open the data key (`kalibri admin recover-data-key`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/recovery-kit/confirm": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`POST /admin/recovery-kit/confirm`: the admin has stored the kit away from\nthe server. Calling it again changes nothing.",
+        "operationId": "confirm_recovery_kit",
+        "responses": {
+          "200": {
+            "description": "Confirmed; the state of the kit now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryKitStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`recovery_kit_missing`: there is no kit to confirm",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/setup/complete": {
       "post": {
         "tags": [
           "admin"
         ],
-        "summary": "`POST /admin/setup/complete`: finishes the first-run wizard (sets\n`setup_completed_at`). Calling it again changes nothing.",
+        "summary": "`POST /admin/setup/complete`: finishes the first-run wizard (sets\n`setup_completed_at`), once an admin has confirmed the recovery kit.\nCalling it again changes nothing.",
         "operationId": "complete_setup",
         "responses": {
           "200": {
@@ -431,6 +572,16 @@
           },
           "403": {
             "description": "`forbidden`: not an instance admin; `password_change_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`recovery_kit_unconfirmed`: make the recovery kit and confirm it is stored first",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2855,6 +3006,74 @@
           }
         }
       },
+      "RecoveryKit": {
+        "type": "object",
+        "description": "A new recovery kit. Shown once; the page keeps it in memory only.",
+        "required": [
+          "recovery_code",
+          "created_at",
+          "instance_name",
+          "public_url"
+        ],
+        "properties": {
+          "backup_identity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The backup private key (the whole age identity file), while\n`secrets/backup_identity` is on the server; `null` otherwise (own\nrecipients in `KALIBRI_BACKUP_RECIPIENTS`, or the file was deleted after\nan earlier kit)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "instance_name": {
+            "type": "string",
+            "description": "The instance the kit belongs to, for the file's header."
+          },
+          "public_url": {
+            "type": "string"
+          },
+          "recovery_code": {
+            "type": "string",
+            "description": "Opens the data key (`kalibri admin recover-data-key`): 8 groups of 4\ncharacters. Stored nowhere in clear; every earlier code stops working."
+          }
+        }
+      },
+      "RecoveryKitStatus": {
+        "type": "object",
+        "description": "The state of the recovery kit (no secret).",
+        "required": [
+          "data_key_available",
+          "backup_identity_on_server"
+        ],
+        "properties": {
+          "backup_identity_on_server": {
+            "type": "boolean",
+            "description": "`secrets/backup_identity` (the private key of the backups) is still on\nthe server: a new kit carries it, and the file should be deleted once\nthe kit is stored."
+          },
+          "confirmed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When an admin confirmed that it is stored away from the server; `null`:\nnot yet."
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the current kit was made; `null`: there is none."
+          },
+          "data_key_available": {
+            "type": "boolean",
+            "description": "The server's key file opens the data key. `false` after a restore\nwithout `secrets/data_key`: the sensitive fields cannot be read, and no\nkit can be made until `kalibri admin recover-data-key` opened it again."
+          }
+        }
+      },
       "SecondFactorRequired": {
         "type": "object",
         "description": "The password was right; the sign-in needs the second factor next.",
@@ -3199,7 +3418,7 @@
     },
     {
       "name": "admin",
-      "description": "Instance administration (instance admins only): settings, users, invitations"
+      "description": "Instance administration (instance admins only): settings, users, invitations, the recovery kit"
     }
   ]
 }

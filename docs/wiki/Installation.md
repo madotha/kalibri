@@ -32,13 +32,15 @@ docker compose logs app | grep "KALIBRI FIRST RUN"     # the password of the fir
 Open <http://localhost:8080> and sign in as `admin` with that password; you choose a new one right away. On a server
 without a browser, forward the port first: `ssh -L 8080:localhost:8080 <server>`.
 
-No settings file is needed: the database password, `SECRET_KEY` and the key pair for the backups are generated at the
-first start. The app answers on `127.0.0.1:8080` only, so nothing is reachable from other machines until you decide
+No settings file is needed: the database password, `SECRET_KEY`, the key file of the encrypted fields
+(`secrets/data_key`) and the key pair for the backups are generated at the first start. The app answers on `127.0.0.1:8080` only, so nothing is reachable from other machines until you decide
 otherwise (see [Reach it from other devices](#reach-it-from-other-devices)).
 
-**Then store the backup key:** the first start also wrote the first encrypted backup, and only the private key in
-`secrets/backup_identity` opens it. Keep it in your password manager or on paper and then delete the file, as
-[Backups](Backups.md#keep-the-private-key) describes.
+**Then store the recovery kit:** after the password and the second factor, the first-run wizard gives you the
+recovery kit, one file with the private key of the backups (the first encrypted backup is already written, and only
+this key opens it) and the recovery key of the encrypted fields. Keep it in your password manager or on paper, confirm
+that in the wizard, and then delete the backup key from the server: `sudo rm secrets/backup_identity`
+([Backups](Backups.md#the-recovery-kit)).
 
 ### Try it at an IP address, without HTTPS
 
@@ -74,10 +76,11 @@ If the sign-in page says "Kalibri is not set up for this address", the address i
 Whoever controls the server can help from the folder with `compose.yaml`:
 
 ```
-docker compose exec app kalibri admin list-users               # every account: name, role, sign-in methods
-docker compose exec app kalibri admin reset-password <user>    # a new password, shown once
-docker compose exec app kalibri admin reset-totp <user>        # remove a lost second factor
-docker compose exec app kalibri admin help                     # all commands
+docker compose exec app /app/kalibri admin list-users               # every account: name, role, sign-in methods
+docker compose exec app /app/kalibri admin reset-password <user>    # a new password, shown once
+docker compose exec app /app/kalibri admin reset-totp <user>        # remove a lost second factor
+docker compose exec app /app/kalibri admin key-status               # the data key and the recovery kit
+docker compose exec app /app/kalibri admin help                     # all commands
 ```
 
 ## What is stored where
@@ -88,12 +91,16 @@ Everything the install keeps is in three folders next to `compose.yaml`:
 |---|---|---|
 | `postgres/` | The database | Through the dumps in `backup/` |
 | `backup/` | The nightly dumps, encrypted ([Backups](Backups.md)) | **Copy it to another machine** |
-| `secrets/` | `db_password`, `secret_key`, the backup key pair (`backup_identity`, `backup_recipient`), generated unless set in `.env` | `secret_key` **together with the dumps**; the private key `backup_identity` **away from them**, then delete it here |
+| `secrets/` | `db_password`, `secret_key`, `data_key`, the backup key pair (`backup_identity`, `backup_recipient`), generated unless set in `.env` | `secret_key` and `data_key` **together with the dumps**; the private key `backup_identity` **away from them** (in the recovery kit), then delete it here |
 
 The folders belong to the containers' users (PostgreSQL and the backup: 70, the app: 65532); read them with `sudo`.
 
 `secret_key` protects the second factor (the secrets of authenticator apps and the recovery codes) in the database.
 Without it no such code works any more, and every user has to set up the second factor again.
+
+`data_key` opens the encrypted fields (serial numbers, private notes, lenders and buyers). Without it they stay
+unreadable until the recovery key of the recovery kit opens them again; the rest of the data is not affected
+([Backups](Backups.md#the-recovery-kit)).
 
 ## Settings
 
@@ -181,8 +188,8 @@ Set `KALIBRI_IMAGE=kalibri:local` and `KALIBRI_BACKUP_IMAGE=kalibri-backup:local
 
 They run with a read-only root file system, without capabilities and without a way to gain privileges, with memory and
 process limits, and not as root. The app's image has no shell. The database and the backup are not published, and
-their network has no way out. The app stores nothing on disk but a generated `secret_key`; the backup writes only to
-`backup/`, and only encrypted dumps. It cannot read `secret_key` or the private backup key.
+their network has no way out. The app stores nothing on disk but the generated `secret_key` and `data_key`; the backup writes
+only to `backup/`, and only encrypted dumps. It cannot read `secret_key`, `data_key` or the private backup key.
 
 ## Backups
 

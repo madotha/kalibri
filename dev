@@ -96,8 +96,11 @@ Checks
                   no plain or partial file in the backup folder after good and failed
                   dumps, retention, restore into an empty database (same tables, rows
                   and contents), the app starts on it and its accounts, sessions and
-                  settings work, a filled or used database is refused, --replace keeps
-                  the state before (encrypted). Builds the images first unless given;
+                  settings work; without its data key (another key file) the app runs,
+                  the rest works and the data key stays closed until the recovery code
+                  of the kit (a wrong code is refused); a filled or used database is
+                  refused, --replace keeps the state before (encrypted). Builds the
+                  images first unless given;
                   removes everything at the end, also on Ctrl-C
   upgrade-check [version] [image]
                   Is the update from the previous release safe? Starts the image of that
@@ -440,26 +443,32 @@ e2e_all() {
     && ok "the web network is on KALIBRI_SUBNET" || bad "the web network is not on KALIBRI_SUBNET"
 
   echo "==> e2e: generated secrets"
-  local modes key log password
-  modes="$(peek 'stat -c "%n %a %u:%g" /install/secrets /install/secrets/secret_key /install/secrets/db_password' 2>&1 || true)"
+  local modes key data_key log password f
+  modes="$(peek 'stat -c "%n %a %u:%g" /install/secrets /install/secrets/secret_key /install/secrets/data_key /install/secrets/db_password' 2>&1 || true)"
   grep -qx '/install/secrets 711 65532:65532' <<<"$modes" && ok "secrets/: mode 711, owned by the app" || bad "secrets/: $modes"
-  if grep -qx '/install/secrets/secret_key 600 65532:65532' <<<"$modes"; then
-    ok "secret_key: mode 600, owned by the app"
-  elif grep -qx '/install/secrets/secret_key 600 0:0' <<<"$modes" && [[ "$(docker info --format '{{.OperatingSystem}}')" == *"Docker Desktop"* ]]; then
-    # Docker Desktop's file share reports files that a container user creates as root's;
-    # the app reads it after the restart below, so it is its own. On Linux the owner shows.
-    ok "secret_key: mode 600 (owner as Docker Desktop's file share reports it: 0:0)"
-  else
-    bad "secret_key: $(grep secret_key <<<"$modes")"
-  fi
+  for f in secret_key data_key; do
+    if grep -qx "/install/secrets/$f 600 65532:65532" <<<"$modes"; then
+      ok "$f: mode 600, owned by the app"
+    elif grep -qx "/install/secrets/$f 600 0:0" <<<"$modes" && [[ "$(docker info --format '{{.OperatingSystem}}')" == *"Docker Desktop"* ]]; then
+      # Docker Desktop's file share reports files that a container user creates as root's;
+      # the app reads it after the restart below, so it is its own. On Linux the owner shows.
+      ok "$f: mode 600 (owner as Docker Desktop's file share reports it: 0:0)"
+    else
+      bad "$f: $(grep "$f" <<<"$modes")"
+    fi
+  done
   grep -qx '/install/secrets/db_password 440 70:65532' <<<"$modes" && ok "db_password: mode 440, postgres and the app's group" || bad "db_password: $modes"
   key="$(peek 'cat /install/secrets/secret_key')"
   [[ "$(printf '%s' "$key" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" == 32 ]] && ok "secret_key holds 32 bytes" || bad "secret_key is not 32 bytes of base64"
+  data_key="$(peek 'cat /install/secrets/data_key')"
+  [[ "$(printf '%s' "$data_key" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" == 32 ]] && ok "data_key holds 32 bytes" || bad "data_key is not 32 bytes of base64"
+  [[ "$data_key" != "$key" ]] && ok "data_key differs from secret_key" || bad "data_key equals secret_key"
   log="$("${e2e[@]}" logs app 2>&1)"
   grep -q 'generated a new one and saved it' <<<"$log" && ok "the log says the key was generated" || bad "no log line about the generated key"
   grep -q '"source":"file /secrets/db_password"' <<<"$log" && ok "the app read the database password from secrets/" || bad "no log line about the database password file"
   grep -q 'PUBLIC_URL is not set' <<<"$log" && ok "the log hints at PUBLIC_URL" || bad "no PUBLIC_URL hint in the log"
   grep -qF "$key" <<<"$log" && bad "the key is in the log" || ok "the key is not in the log"
+  grep -qF "$data_key" <<<"$log" && bad "the data key file is in the log" || ok "the data key file is not in the log"
   grep -qF "$(peek 'cat /install/secrets/db_password')" <<<"$log" && bad "the database password is in the log" || ok "the database password is not in the log"
   password="$( { grep -o 'with the password [A-Za-z0-9]*' <<<"$log" || true; } | tail -n 1 | awk '{print $4}')"
   [[ -n "$password" ]] && ok "the first admin password is in the log (KALIBRI FIRST RUN)" || bad "no generated admin password in the log"
@@ -499,7 +508,7 @@ e2e_all() {
     bad "no dump in backup/daily after the start"
   fi
   id="$("${e2e[@]}" ps -q backup)"
-  for f in backup_identity secret_key; do
+  for f in backup_identity secret_key data_key; do
     if ! docker exec "$id" cat "/secrets/$f" >/dev/null 2>&1; then
       ok "the backup container cannot read secrets/$f"
     elif [[ "$desktop" == 1 ]]; then
@@ -542,9 +551,11 @@ e2e_all() {
   echo "==> e2e: restart keeps the key"
   "${e2e[@]}" up -d --wait --wait-timeout 120 --force-recreate app || bad "restart"
   [[ "$(peek 'cat /install/secrets/secret_key')" == "$key" ]] && ok "same secret_key after a restart" || bad "secret_key changed"
+  [[ "$(peek 'cat /install/secrets/data_key')" == "$data_key" ]] && ok "same data_key after a restart" || bad "data_key changed"
   # Into a variable first: grep -q stops reading early, which fails the pipe under pipefail.
   log="$("${e2e[@]}" logs app 2>&1)"
   grep -q '"source":"file /secrets/secret_key"' <<<"$log" && ok "the key was read from the file" || bad "the restarted app did not read the key file"
+  grep -q '"source":"file /secrets/data_key"' <<<"$log" && ok "the data key file was read from the file" || bad "the restarted app did not read the data key file"
 
   echo "==> e2e: update (every container removed and created again; the folders stay)"
   "${e2e[@]}" down >/dev/null 2>&1 || bad "down"
@@ -658,12 +669,13 @@ throwaway_start() {
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # New for every run; exported for `docker run -e NAME`, so they are on no command line.
-  export POSTGRES_PASSWORD SECRET_KEY INITIAL_ADMIN_PASSWORD DATABASE_PASSWORD DATABASE_URL
+  export POSTGRES_PASSWORD SECRET_KEY DATA_KEY INITIAL_ADMIN_PASSWORD DATABASE_PASSWORD DATABASE_URL
   POSTGRES_PASSWORD="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
   DATABASE_PASSWORD="$POSTGRES_PASSWORD"
   DATABASE_URL="postgres://kalibri:$POSTGRES_PASSWORD@127.0.0.1:5432/kalibri"
   INITIAL_ADMIN_PASSWORD="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
   SECRET_KEY="$(head -c 32 /dev/urandom | base64)"
+  DATA_KEY="$(head -c 32 /dev/urandom | base64)"
   # The install's PostgreSQL. No log: its error details can quote rows.
   local image i
   image="$(sed -n 's/^ *image: \(postgres:.*\)$/\1/p' deploy/compose.yaml | sed -n 1p)"
@@ -718,7 +730,7 @@ throwaway_app() {
   docker run -d --name "$THROWAWAY-app" --network "container:$THROWAWAY-db" \
     --memory 256m --cpus 2 --pids-limit 128 --read-only --tmpfs /tmp:size=16m --cap-drop ALL \
     --security-opt no-new-privileges:true --ulimit core=0 --health-interval 2s \
-    -e "DATABASE_URL=postgres://kalibri@127.0.0.1:${2:-5432}/kalibri" -e DATABASE_PASSWORD -e SECRET_KEY \
+    -e "DATABASE_URL=postgres://kalibri@127.0.0.1:${2:-5432}/kalibri" -e DATABASE_PASSWORD -e SECRET_KEY -e DATA_KEY \
     -e INITIAL_ADMIN_PASSWORD -e PUBLIC_URL=http://localhost:8080 -e LOG_FORMAT=json \
     -e REQUIRE_SECOND_FACTOR=off \
     "$1" >/dev/null || { APP_ERROR="       docker could not start $1"; return 1; }
@@ -967,7 +979,7 @@ restore_check() {
 }
 
 restore_check_run() { # <app image> <backup image>
-  local failed=0 url=http://localhost:8080 i out dump digests_before identity wrong_identity db_image
+  local failed=0 url=http://localhost:8080 i out dump digests_before identity wrong_identity db_image log key_file
   ok() { echo "  ok   $*"; }
   bad() { echo "  FAIL $*" >&2; failed=1; }
   # in_backup [docker exec flags...] -- <command...>: runs a command in the backup container.
@@ -1109,6 +1121,35 @@ restore_check_run() { # <app image> <backup image>
     printf '%s\n' "  FAIL the app does not start on the restored database:" "$APP_ERROR" >&2
     failed=1
   fi
+
+  # A restore on a new server whose secrets/data_key is lost: another key file. The data key
+  # stays closed (class A unreadable), the rest works; the recovery code of the kit opens it.
+  echo "==> restore-check: the restored database without the data key, then the recovery kit"
+  key_file="$DATA_KEY"
+  DATA_KEY="$(head -c 32 /dev/urandom | base64)"
+  if throwaway_app "$1" 5433; then
+    ok "healthy with another key file"
+    throwaway_check upgrade-api.sh verify "$url" /state || failed=1
+    throwaway_check upgrade-api.sh data-key-closed "$url" /state || failed=1
+    # A made-up code of the right form: refused, and nothing changes.
+    printf '%s\n' "0000-0000-0000-0000-0000-0000-0000-0000" | docker exec -i "$THROWAWAY-app" /app/kalibri admin recover-data-key >/dev/null 2>&1 \
+      && bad "a wrong recovery code opened the data key" || ok "a wrong recovery code is refused"
+    # The code of the kit through two pipes: it is on no command line.
+    if out="$(docker exec "$THROWAWAY-curl" cat /state/recovery.code | docker exec -i "$THROWAWAY-app" /app/kalibri admin recover-data-key 2>&1)"; then
+      ok "the recovery code of the kit opens the data key (kalibri admin recover-data-key)"
+    else
+      bad "recover-data-key failed: $out"
+    fi
+    throwaway_check upgrade-api.sh data-key-open "$url" /state || failed=1
+    log="$(docker logs "$THROWAWAY-app" 2>&1)"
+    grep -qF -f <(docker exec "$THROWAWAY-curl" cat /state/recovery.code) <<<"$log" \
+      && bad "the recovery code is in the log" || ok "the recovery code is not in the log"
+  else
+    printf '%s\n' "  FAIL the app does not start without its data key:" "$APP_ERROR" >&2
+    failed=1
+  fi
+  DATA_KEY="$key_file"
+
   restore_into_2 "$identity" --replace "$dump" >/dev/null 2>&1 \
     && bad "a restore while the app runs succeeded" || ok "a restore while the app uses the database is refused"
   docker stop --time 10 "$THROWAWAY-app" >/dev/null 2>&1 || true

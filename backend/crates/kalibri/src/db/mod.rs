@@ -16,6 +16,7 @@ use crate::config::Config;
 pub mod audit;
 pub mod instance;
 pub mod invitations;
+pub mod key_slots;
 pub mod login_failures;
 pub mod oidc;
 pub mod sessions;

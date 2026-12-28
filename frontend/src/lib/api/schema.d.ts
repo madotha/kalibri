@@ -116,6 +116,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/recovery-kit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /admin/recovery-kit`: whether there is a kit, whether it is confirmed,
+         *     and whether the data key and the backup key file are on the server.
+         */
+        get: operations["recovery_kit_status"];
+        put?: never;
+        /**
+         * `POST /admin/recovery-kit`: makes a new kit (needs the step-up). The
+         *     recovery code replaces the `recovery` slot, so every earlier kit stops
+         *     opening the data key; the new kit is not confirmed yet. Audited without
+         *     the code or a key.
+         */
+        post: operations["create_recovery_kit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/recovery-kit/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /admin/recovery-kit/confirm`: the admin has stored the kit away from
+         *     the server. Calling it again changes nothing.
+         */
+        post: operations["confirm_recovery_kit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/setup/complete": {
         parameters: {
             query?: never;
@@ -127,7 +173,8 @@ export interface paths {
         put?: never;
         /**
          * `POST /admin/setup/complete`: finishes the first-run wizard (sets
-         *     `setup_completed_at`). Calling it again changes nothing.
+         *     `setup_completed_at`), once an admin has confirmed the recovery kit.
+         *     Calling it again changes nothing.
          */
         post: operations["complete_setup"];
         delete?: never;
@@ -1079,6 +1126,52 @@ export interface components {
              */
             recovery_codes: string[];
         };
+        /** @description A new recovery kit. Shown once; the page keeps it in memory only. */
+        RecoveryKit: {
+            /**
+             * @description The backup private key (the whole age identity file), while
+             *     `secrets/backup_identity` is on the server; `null` otherwise (own
+             *     recipients in `KALIBRI_BACKUP_RECIPIENTS`, or the file was deleted after
+             *     an earlier kit).
+             */
+            backup_identity?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The instance the kit belongs to, for the file's header. */
+            instance_name: string;
+            public_url: string;
+            /**
+             * @description Opens the data key (`kalibri admin recover-data-key`): 8 groups of 4
+             *     characters. Stored nowhere in clear; every earlier code stops working.
+             */
+            recovery_code: string;
+        };
+        /** @description The state of the recovery kit (no secret). */
+        RecoveryKitStatus: {
+            /**
+             * @description `secrets/backup_identity` (the private key of the backups) is still on
+             *     the server: a new kit carries it, and the file should be deleted once
+             *     the kit is stored.
+             */
+            backup_identity_on_server: boolean;
+            /**
+             * Format: date-time
+             * @description When an admin confirmed that it is stored away from the server; `null`:
+             *     not yet.
+             */
+            confirmed_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the current kit was made; `null`: there is none.
+             */
+            created_at?: string | null;
+            /**
+             * @description The server's key file opens the data key. `false` after a restore
+             *     without `secrets/data_key`: the sensitive fields cannot be read, and no
+             *     kit can be made until `kalibri admin recover-data-key` opened it again.
+             */
+            data_key_available: boolean;
+        };
         /** @description The password was right; the sign-in needs the second factor next. */
         SecondFactorRequired: {
             /** @description The factor to send to `POST /auth/totp`: always `totp`. */
@@ -1575,6 +1668,138 @@ export interface operations {
             };
         };
     };
+    recovery_kit_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the kit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryKitStatus"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: not an instance admin; `password_change_required`; `second_factor_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_recovery_kit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kit, shown once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryKit"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable`: the server's key file does not open the data key (`kalibri admin recover-data-key`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_recovery_kit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirmed; the state of the kit now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryKitStatus"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: not an instance admin; `password_change_required`; `second_factor_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `recovery_kit_missing`: there is no kit to confirm */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     complete_setup: {
         parameters: {
             query?: never;
@@ -1604,6 +1829,15 @@ export interface operations {
             };
             /** @description `forbidden`: not an instance admin; `password_change_required` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `recovery_kit_unconfirmed`: make the recovery kit and confirm it is stored first */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -715,6 +715,14 @@ async fn the_first_run_sets_up_the_second_factor_before_the_wizard(pool: PgPool)
         .send(&app)
         .await
         .assert(StatusCode::OK);
+    post("/api/v1/admin/recovery-kit", &token, &json!({}))
+        .send(&app)
+        .await
+        .assert(StatusCode::CREATED);
+    post("/api/v1/admin/recovery-kit/confirm", &token, &json!({}))
+        .send(&app)
+        .await
+        .assert(StatusCode::OK);
     post("/api/v1/admin/setup/complete", &token, &json!({}))
         .send(&app)
         .await

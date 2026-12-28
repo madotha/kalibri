@@ -11,6 +11,7 @@ pub mod db;
 pub mod error;
 pub mod first_run;
 pub mod healthcheck;
+pub mod keys;
 pub mod logging;
 pub mod origin;
 pub mod secret;

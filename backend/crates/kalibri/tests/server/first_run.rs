@@ -265,6 +265,39 @@ async fn the_whole_first_run_flow(pool: PgPool) {
     assert_eq!(saved.json["default_language"], "en");
     assert_eq!(saved.json["setup_completed_at"], Value::Null);
 
+    // The wizard cannot be finished before the recovery kit is made and confirmed.
+    let complete = || {
+        send(
+            Method::POST,
+            "/api/v1/admin/setup/complete",
+            &renewed,
+            &json!({}),
+        )
+    };
+    let early = complete().send(&app).await;
+    early.assert(StatusCode::CONFLICT);
+    assert_eq!(early.code(), "recovery_kit_unconfirmed");
+    send(
+        Method::POST,
+        "/api/v1/admin/recovery-kit",
+        &renewed,
+        &json!({}),
+    )
+    .send(&app)
+    .await
+    .assert(StatusCode::CREATED);
+    let unconfirmed = complete().send(&app).await;
+    assert_eq!(unconfirmed.code(), "recovery_kit_unconfirmed");
+    send(
+        Method::POST,
+        "/api/v1/admin/recovery-kit/confirm",
+        &renewed,
+        &json!({}),
+    )
+    .send(&app)
+    .await
+    .assert(StatusCode::OK);
+
     let done = send(
         Method::POST,
         "/api/v1/admin/setup/complete",
@@ -303,6 +336,9 @@ async fn the_whole_first_run_flow(pool: PgPool) {
             // The first password, tried once more above.
             "login_failed",
             "instance_settings_changed",
+            "data_key_created",
+            "recovery_kit_created",
+            "recovery_kit_confirmed",
             "setup_completed",
         ]
     );
@@ -420,6 +456,9 @@ async fn the_wizard_endpoints_are_for_admins_only(pool: PgPool) {
         (Method::GET, "/api/v1/admin/instance"),
         (Method::PUT, "/api/v1/admin/instance"),
         (Method::POST, "/api/v1/admin/setup/complete"),
+        (Method::GET, "/api/v1/admin/recovery-kit"),
+        (Method::POST, "/api/v1/admin/recovery-kit"),
+        (Method::POST, "/api/v1/admin/recovery-kit/confirm"),
     ] {
         let as_alice = send(method.clone(), path, &alice, &body).send(&app).await;
         as_alice.assert(StatusCode::FORBIDDEN);

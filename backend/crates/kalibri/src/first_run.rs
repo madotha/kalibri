@@ -129,7 +129,7 @@ pub fn print_outcome(outcome: &Outcome, format: LogFormat, env_password_set: boo
         ),
         Outcome::ChangePending => tracing::warn!(
             "an admin has not yet replaced the first password (printed once at the first start, \
-             in the line marked \"{MARKER}\"). Lost it: run `kalibri admin reset-password <username>` \
+             in the line marked \"{MARKER}\"). Lost it: run `/app/kalibri admin reset-password <username>` \
              in the app container"
         ),
         Outcome::Nothing => {}
@@ -146,7 +146,7 @@ pub fn print_outcome(outcome: &Outcome, format: LogFormat, env_password_set: boo
 pub fn password_line(password: &Secret<String>, format: LogFormat, now: OffsetDateTime) -> String {
     let message = format!(
         "{MARKER}: sign in as \"{ADMIN_USERNAME}\" with the password {} . It is shown only in this line \
-         and must be changed at the first sign-in. Lost it: run `kalibri admin reset-password {ADMIN_USERNAME}` \
+         and must be changed at the first sign-in. Lost it: run `/app/kalibri admin reset-password {ADMIN_USERNAME}` \
          in the app container.",
         password.expose()
     );

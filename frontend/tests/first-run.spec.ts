@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { checkPage, expect, initialPassword, test } from './fixtures.ts';
 import { base32Decode, codeAt, nowStep } from './otp.ts';
 
@@ -77,6 +78,48 @@ test('first sign-in, new password and wizard up to the home page', async ({ page
 	await expect(page.getByRole('list', { name: 'Wiederherstellungscodes' })).toBeVisible();
 	await checkPage(page);
 	await page.getByRole('button', { name: 'Ich habe die Codes gespeichert' }).click();
+
+	// Wizard, recovery kit: no way past it before it is made and its storage confirmed.
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Wiederherstellungs-Kit' })
+	).toBeVisible();
+	await expect(page.getByText('Es gibt noch kein Kit.')).toBeVisible();
+	await checkPage(page);
+	await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Kit erstellen', exact: true }).click();
+	const confirm = page.getByRole('button', { name: 'Bestätigen', exact: true });
+	await expect(confirm).toBeDisabled();
+	const code = await page.locator('code.code').innerText();
+	expect(code).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){7}$/);
+	await checkPage(page);
+
+	// Made but not confirmed: a reload comes back to the kit, which can only be made again.
+	await page.reload();
+	await expect(page.getByText('Aufbewahrung noch nicht bestätigt')).toBeVisible();
+	await expect(page.getByLabel('Name der Instanz', { exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Neues Kit erstellen', exact: true }).click();
+	await expect(confirm).toBeDisabled();
+	const renewed = await page.locator('code.code').innerText();
+	expect(renewed).not.toEqual(code);
+
+	// The download: the new code and the backup private key the install made, as an age identity file.
+	const download = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Herunterladen', exact: true }).click();
+	const file = await (await download).path();
+	const text = await readFile(file, 'utf8');
+	expect(text).toContain(`# kalibri-recovery-key: ${renewed}`);
+	expect(text).toMatch(/^AGE-SECRET-KEY-/m);
+	expect(text).not.toContain(code);
+	for (const line of text.split('\n'))
+		expect(line === '' || line.startsWith('#') || line.startsWith('AGE-SECRET-KEY-')).toBe(true);
+	await expect(page.getByText('sudo rm secrets/backup_identity')).toBeVisible();
+
+	await page
+		.getByRole('checkbox', { name: /Ich habe das Kit ausserhalb des Servers aufbewahrt/ })
+		.check();
+	await expect(confirm).toBeEnabled();
+	await confirm.click();
 
 	const name = page.getByLabel('Name der Instanz', { exact: true });
 	await expect(name).toBeVisible();

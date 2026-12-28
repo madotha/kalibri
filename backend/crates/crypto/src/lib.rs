@@ -3,8 +3,9 @@
 //!
 //! Every class A value (`concept/security-and-privacy.md` 1) goes through this
 //! crate. Since M0.11 these are the second factors of the accounts, under
-//! `SECRET_KEY`; the field encryption of the inventory (data key, key slots)
-//! joins in M1 with the same primitives.
+//! `SECRET_KEY`; since M1.1 the field encryption of the inventory (data key,
+//! key slots, recovery code, sub-keys) is in [`field`], built on the same
+//! primitives.
 //!
 //! - [`seal`] and [`open`]: a stored value is a format version byte, a random
 //!   24-byte nonce, the ciphertext and the 16-byte tag. The associated data
@@ -18,6 +19,11 @@
 //!
 //! Nothing here logs, and no function returns an error that could carry a
 //! value: a failed [`open`] is `None`.
+
+pub mod field;
+
+pub use field::{DataKey, FieldKeys, Place, RecoveryCode};
+pub use zeroize::Zeroizing;
 
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,

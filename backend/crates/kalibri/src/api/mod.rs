@@ -24,6 +24,7 @@ mod health;
 mod invitations;
 pub mod me;
 mod oidc;
+pub mod recovery_kit;
 pub mod totp;
 mod users;
 
@@ -47,7 +48,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "auth", description = "Sign-in (password, its second step, single sign-on) and sign-out"),
         (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
-        (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations"),
+        (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
     )
 )]
 struct ApiDoc;
@@ -107,6 +108,8 @@ fn admin() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::update_second_factor))
         .routes(routes!(admin::update_password_login))
         .routes(routes!(admin::complete_setup))
+        .routes(routes!(recovery_kit::get_status, recovery_kit::create))
+        .routes(routes!(recovery_kit::confirm))
         .routes(routes!(invitations::create, invitations::list))
         .routes(routes!(invitations::revoke))
         .routes(routes!(users::list))

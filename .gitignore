@@ -19,6 +19,8 @@ local/
 *.age
 secrets/
 recovery-kit*
+# ... but not the source of the page that makes the kit (a kit file in it stays ignored)
+!/frontend/src/lib/recovery-kit/
 kalibri-backup-key*
 
 # Runtime data of an install next to its compose.yaml

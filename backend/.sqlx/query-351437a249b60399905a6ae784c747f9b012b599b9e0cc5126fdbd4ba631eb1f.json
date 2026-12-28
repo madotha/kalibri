@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO key_slots (kind, wrapped_key) VALUES ($1, $2)\n         ON CONFLICT (kind) DO UPDATE\n         SET wrapped_key = EXCLUDED.wrapped_key, params = '{}', created_at = now(), confirmed_at = NULL\n         RETURNING created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "key_slots",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "351437a249b60399905a6ae784c747f9b012b599b9e0cc5126fdbd4ba631eb1f"
+}

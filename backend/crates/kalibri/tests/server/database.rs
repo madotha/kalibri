@@ -20,6 +20,7 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "auth_identities",
             "instance_settings",
             "invitations",
+            "key_slots",
             "login_failures",
             "login_flows",
             "login_known_networks",
@@ -167,5 +168,37 @@ async fn a_database_error_for_the_log_quotes_no_values(pool: PgPool) {
     assert_eq!(
         kalibri::db::error_for_log(&error),
         "database error 23514 users_username_check"
+    );
+}
+
+/// Only the two kinds, a wrapped key of the right length, `confirmed_at` only
+/// for the recovery slot, one slot per kind.
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn key_slots_take_only_wrapped_keys_of_the_two_kinds(pool: PgPool) {
+    let insert = |kind: &'static str, length: usize, confirmed: bool| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO key_slots (kind, wrapped_key, confirmed_at)
+                 VALUES ($1, $2, CASE WHEN $3 THEN now() END)",
+            )
+            .bind(kind)
+            .bind(vec![1_u8; length])
+            .bind(confirmed)
+            .execute(&pool)
+            .await
+        }
+    };
+    assert!(insert("passphrase", 73, false).await.is_err());
+    assert!(insert("file", 72, false).await.is_err());
+    assert!(insert("file", 73, true).await.is_err());
+    insert("file", 73, false).await.unwrap();
+    assert!(insert("file", 73, false).await.is_err());
+    insert("recovery", 73, true).await.unwrap();
+    assert!(
+        sqlx::query("UPDATE key_slots SET params = '[]'")
+            .execute(&pool)
+            .await
+            .is_err()
     );
 }

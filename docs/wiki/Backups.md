@@ -5,6 +5,10 @@ private key opens these copies: Kalibri makes it at the first start, and you kee
 password manager or on paper. Copy the folder `backup/` to another machine now and then; nobody can read it there
 without the key, and without the key you cannot restore it either.
 
+The first-run wizard hands you both keys you need away from the server in one file, the **recovery kit**: the private
+key of the backups and the recovery key of the encrypted fields (serial numbers, private notes). See
+[The recovery kit](#the-recovery-kit).
+
 ## What is saved, and when
 
 The service `backup` of `compose.yaml` runs with the app; there is nothing to switch on. It writes a dump when it starts
@@ -48,6 +52,9 @@ today stays closed even to a future quantum computer.
 
 ### Keep the private key
 
+The recovery kit of the first-run wizard carries it (see [The recovery kit](#the-recovery-kit)); the wizard then asks
+you to remove the file from the server. Without the wizard, or for an instance set up before 0.2.0:
+
 1. Show it and store it away from the server, in your password manager or printed on paper:
 
    ```
@@ -65,9 +72,6 @@ today stays closed even to a future quantum computer.
 
    The backups go on: they need only the public key. *Why remove it: someone who takes the server or its disk should
    not also get the key to every older dump.*
-
-The recovery kit of the first-run wizard (coming with field encryption, 0.2.0) will hand out this key together with
-the key for the encrypted fields, and ask you to remove the file afterwards.
 
 **A lost private key cannot be replaced: without it the dumps are worthless.** If it is lost while the server still
 runs, make a new key pair and a fresh dump at once:
@@ -102,6 +106,53 @@ The public key is in the file's second line (`# public key: ...`). With `KALIBRI
 makes no key pair; one it made before stays in `secrets/` until you delete it. Dumps made before the change still
 need the old key.
 
+## The recovery kit
+
+Serial numbers, private notes on items and the names of lenders and buyers are encrypted inside the database with a
+**data key** (the other data is protected by the backup encryption and the server's disk encryption). The data key is
+stored only wrapped:
+
+| What opens the data key | Where it is |
+|---|---|
+| The key file `secrets/data_key` (or `DATA_KEY` in `.env`), made at the first start | On the server; owner the app (65532), mode `600`. The backup container cannot read it |
+| The recovery key of the recovery kit | Only in the kit, away from the server. Kalibri keeps no copy |
+
+The first-run wizard makes the kit: one text file to download (or a page to print) with the recovery key, the backup
+private key while `secrets/backup_identity` is still on the server, and what each is for. The wizard does not finish
+until you confirm that the kit is stored away from the server. Then remove the backup private key from the server:
+
+```
+sudo rm secrets/backup_identity
+```
+
+The kit file is a valid age key file: the backup restore takes it as it is (`< recovery-kit-kalibri-YYYY-MM-DD.txt`),
+and so does `recover-data-key` below.
+
+A new kit can be made at any time under Mehr → Sicherheit (instance admins, after confirming the sign-in). It replaces
+the old one: the old recovery key opens nothing afterwards, so store the new kit and destroy the old one. A new kit no
+longer contains the backup private key once you removed it from the server: keep the kit that has it.
+
+**If the server and the kit are both lost, the encrypted fields are lost.** Everything else comes back from a backup.
+
+On the server (in the folder with `compose.yaml`):
+
+```
+docker compose exec app /app/kalibri admin key-status                                  # does the key file open the data key? is there a kit?
+docker compose exec -T app /app/kalibri admin recover-data-key < recovery-kit-kalibri-YYYY-MM-DD.txt
+docker compose exec app /app/kalibri admin rotate-key-file                             # a new secrets/data_key
+```
+
+- `recover-data-key` opens the data key with the recovery key and wraps it for the current key file, after a restore
+  without `secrets/data_key` or with a new `DATA_KEY`. The app needs no restart. When the key file opens it already, it
+  only checks the recovery key (try it once after storing the kit). Instead of the file, the recovery key can be typed
+  as one line.
+- `rotate-key-file` writes a new `secrets/data_key` and wraps the data key for it; the stored values stay as they are
+  and the kit stays valid. Replace the copy of `secrets/data_key` with your backups. With `DATA_KEY` in `.env`, put a
+  new value there (`openssl rand -base64 32`), `docker compose up -d`, then use `recover-data-key`.
+- `replace-lost-data-key --confirm`, only when neither the key file nor the recovery key opens the data key any more:
+  makes a new data key. The encrypted fields stored so far stay unreadable (they can be typed again), the old kit is
+  void: make a new one.
+
 ## Copy the backups elsewhere
 
 A backup on the same disk does not survive the disk. Copy `backup/` regularly to another machine or a USB disk, for
@@ -113,11 +164,21 @@ sudo rsync -a backup/ /mnt/usb/kalibri-backup/
 
 The dumps are encrypted, so the other place need not be trusted. Keep, separately from them:
 
-- the private key (above),
+- the recovery kit (above), or at least the private key,
 - `secrets/secret_key`: it protects the second factors (authenticator secrets and recovery codes). A restore with
   another `secret_key` keeps all data, but nobody's second factor works; then
-  `docker compose exec app kalibri admin reset-totp <user>` removes it per user,
+  `docker compose exec app /app/kalibri admin reset-totp <user>` removes it per user,
+- `secrets/data_key`: it opens the encrypted fields. Without it the recovery key of the kit does the same
+  (`recover-data-key`),
 - your `.env`, if you have one.
+
+What a restore needs:
+
+| You have | You get |
+|---|---|
+| A dump, the backup private key, and `secrets/data_key` or the recovery kit | Everything |
+| A dump and the backup private key, but neither `secrets/data_key` nor the recovery key | Everything except the encrypted fields: they show as not readable and can be typed again (after `replace-lost-data-key --confirm`) |
+| A dump without the backup private key | Nothing |
 
 ## Check a dump
 
@@ -154,7 +215,7 @@ Sign in afterwards and look around; delete the file in `before-restore/` once yo
 
 1. Follow [Installation](Installation.md) up to `docker compose up -d`, but do not run it yet.
 2. Next to `compose.yaml`, put your `.env` (if you had one), the folder `secrets/` from the old machine (at least
-   `secret_key` and `backup_recipient`) and the folder `backup/` with the dumps. Copy them with `sudo rsync -a` (or
+   `secret_key`, `data_key` and `backup_recipient`) and the folder `backup/` with the dumps. Copy them with `sudo rsync -a` (or
    `sudo cp -a`), which keeps their owners: the backup container (user 70) must be able to read the dumps.
 3. Start only the database, restore into it, then start everything:
 
@@ -164,8 +225,9 @@ Sign in afterwards and look around; delete the file in `before-restore/` once yo
    docker compose up -d
    ```
 
-Without the old `backup_recipient`, `init` makes a new key pair, and the new dumps need the new private key: keep it
-as above.
+Without the old `backup_recipient`, `init` makes a new key pair, and the new dumps need the new private key: make a
+new recovery kit (Mehr → Sicherheit) and keep it. Without the old `data_key`, the app makes a new key file and the
+encrypted fields stay closed until `recover-data-key` with the recovery kit (see [The recovery kit](#the-recovery-kit)).
 
 *Why only into an empty database: an older dump does not know the tables of a newer version; left standing, they would
 stop the app from updating the restored database.*

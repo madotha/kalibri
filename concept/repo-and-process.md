@@ -156,7 +156,7 @@ from "try it" to a full setup. Every key gets a comment in the step that introdu
 | `TRUSTED_PROXIES` | empty; in `compose.yaml` the `web` network (`KALIBRI_SUBNET`) | CIDR ranges whose `X-Forwarded-For` is trusted; no effect while `PUBLIC_URL` is `http://` at a private address |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | `error` to `trace`; `json` or `text` |
 | `SECRET_KEY` | public development key, accepted on localhost only | Protects second factors; else read from or generated into `secrets/secret_key` |
-| `DATA_KEY` | unset | Wraps the data key; else `secrets/data_key`, generated at the first start |
+| `DATA_KEY` | public development key, accepted on localhost only | The key file that opens the data key of the encrypted fields (`file` slot); else read from or generated into `secrets/data_key` at the first start; must differ from `SECRET_KEY` |
 | `SECRETS_DIR` | `/secrets` | Generated keys, and `db_password` written by the install's `init` |
 | `DATABASE_PASSWORD` | unset: `SECRETS_DIR/db_password` if there is one | Password of the database user when `DATABASE_URL` holds none |
 | `DB_PASSWORD` | unset: `init` generates `secrets/db_password` | Install only: the database password, passed to the database and as `DATABASE_PASSWORD` to the app |
@@ -225,7 +225,12 @@ key refused), that no plain or partial file is ever in the backup folder (after 
 `pg_dump`, an invalid key, a private key given as recipient), the retention, the restore into an empty second
 database (same tables, row counts and contents by hash, valid constraints), the app on it (accounts, sessions,
 settings, invitations through the API), and that a restore with another key, over a filled database or while the
-app is connected is refused, and `--replace` keeps the state before, encrypted. "Without data key" joins with M1.1.
+app is connected is refused, and `--replace` keeps the state before, encrypted. Since M1.1 it also restores "without
+data key": the app on the restored database with another key file starts, accounts, sessions and settings work, the
+data key stays closed (`data_key_available` false, no kit can be made), a made-up recovery code is refused and the code
+of the kit made in the setup opens it again through `kalibri admin recover-data-key` (on standard input, not in the
+log). `e2e` checks `secrets/data_key` like `secret_key` (mode, owner, 32 bytes, not in the log, not readable by the
+backup container, kept by a restart).
 The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
 the browser tests in `e2e` from M0.16, the API document and types from M0.9 (the document as a unit test in `test`), `actionlint` (pinned
 image, with shellcheck on the workflows' scripts) and the wiki's links and anchors (`scripts/wiki.sh check`) in

@@ -7,6 +7,7 @@
 	import { dropDraft, readDraft, writeDraft } from '#lib/draft.ts';
 	import InsecureNotice from '#lib/InsecureNotice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import RecoveryKit from '#lib/recovery-kit/RecoveryKit.svelte';
 	import { signOut } from '#lib/sign-out.ts';
 	import TotpEnrol from '#lib/totp/TotpEnrol.svelte';
 	import { Button, ChoiceGroup, Logo, TextField } from '#lib/ui/index.ts';
@@ -19,14 +20,18 @@
 	 * /password before the wizard starts. The order follows concept/flows.md 8:
 	 * - 'second-factor': TOTP set-up (M0.11); left out when the account has one already. While the instance requires
 	 *   it the server refuses the other steps until it is done; otherwise it can be skipped;
-	 * - later steps add theirs here: 'recovery-kit' before 'instance' (M1.1, M0.15; the wizard cannot be finished
-	 *   without it), 'import' after 'instance' (M1.13).
+	 * - 'recovery-kit' (M1.1): make the kit (step-up), download or print it, confirm that it is stored away from the
+	 *   server. It has no skip: the server refuses to finish the wizard before the confirmation;
+	 * - 'instance': name and language;
+	 * - later steps add theirs here: 'import' after 'instance' (M1.13).
 	 * The last step's button finishes the wizard.
 	 */
-	type Step = 'second-factor' | 'instance';
+	type Step = 'second-factor' | 'recovery-kit' | 'instance';
 	// Decided once when the wizard opens, so that finishing the set-up does not renumber the steps.
 	const steps: Step[] = untrack(() =>
-		data.me?.second_factor_enabled ? ['instance'] : ['second-factor', 'instance']
+		data.me?.second_factor_enabled
+			? ['recovery-kit', 'instance']
+			: ['second-factor', 'recovery-kit', 'instance']
 	);
 	const secondFactorRequired = $derived(data.me?.second_factor_setup_required === true);
 	let index = $state(0);
@@ -148,6 +153,9 @@
 			</div>
 		{/if}
 		{#if message}<p class="message" role="alert">{message}</p>{/if}
+	{:else if step === 'recovery-kit'}
+		<h1 class="page-title">{m.recovery_kit_title()}</h1>
+		<RecoveryKit wizard ondone={next} />
 	{:else if step === 'instance'}
 		<h1 class="page-title">{m.setup_instance_title()}</h1>
 		<p class="intro">{m.setup_instance_intro()}</p>

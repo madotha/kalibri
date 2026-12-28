@@ -33,6 +33,8 @@ test('sign-in code, security, administration, invitation and second factor', asy
 		instance_name: 'Kalibri Demo',
 		default_language: 'de'
 	});
+	await call(page, 'POST', '/api/v1/admin/recovery-kit');
+	await call(page, 'POST', '/api/v1/admin/recovery-kit/confirm');
 	await call(page, 'POST', '/api/v1/admin/setup/complete');
 	await call(page, 'POST', '/api/v1/auth/logout');
 

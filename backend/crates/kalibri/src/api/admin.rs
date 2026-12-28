@@ -2,7 +2,7 @@
 //! (the guard checks the prefix, the handlers take [`AdminUser`]). So far the
 //! instance settings (with the switches "second factor required" and who may
 //! use the password form, both behind a step-up) and the end of the first-run
-//! wizard. The user list is in [`super::users`], invitations in
+//! wizard (after the recovery kit, [`super::recovery_kit`]). The user list is in [`super::users`], invitations in
 //! [`super::invitations`].
 
 use axum::{Json, extract::State};
@@ -298,7 +298,8 @@ pub async fn update_password_login(
 }
 
 /// `POST /admin/setup/complete`: finishes the first-run wizard (sets
-/// `setup_completed_at`). Calling it again changes nothing.
+/// `setup_completed_at`), once an admin has confirmed the recovery kit.
+/// Calling it again changes nothing.
 #[utoipa::path(
     post,
     path = "/setup/complete",
@@ -307,6 +308,7 @@ pub async fn update_password_login(
         (status = 200, description = "Finished; the settings now", body = InstanceSettings),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 403, description = "`forbidden`: not an instance admin; `password_change_required`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`recovery_kit_unconfirmed`: make the recovery kit and confirm it is stored first", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn complete_setup(
@@ -315,6 +317,13 @@ pub async fn complete_setup(
     client: ClientIp,
 ) -> Result<Json<InstanceSettings>, ApiError> {
     let mut tx = state.pool.begin().await?;
+    let pending = db::instance::settings(&mut *tx)
+        .await?
+        .setup_completed_at
+        .is_none();
+    if pending && !super::recovery_kit::confirmed(&mut *tx).await? {
+        return Err(ApiError::Conflict("recovery_kit_unconfirmed"));
+    }
     if db::instance::complete_setup(&mut *tx).await? {
         db::audit::record(
             &mut tx,

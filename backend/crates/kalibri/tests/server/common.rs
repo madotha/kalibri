@@ -40,6 +40,11 @@ pub const CLIENT: &str = "192.0.2.10";
 pub const PASSWORD: &str = "correct horse battery";
 /// `SECRET_KEY` of the tests: `kalibri-TEST-only-not-a-real-key` in base64.
 pub const SECRET_KEY: &str = "a2FsaWJyaS1URVNULW9ubHktbm90LWEtcmVhbC1rZXk=";
+/// `DATA_KEY` (the key file of the data key) of the tests:
+/// `kalibri-TEST-data-key-not-a-key!` in base64.
+pub const DATA_KEY: &str = "a2FsaWJyaS1URVNULWRhdGEta2V5LW5vdC1hLWtleSE=";
+/// The same 32 bytes.
+pub const DATA_KEY_BYTES: &[u8; 32] = b"kalibri-TEST-data-key-not-a-key!";
 /// Where the TOTP clock of the sign-in tests stands (a multiple of 30 s).
 pub const TOTP_START: u64 = 1_900_000_020;
 
@@ -48,6 +53,7 @@ pub fn config_with(extra: &[(&str, &str)]) -> Config {
         // Never used: tests receive their pool from `#[sqlx::test]`.
         ("DATABASE_URL", "postgres://unused@localhost/unused"),
         ("SECRET_KEY", SECRET_KEY),
+        ("DATA_KEY", DATA_KEY),
     ]);
     env.extend(extra.iter().copied());
     Config::from_lookup(|name| env.get(name).map(|v| (*v).to_owned())).unwrap()

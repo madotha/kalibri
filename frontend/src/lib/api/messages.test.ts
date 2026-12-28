@@ -89,6 +89,14 @@ describe('messages', () => {
 		expect(sentence).not.toBe(m.error_unknown());
 	});
 
+	it('the data key and the recovery kit have their sentences', () => {
+		const problem = (code: string) =>
+			failureMessage({ kind: 'problem', status: 409, code, requestId: null });
+		expect(problem('data_key_unavailable')).toBe(m.error_data_key_unavailable());
+		expect(problem('recovery_kit_missing')).toBe(m.error_recovery_kit_missing());
+		expect(problem('recovery_kit_unconfirmed')).toBe(m.error_recovery_kit_unconfirmed());
+	});
+
 	it('invitations and the user administration have their sentences', () => {
 		const problem = (code: string) =>
 			failureMessage({ kind: 'problem', status: 409, code, requestId: null });

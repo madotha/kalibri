@@ -35,6 +35,8 @@ async function signedInAdmin(page: Page): Promise<void> {
 		instance_name: 'Kalibri Demo',
 		default_language: 'de'
 	});
+	await call(page, 'POST', '/api/v1/admin/recovery-kit');
+	await call(page, 'POST', '/api/v1/admin/recovery-kit/confirm');
 	await call(page, 'POST', '/api/v1/admin/setup/complete');
 }
 

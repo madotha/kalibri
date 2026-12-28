@@ -63,9 +63,9 @@ are the same.
 | Sub-keys | Derived from the data key with HKDF-SHA256 and a label: `field-v1`, `index-v1` |
 | Stored value | Version byte, nonce, ciphertext with tag |
 | Binding | Associated data = table, column, row ID and inventory ID: a value copied to another row or column does not decrypt |
-| Exact match | `serial_bidx` = HMAC-SHA256 with the `index-v1` key over the normalised serial number (upper case, no spaces or dashes). Shows only that two values are equal. Used for the duplicate hint, the import and "find by full serial number" |
+| Exact match | `serial_bidx` = HMAC-SHA256 with the `index-v1` key over the normalised serial number (upper case, no white space, no dashes: `-`, U+2010 to U+2015 and the minus sign U+2212). Shows only that two values are equal. Used for the duplicate hint, the import and "find by full serial number" |
 | Search | Substring search over serial numbers is not offered on the server. One inventory has a few dozen to a few hundred items: the item page shows the value, the full number finds the item |
-| Rotation | Changing the key file re-wraps the data key (instant). Changing the data key re-encrypts every value (`kalibri admin rotate-data-key`, offline) |
+| Rotation | Changing the key file re-wraps the data key (instant, `kalibri admin rotate-key-file`, M1.1). Changing the data key re-encrypts every value (`kalibri admin rotate-data-key`, offline; with the first encrypted column, M1.5) |
 | In memory | Keys live in zeroising buffers; they are never logged; a crash dump is disabled in the container |
 | `SECRET_KEY` | Keeps its Gefuel role (second factors, recovery codes of accounts), separate from the data key |
 
@@ -83,6 +83,46 @@ replaces the recovery slot.
 | Backup + backup key + `secrets/data_key` or the recovery code | Everything |
 | Backup + backup key, no data key | Everything except class A (those fields show "nicht entschlüsselbar" and can be typed again) |
 | Backup without the backup key | Nothing |
+
+Decided in M1.1 (new; nothing like it in Gefuel):
+
+- Crate `kalibri-crypto`, module `field`: `DataKey` (32 random bytes in a zeroising buffer), the sub-keys `field-v1`
+  and `index-v1` (HKDF-SHA256 with the data key as input and the label as info), `FieldKeys::encrypt` and `decrypt`,
+  and `serial_index`. A stored value is format byte `1`, 24-byte nonce, ciphertext, 16-byte tag. The associated data
+  is length-framed: `kalibri field v1`, table, column, row ID (16 bytes), inventory ID (16 bytes), so neither a moved
+  value nor a crafted name that runs into the next part opens. A value that does not open answers "none", never an
+  error with details; the page shows "nicht entschlüsselbar" (M1.5). New dependency: `zeroize` only (RustCrypto);
+  `chacha20poly1305`, `hkdf`, `hmac` and `sha2` were there since M0.11.
+- Slots: the wrapping key of a slot is HKDF-SHA256 of its secret with the info `kalibri key slot v1: file` or
+  `kalibri key slot v1: recovery`, which is also the associated data, so a slot never opens as the other kind. The
+  secret of `file` is the 32 bytes of the key file; of `recovery` the 160-bit recovery code (20 random bytes, shown as
+  8 groups of 4 Crockford base32 characters; typed in any case, with or without dashes and spaces, `O` read as `0`,
+  `I` and `L` as `1`). A slot's `params` stay an empty JSON object; a slow hash is not needed for 160 random bits and
+  would be the place for a passphrase slot (vault mode, B-19).
+- The data key is made at the first start that finds `key_slots` empty (one statement, safe when two instances start
+  together), wrapped in the `file` slot, audited `data_key_created`. Opening is lazy and only success is kept, so a
+  `recover-data-key` takes effect without a restart. A key file that does not open the data key does not stop the
+  app: sign-in, accounts and class B work, class A stays closed, and the log says what to run.
+- The key file: `DATA_KEY` (base64 of 32 bytes), else `secrets/data_key`, generated at the first start like
+  `secret_key` (mode 0600, owned by the app; the backup container cannot read it), else the public development key on
+  loopback only. It must differ from `SECRET_KEY`: the two protect different things and are lost and rotated apart.
+- The recovery kit: `POST /api/v1/admin/recovery-kit` (admin and step-up) makes a new recovery code, replaces the
+  `recovery` slot, clears its confirmation and answers the kit once: the code, the backup private key while
+  `secrets/backup_identity` holds one, the instance name and address. Audited `recovery_kit_created` with whether the
+  backup key was in it and whether a kit was replaced, never a key. `POST .../confirm` (admin) records `confirmed_at`
+  (audited `recovery_kit_confirmed`, once per kit); `GET` says whether the data key is open, when the kit was made and
+  confirmed and whether the backup key file is still on the server. The page builds the file (download, or print
+  of the sheet alone); the code is never stored in clear, kept in no draft and dropped from the page on confirmation.
+  The wizard's `setup/complete` refuses with `409 recovery_kit_unconfirmed` until the kit is confirmed.
+- Commands (`docker compose exec app /app/kalibri admin ...`): `key-status`; `recover-data-key` (the code, or the
+  whole kit file, on standard input; with the key file that does not open the data key it re-wraps the `file` slot,
+  audited, otherwise it only checks the code); `rotate-key-file` (a new `secrets/data_key`, written next to the old
+  one with mode 0600 and renamed once the slot is committed; refused while the key file comes from `DATA_KEY`);
+  `replace-lost-data-key --confirm` (only when no slot opens: a new data key, both slots removed, every class A value
+  lost; audited). None of them prints a key.
+- Classes: `key_slots.wrapped_key` is ciphertext of a key, class C handling (never in a response, a log or an
+  export); the recovery code and the key file are secrets of the instance like `secret_key`, never stored in the
+  database and never logged.
 
 ## 4. Access
 
@@ -395,7 +435,7 @@ blocked). Only switches with the careful default:
 | Why asymmetric | The server only needs the public key. A thief with the server's backup folder cannot read the dumps (T1), and backups can be copied to a place that is not trusted |
 | Retention | 30 daily and 12 monthly, as in Gefuel |
 | Where | `backup/` next to `compose.yaml` (bind mount, mode 0700). The guide says: copy it to another machine, and keep the recovery kit somewhere else again |
-| Restore | Into an emptied database, never over a filled one; `kalibri-backup check` and `restore` in the backup image and a wiki page; `./dev restore-check` proves the whole path in CI with made-up data, including "without data key" (that part with M1.1) |
+| Restore | Into an emptied database, never over a filled one; `kalibri-backup check` and `restore` in the backup image and a wiki page; `./dev restore-check` proves the whole path in CI with made-up data, including "without data key" (since M1.1: another key file, the app starts, class B and the accounts work, the data key stays closed until the recovery code of the kit opens it) |
 | Updates | The previous release must start on the updated database (`./dev upgrade-check`), as in Gefuel |
 | Export in the app | A personal copy, not a backup: it holds one inventory, no accounts and no settings |
 
@@ -499,7 +539,7 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 |---|---|
 | Sign-ins and failed sign-ins, sign-outs, session ends, step-ups | Passwords, codes, tokens |
 | Changes of sign-in methods, admin actions on accounts, instance settings | |
-| Exports, imports and their undo, "show all serial numbers", recovery kit made, key rotation | File contents, field values |
+| Exports, imports and their undo, "show all serial numbers", recovery kit made and confirmed, data key made, recovered or replaced, key file rotated (M1.1: `data_key_created`, `recovery_kit_created`, `recovery_kit_confirmed`, `data_key_recovered`, `key_file_rotated`, `data_key_replaced`) | File contents, field values, keys and codes |
 | Disposal of an item, emptying the trash, deleting an inventory | Ordinary edits (the stock ledger is the history of the stock) |
 
 Each user sees their own entries (Mehr → Sicherheit), an admin the account and instance entries of everyone, never

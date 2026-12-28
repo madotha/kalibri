@@ -21,7 +21,7 @@ use crate::{
     first_run,
     origin::{self, Origin, Scheme},
     secret::Secret,
-    secrets_dir::{self, DB_PASSWORD_FILE, SECRET_KEY_FILE, Source},
+    secrets_dir::{self, DATA_KEY_FILE, DB_PASSWORD_FILE, SECRET_KEY_FILE, Source},
 };
 
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
@@ -41,6 +41,10 @@ pub const SECRET_KEY_BYTES: usize = 32;
 /// on this machine (loopback); refused, however it is encoded, for any other
 /// `PUBLIC_URL`, plain HTTP at a private address included.
 pub const DEV_SECRET_KEY: &[u8; SECRET_KEY_BYTES] = b"kalibri-dev-only-not-a-secret-01";
+
+/// The public development key file of the data key (`kalibri-dev-only-data-key-not-01`
+/// as bytes), under the same rule as [`DEV_SECRET_KEY`].
+pub const DEV_DATA_KEY: &[u8; SECRET_KEY_BYTES] = b"kalibri-dev-only-data-key-not-01";
 
 /// Longest `OIDC_NAME`, in characters.
 pub const OIDC_NAME_MAX: usize = 40;
@@ -74,6 +78,16 @@ pub struct Config {
     pub secret_key: Secret<[u8; SECRET_KEY_BYTES]>,
     /// Where `SECRET_KEY` came from, for the startup log (never the value).
     pub secret_key_source: Source,
+    /// The key file of the data key (`DATA_KEY`, else `secrets/data_key`): 32
+    /// random bytes that open the `file` slot. Another one leaves the class A
+    /// fields unreadable until the recovery code opens the data key again
+    /// (`kalibri admin recover-data-key`).
+    pub data_key: Secret<[u8; SECRET_KEY_BYTES]>,
+    /// Where the key file came from, for the startup log (never the value).
+    pub data_key_source: Source,
+    /// `SECRETS_DIR`: generated keys, `db_password`, and the backup key pair of
+    /// the install (the recovery kit reads `backup_identity` from it).
+    pub secrets_dir: PathBuf,
     /// `REQUIRE_SECOND_FACTOR=off`: no account must set up a second factor,
     /// whatever the instance setting says (an instance reachable only at home).
     pub second_factor_off: bool,
@@ -174,9 +188,29 @@ impl Config {
         let local = public_url
             .as_ref()
             .is_some_and(Origin::is_local_development);
-        let secret_key = read_secret_key(get("SECRET_KEY"), &secrets_dir, local)
-            .map_err(|message| fail("SECRET_KEY", &message))
+        let secret_key = read_key(
+            &SECRET_KEY_SPEC,
+            get("SECRET_KEY"),
+            &secrets_dir,
+            local,
+            true,
+        )
+        .map_err(|message| fail("SECRET_KEY", &message))
+        .ok();
+        let data_key = read_key(&DATA_KEY_SPEC, get("DATA_KEY"), &secrets_dir, local, true)
+            .map_err(|message| fail("DATA_KEY", &message))
             .ok();
+        // One key for both would tie the data key to the second factors (3.2).
+        let data_key = match (&secret_key, data_key) {
+            (Some((secret, _)), Some((data, _))) if secret.expose() == data.expose() => {
+                fail(
+                    "DATA_KEY",
+                    "must differ from SECRET_KEY: openssl rand -base64 32 makes another one",
+                );
+                None
+            }
+            (_, data_key) => data_key,
+        };
 
         let second_factor_off = match get("REQUIRE_SECOND_FACTOR") {
             None => Some(false),
@@ -304,6 +338,7 @@ impl Config {
             public_url,
             database_url,
             secret_key,
+            data_key,
             second_factor_off,
             bind_addr,
             trusted_proxies,
@@ -318,6 +353,7 @@ impl Config {
                 Some(public_url),
                 Some((database_url, database_password_source)),
                 Some((secret_key, secret_key_source)),
+                Some((data_key, data_key_source)),
                 Some(second_factor_off),
                 Some(bind_addr),
                 Some(trusted_proxies),
@@ -335,6 +371,9 @@ impl Config {
                 database_password_source,
                 secret_key,
                 secret_key_source,
+                data_key,
+                data_key_source,
+                secrets_dir,
                 second_factor_off,
                 bind_addr,
                 trusted_proxies,
@@ -381,6 +420,19 @@ impl Config {
                  this machine"
             ),
             source => tracing::info!(source = %source, "SECRET_KEY loaded"),
+        }
+        match &self.data_key_source {
+            Source::Generated(path) => tracing::warn!(
+                file = %path.display(),
+                "DATA_KEY was not set: generated a new key file and saved it. Keep it with the \
+                 backups; without it (or the recovery code of the recovery kit) the sensitive \
+                 fields cannot be read after a restore"
+            ),
+            Source::Development => tracing::warn!(
+                "DATA_KEY is the public development key; it is accepted only while PUBLIC_URL is on \
+                 this machine"
+            ),
+            source => tracing::info!(source = %source, "DATA_KEY loaded"),
         }
         if let Some(source) = &self.database_password_source {
             tracing::info!(source = %source, "database password loaded");
@@ -431,20 +483,51 @@ pub fn read_database_url(
     Ok((Secret::new(url.into()), Some(source)))
 }
 
-/// `SECRET_KEY` (never echoed): the environment wins; else the file in
-/// `SECRETS_DIR`, generated at the first start; without that folder the public
-/// development key, but only for a `PUBLIC_URL` on this machine (`local`).
-fn read_secret_key(
+/// A 32-byte key read like `SECRET_KEY`: its variable, its file in
+/// `SECRETS_DIR` (made at the first start) and its public development key.
+struct KeySpec {
+    variable: &'static str,
+    file: &'static str,
+    development: &'static [u8; SECRET_KEY_BYTES],
+}
+
+const SECRET_KEY_SPEC: KeySpec = KeySpec {
+    variable: "SECRET_KEY",
+    file: SECRET_KEY_FILE,
+    development: DEV_SECRET_KEY,
+};
+
+const DATA_KEY_SPEC: KeySpec = KeySpec {
+    variable: "DATA_KEY",
+    file: DATA_KEY_FILE,
+    development: DEV_DATA_KEY,
+};
+
+/// `SECRET_KEY` or `DATA_KEY` (never echoed): the environment wins; else the
+/// file in `SECRETS_DIR`, generated at the first start; without that folder
+/// the public development key, but only for a `PUBLIC_URL` on this machine
+/// (`local`).
+fn read_key(
+    spec: &KeySpec,
     value: Option<String>,
     secrets_dir: &Path,
     local: bool,
+    create: bool,
 ) -> Result<(Secret<[u8; SECRET_KEY_BYTES]>, Source), String> {
     let (value, source) = match value {
-        Some(value) => (value, Source::Env("SECRET_KEY")),
-        None if secrets_dir.is_dir() => {
-            secrets_dir::read_or_create(secrets_dir, SECRET_KEY_FILE, generate_secret_key)?
+        Some(value) => (value, Source::Env(spec.variable)),
+        None if secrets_dir.is_dir() && create => {
+            secrets_dir::read_or_create(secrets_dir, spec.file, generate_secret_key)?
         }
-        None if local => return Ok((Secret::new(*DEV_SECRET_KEY), Source::Development)),
+        None if secrets_dir.is_dir() => {
+            secrets_dir::read(secrets_dir, spec.file)?.ok_or_else(|| {
+                format!(
+                    "the file {} does not exist; the app makes it at its first start",
+                    secrets_dir.join(spec.file).display()
+                )
+            })?
+        }
+        None if local => return Ok((Secret::new(*spec.development), Source::Development)),
         None => {
             return Err(format!(
                 "required: 32 random bytes in base64 (openssl rand -base64 32), or a folder {} \
@@ -464,9 +547,9 @@ fn read_secret_key(
             ),
         });
     };
-    if &key == DEV_SECRET_KEY && !local {
+    if (&key == DEV_SECRET_KEY || &key == DEV_DATA_KEY) && !local {
         return Err(
-            "is the public development key, allowed only for a PUBLIC_URL on this machine; \
+            "is a public development key, allowed only for a PUBLIC_URL on this machine; \
              generate your own: openssl rand -base64 32"
                 .to_owned(),
         );
@@ -474,14 +557,28 @@ fn read_secret_key(
     Ok((Secret::new(key), source))
 }
 
-fn generate_secret_key() -> String {
+/// The data key's key file as the server reads it (`DATA_KEY`, else
+/// `SECRETS_DIR/data_key`, else the development key on this machine), for
+/// `kalibri admin`. Never makes a new file.
+pub fn read_data_key(
+    get: &impl Fn(&str) -> Option<String>,
+    secrets_dir: &Path,
+) -> Result<(Secret<[u8; SECRET_KEY_BYTES]>, Source), String> {
+    let local = get("PUBLIC_URL").is_none_or(|value| {
+        parse_public_url(value.trim()).is_ok_and(|origin| origin.is_local_development())
+    });
+    read_key(&DATA_KEY_SPEC, get("DATA_KEY"), secrets_dir, local, false)
+}
+
+/// 32 random bytes in base64: a new `SECRET_KEY` or key file.
+pub(crate) fn generate_secret_key() -> String {
     let mut bytes = [0_u8; SECRET_KEY_BYTES];
     rand::fill(&mut bytes);
     STANDARD.encode(bytes)
 }
 
 /// Base64, standard or URL-safe, with or without padding.
-fn parse_secret_key(value: &str) -> Option<[u8; SECRET_KEY_BYTES]> {
+pub(crate) fn parse_secret_key(value: &str) -> Option<[u8; SECRET_KEY_BYTES]> {
     let unpadded = value.trim_end_matches('=');
     let padded = format!("{unpadded}{}", "=".repeat((4 - unpadded.len() % 4) % 4));
     let bytes = STANDARD
@@ -696,6 +793,8 @@ mod tests {
     const DB: (&str, &str) = ("DATABASE_URL", "postgres://kalibri@db:5432/kalibri");
     /// `kalibri-TEST-only-not-a-real-key` in base64.
     const KEY: (&str, &str) = ("SECRET_KEY", "a2FsaWJyaS1URVNULW9ubHktbm90LWEtcmVhbC1rZXk=");
+    /// `kalibri-TEST-data-key-not-a-key!` in base64.
+    const DATA: (&str, &str) = ("DATA_KEY", "a2FsaWJyaS1URVNULWRhdGEta2V5LW5vdC1hLWtleSE=");
     /// A `SECRETS_DIR` that does not exist.
     const NO_DIR: (&str, &str) = ("SECRETS_DIR", "/nonexistent-kalibri-secrets");
 
@@ -781,11 +880,13 @@ mod tests {
         // On this machine without a key or a secrets folder: the development key.
         assert_eq!(config.secret_key.expose(), DEV_SECRET_KEY);
         assert_eq!(config.secret_key_source, Source::Development);
+        assert_eq!(config.data_key.expose(), DEV_DATA_KEY);
         assert!(!config.second_factor_off);
         let config = Config::from_lookup(lookup(&[
             ("PUBLIC_URL", "https://kalibri.example.org"),
             DB,
             KEY,
+            DATA,
         ]))
         .unwrap();
         assert_eq!(config.public_url, "https://kalibri.example.org");
@@ -805,6 +906,7 @@ mod tests {
             ("INITIAL_ADMIN_PASSWORD", "short-pw"),
             ("DEFAULT_LANGUAGE", "fr"),
             ("SECRET_KEY", "too-short"),
+            ("DATA_KEY", "too-short"),
             ("REQUIRE_SECOND_FACTOR", "no"),
         ]))
         .unwrap_err();
@@ -815,6 +917,7 @@ mod tests {
                 "PUBLIC_URL",
                 "DATABASE_URL",
                 "SECRET_KEY",
+                "DATA_KEY",
                 "REQUIRE_SECOND_FACTOR",
                 "BIND_ADDR",
                 "TRUSTED_PROXIES",
@@ -875,7 +978,7 @@ mod tests {
     #[test]
     fn secret_key_comes_from_the_environment_a_file_or_the_development_key() {
         let https = ("PUBLIC_URL", "https://kalibri.example.org");
-        let config = Config::from_lookup(lookup(&[https, DB, KEY])).unwrap();
+        let config = Config::from_lookup(lookup(&[https, DB, KEY, DATA])).unwrap();
         assert_eq!(
             config.secret_key.expose(),
             b"kalibri-TEST-only-not-a-real-key"
@@ -885,7 +988,7 @@ mod tests {
         assert!(!format!("{config:?}").contains("kalibri-TEST"));
         // Unpadded and URL-safe forms are the same key.
         let unpadded = ("SECRET_KEY", "a2FsaWJyaS1URVNULW9ubHktbm90LWEtcmVhbC1rZXk");
-        let config = Config::from_lookup(lookup(&[https, DB, unpadded])).unwrap();
+        let config = Config::from_lookup(lookup(&[https, DB, unpadded, DATA])).unwrap();
         assert_eq!(
             config.secret_key.expose(),
             b"kalibri-TEST-only-not-a-real-key"
@@ -929,6 +1032,69 @@ mod tests {
         // A folder wins over the development key on this machine too.
         let local = Config::from_lookup(lookup(&[DB, ("SECRETS_DIR", path.as_str())])).unwrap();
         assert_eq!(local.secret_key.expose(), first.secret_key.expose());
+    }
+
+    #[test]
+    fn data_key_file_is_read_like_secret_key_and_differs_from_it() {
+        let https = ("PUBLIC_URL", "https://kalibri.example.org");
+        let config = Config::from_lookup(lookup(&[https, DB, KEY, DATA])).unwrap();
+        assert_eq!(
+            config.data_key.expose(),
+            b"kalibri-TEST-data-key-not-a-key!"
+        );
+        assert_eq!(config.data_key_source, Source::Env("DATA_KEY"));
+        assert!(!format!("{config:?}").contains("kalibri-TEST"));
+        // Unset, no secrets folder, not on this machine: refused, as SECRET_KEY.
+        let error = Config::from_lookup(lookup(&[https, DB, KEY, NO_DIR])).unwrap_err();
+        assert_eq!(error.0.len(), 1, "{error}");
+        assert_eq!(error.0[0].variable, "DATA_KEY");
+        // Never the same key as SECRET_KEY, never echoed.
+        let same = ("DATA_KEY", KEY.1);
+        let error = Config::from_lookup(lookup(&[https, DB, KEY, same])).unwrap_err();
+        assert_eq!(error.0[0].variable, "DATA_KEY");
+        assert!(error.to_string().contains("differ"), "{error}");
+        assert!(!error.to_string().contains(KEY.1), "{error}");
+        // A development key, either one, only on this machine.
+        for dev in [
+            "a2FsaWJyaS1kZXYtb25seS1kYXRhLWtleS1ub3QtMDE=",
+            "a2FsaWJyaS1kZXYtb25seS1ub3QtYS1zZWNyZXQtMDE=",
+        ] {
+            let error =
+                Config::from_lookup(lookup(&[https, DB, KEY, ("DATA_KEY", dev)])).unwrap_err();
+            assert!(error.to_string().contains("development key"), "{error}");
+        }
+        let local = Config::from_lookup(lookup(&[DB, NO_DIR])).unwrap();
+        assert_eq!(local.data_key.expose(), DEV_DATA_KEY);
+        assert_eq!(local.data_key_source, Source::Development);
+        assert_ne!(local.data_key.expose(), local.secret_key.expose());
+
+        // Generated once into the secrets folder, next to secret_key and not the same.
+        let dir = crate::secrets_dir::tests::TempDir::new("config-data-key");
+        let path = dir.0.to_str().unwrap().to_owned();
+        let settings = [https, DB, ("SECRETS_DIR", path.as_str())];
+        let first = Config::from_lookup(lookup(&settings)).unwrap();
+        assert_eq!(
+            first.data_key_source,
+            Source::Generated(dir.0.join(DATA_KEY_FILE))
+        );
+        assert_ne!(first.data_key.expose(), first.secret_key.expose());
+        let again = Config::from_lookup(lookup(&settings)).unwrap();
+        assert_eq!(again.data_key.expose(), first.data_key.expose());
+        assert_eq!(
+            again.data_key_source,
+            Source::File(dir.0.join(DATA_KEY_FILE))
+        );
+        assert_eq!(again.secrets_dir, dir.0);
+
+        // `kalibri admin` reads the same file and never makes one.
+        let get = lookup(&settings);
+        let (key, source) = read_data_key(&get, &dir.0).unwrap();
+        assert_eq!(key.expose(), first.data_key.expose());
+        assert_eq!(source, Source::File(dir.0.join(DATA_KEY_FILE)));
+        let empty = crate::secrets_dir::tests::TempDir::new("config-data-key-cli");
+        let error = read_data_key(&lookup(&[https]), &empty.0).unwrap_err();
+        assert!(error.contains("does not exist"), "{error}");
+        assert!(!empty.0.join(DATA_KEY_FILE).exists());
     }
 
     #[test]
@@ -1078,12 +1244,12 @@ mod tests {
         let proxies = ("TRUSTED_PROXIES", "203.0.113.0/24");
         let config = Config::from_lookup(lookup(&with(&[proxies]))).unwrap();
         assert_eq!(config.trusted_proxies.len(), 1);
-        let config = Config::from_lookup(lookup(&[home, DB, KEY, proxies])).unwrap();
+        let config = Config::from_lookup(lookup(&[home, DB, KEY, DATA, proxies])).unwrap();
         assert_eq!(config.public_url, "http://192.168.10.20:8080");
         assert!(config.public_origin.is_unencrypted());
         assert_eq!(config.trusted_proxies, Vec::<IpNet>::new());
 
-        let mut pairs = vec![home, DB, KEY];
+        let mut pairs = vec![home, DB, KEY, DATA];
         pairs.extend_from_slice(&OIDC);
         let error = Config::from_lookup(lookup(&pairs)).unwrap_err();
         assert_eq!(error.0.len(), 1, "{error}");
@@ -1118,7 +1284,7 @@ mod tests {
     ];
 
     fn with(extra: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
-        let mut pairs = vec![("PUBLIC_URL", "https://kalibri.example.org"), DB, KEY];
+        let mut pairs = vec![("PUBLIC_URL", "https://kalibri.example.org"), DB, KEY, DATA];
         pairs.extend_from_slice(extra);
         pairs
     }

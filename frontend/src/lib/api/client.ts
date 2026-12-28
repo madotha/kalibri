@@ -57,6 +57,10 @@ export type AdminUserInfo = Schemas['AdminUserInfo'];
 export type UserPage = Schemas['UserPage'];
 /** Shown once after a reset: never stored by the page. */
 export type OneTimePassword = Schemas['OneTimePassword'];
+/** The recovery kit (admins): whether there is one, confirmed, and whether the keys are on the server. */
+export type RecoveryKitStatus = Schemas['RecoveryKitStatus'];
+/** A new recovery kit: shown once, kept in memory only, never in a draft or storage. */
+export type RecoveryKit = Schemas['RecoveryKit'];
 
 export type Failure =
 	/** No (valid) session: go to the sign-in page. */
@@ -265,7 +269,13 @@ export const api = {
 	instanceSettings: () => request<InstanceSettings>('GET', '/api/v1/admin/instance'),
 	updateInstanceSettings: (body: UpdateInstanceSettings) =>
 		request<InstanceSettings>('PUT', '/api/v1/admin/instance', body),
+	/** Refused (409 recovery_kit_unconfirmed) until an admin confirmed the recovery kit. */
 	completeSetup: () => request<InstanceSettings>('POST', '/api/v1/admin/setup/complete'),
+	recoveryKitStatus: () => request<RecoveryKitStatus>('GET', '/api/v1/admin/recovery-kit'),
+	/** Needs the step-up; replaces the earlier kit. */
+	createRecoveryKit: () => request<RecoveryKit>('POST', '/api/v1/admin/recovery-kit'),
+	confirmRecoveryKit: () =>
+		request<RecoveryKitStatus>('POST', '/api/v1/admin/recovery-kit/confirm'),
 	setSecondFactorRequired: (required: boolean) =>
 		request<InstanceSettings>('PUT', '/api/v1/admin/instance/second-factor', {
 			require_second_factor: required
