@@ -25,7 +25,8 @@
 //!   provider, within the last 10 minutes; else 403
 //!   `step_up_required`, which the app answers with its sign-in dialog).
 //!   Domain queries take the owner from [`CurrentUser::id`], never from the
-//!   request (R-49).
+//!   request (R-49); domain data is scoped by [`CurrentInventory`], whose
+//!   [`InventoryId`] only the session's own lookup can give.
 //! - The test `tests/server/access.rs` walks every route of the `OpenAPI`
 //!   document and compares the public list against a fixed list.
 
@@ -272,6 +273,76 @@ impl CurrentUser {
     }
 }
 
+/// The ID of an inventory, as the session's own lookup found it: the scope
+/// of every domain query (`WHERE inventory_id = $scope`), and the inventory
+/// that field encryption binds a value to (`crypto::Place::inventory`).
+///
+/// Only the session lookup makes one ([`Self::from_session`]); there is no
+/// conversion from a bare [`uuid::Uuid`], so a domain query cannot be scoped by
+/// an ID from the request. Get it through [`CurrentInventory`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InventoryId(uuid::Uuid);
+
+impl InventoryId {
+    /// Only for [`crate::auth::lookup`]: the inventory of the session's
+    /// account, joined in the session query.
+    pub(crate) fn from_session(id: uuid::Uuid) -> Self {
+        Self(id)
+    }
+
+    /// For binding into a query.
+    #[must_use]
+    pub fn get(self) -> uuid::Uuid {
+        self.0
+    }
+
+    /// For `crypto::Place::inventory`.
+    #[must_use]
+    pub fn bytes(self) -> [u8; 16] {
+        self.0.into_bytes()
+    }
+}
+
+/// A signed-in user and their inventory: the extractor of every domain
+/// route. It has the checks of [`CurrentUser`] and gives the inventory of the
+/// session's account only. An account without an inventory (the invariant
+/// "one per user" broken) gets `500`, never someone else's data.
+///
+/// Another inventory's row answers `404`, exactly like an unknown ID: the
+/// queries filter by [`Self::id`].
+#[derive(Debug, Clone)]
+pub struct CurrentInventory {
+    pub user: CurrentUser,
+    id: InventoryId,
+}
+
+impl CurrentInventory {
+    #[must_use]
+    pub fn id(&self) -> InventoryId {
+        self.id
+    }
+
+    fn from_parts(parts: &Parts) -> Result<Self, ApiError> {
+        let user = CurrentUser::from_parts(parts)?;
+        let id = user
+            .0
+            .inventory
+            .ok_or_else(|| ApiError::Internal("account without an inventory".into()))?;
+        Ok(Self { user, id })
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for CurrentInventory {
+    type Rejection = ApiError;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        ready(Self::from_parts(parts))
+    }
+}
+
 /// A signed-in user who proved who they are within the last 10 minutes
 /// (step-up): the password, and the second factor if the account has one, at
 /// the sign-in or at `POST /api/v1/me/step-up`. Else `403 step_up_required`;
@@ -403,6 +474,7 @@ mod tests {
             auth_method: AuthMethod::Password,
             authenticated_at: time::OffsetDateTime::UNIX_EPOCH,
             looked_up_at: time::OffsetDateTime::UNIX_EPOCH,
+            inventory: Some(InventoryId::from_session(Uuid::max())),
         }
     }
 
@@ -585,5 +657,29 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(user.id(), Uuid::nil());
+    }
+
+    #[tokio::test]
+    async fn current_inventory_is_the_sessions_own_and_closed_without_one() {
+        let anonymous = CurrentInventory::from_request_parts(&mut parts(None), &()).await;
+        assert_eq!(anonymous.err().map(|e| e.code()), Some("unauthorized"));
+        let found =
+            CurrentInventory::from_request_parts(&mut parts(Some(principal(false, false))), &())
+                .await
+                .unwrap();
+        assert_eq!(found.id().get(), Uuid::max());
+        assert_eq!(found.id().bytes(), [0xff; 16]);
+        let mut without = principal(false, false);
+        without.inventory = None;
+        let refused = CurrentInventory::from_request_parts(&mut parts(Some(without)), &()).await;
+        assert_eq!(refused.err().map(|e| e.code()), Some("internal"));
+        // The checks of `CurrentUser` come first.
+        let refused =
+            CurrentInventory::from_request_parts(&mut parts(Some(principal(false, true))), &())
+                .await;
+        assert_eq!(
+            refused.err().map(|e| e.code()),
+            Some("password_change_required")
+        );
     }
 }

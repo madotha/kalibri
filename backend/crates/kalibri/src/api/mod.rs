@@ -21,6 +21,7 @@ mod admin;
 mod auth_routes;
 pub mod extract;
 mod health;
+mod inventories;
 mod invitations;
 pub mod me;
 mod oidc;
@@ -47,6 +48,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "instance", description = "Public information about this instance"),
         (name = "auth", description = "Sign-in (password, its second step, single sign-on) and sign-out"),
         (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
+        (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
     )
@@ -72,10 +74,11 @@ fn public() -> OpenApiRouter<AppState> {
 }
 
 /// Routes for any signed-in user. Each handler takes [`access::CurrentUser`]
-/// (or [`access::StepUp`]); the guard refuses callers without a session even
-/// when one does not. Two exceptions take the session as it is: the code step
-/// of a sign-in (`auth_routes::login_totp`, only for a session waiting for its
-/// code, see `access::PENDING_SESSION_ROUTES`) and sign-out (either kind).
+/// (or [`access::StepUp`]; a domain route [`access::CurrentInventory`]); the
+/// guard refuses callers without a session even when one does not. Two
+/// exceptions take the session as it is: the code step of a sign-in
+/// (`auth_routes::login_totp`, only for a session waiting for its code, see
+/// `access::PENDING_SESSION_ROUTES`) and sign-out (either kind).
 fn authenticated() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(auth_routes::login_totp))
@@ -95,6 +98,8 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(me::sessions))
         .routes(routes!(me::end_other_sessions))
         .routes(routes!(me::revoke_session))
+        .routes(routes!(inventories::current))
+        .routes(routes!(inventories::get))
 }
 
 /// Routes for instance admins, all under `/admin`; handlers take

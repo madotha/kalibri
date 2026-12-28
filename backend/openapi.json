@@ -1327,6 +1327,110 @@
         }
       }
     },
+    "/api/v1/inventories/{id}": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "`GET /inventories/{id}`: an inventory by its ID, if it is the signed-in\nuser's own. Another account's inventory answers `404`, exactly like an\nunknown ID.",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Inventory ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required` or `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no inventory of this account with this ID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "`GET /inventory`: the signed-in user's own inventory.",
+        "operationId": "current",
+        "responses": {
+          "200": {
+            "description": "The inventory of the signed-in account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required` or `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/invitations/accept": {
       "post": {
         "tags": [
@@ -2719,6 +2823,28 @@
           }
         }
       },
+      "InventoryResponse": {
+        "type": "object",
+        "description": "An inventory: one per account, made with it.",
+        "required": [
+          "id",
+          "name",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "InvitationInfo": {
         "type": "object",
         "description": "An open invitation in the list.",
@@ -3411,6 +3537,10 @@
     {
       "name": "me",
       "description": "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"
+    },
+    {
+      "name": "inventory",
+      "description": "The signed-in user's inventory, the scope of all domain data"
     },
     {
       "name": "invitations",

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.user_id, s.state, s.auth_method, s.authenticated_at, s.last_seen_at,\n                  u.username, u.is_admin, u.must_change_password,\n                  EXISTS (SELECT 1 FROM totp_credentials t\n                          WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS \"has_second_factor!\",\n                  i.require_second_factor AS second_factor_required,\n                  now() AS \"now!\"\n           FROM sessions s JOIN users u ON u.id = s.user_id CROSS JOIN instance_settings i\n           WHERE s.token_hash = $1\n             AND s.idle_expires_at > now()\n             AND s.absolute_expires_at > now()\n             AND (s.state = 'active' OR s.created_at > now() - make_interval(mins => $2))\n             AND u.disabled_at IS NULL",
+  "query": "SELECT s.id, s.user_id, s.state, s.auth_method, s.authenticated_at, s.last_seen_at,\n                  u.username, u.is_admin, u.must_change_password,\n                  EXISTS (SELECT 1 FROM totp_credentials t\n                          WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS \"has_second_factor!\",\n                  i.require_second_factor AS second_factor_required,\n                  inv.id AS \"inventory_id?\",\n                  now() AS \"now!\"\n           FROM sessions s JOIN users u ON u.id = s.user_id CROSS JOIN instance_settings i\n                LEFT JOIN inventories inv ON inv.owner_id = u.id\n           WHERE s.token_hash = $1\n             AND s.idle_expires_at > now()\n             AND s.absolute_expires_at > now()\n             AND (s.state = 'active' OR s.created_at > now() - make_interval(mins => $2))\n             AND u.disabled_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -121,6 +121,17 @@
       },
       {
         "ordinal": 11,
+        "name": "inventory_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "now!",
         "type_info": "Timestamptz",
         "origin": "Expression"
@@ -144,8 +155,9 @@
       false,
       null,
       false,
+      false,
       null
     ]
   },
-  "hash": "30da79763d28fd6bf71a631ef2ca08670bcea551b5f0b50b466cbe68f0b3fc50"
+  "hash": "701491b48b1eb256204a7185828ce89c05fd5a87a5612583e8c5d470f95b0dd7"
 }

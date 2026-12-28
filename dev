@@ -808,6 +808,19 @@ check_constraints() {
   echo "  ok   all constraints and indexes are valid"
 }
 
+# Every account has exactly one inventory (since M1.2; the update makes one for the
+# accounts from before), and there are accounts to check.
+check_inventories() {
+  local found
+  found="$(throwaway_sql "SELECT count(*) || ' ' || count(*) FILTER (WHERE (SELECT count(*) FROM inventories i
+      WHERE i.owner_id = u.id) <> 1) FROM users u")" || return 1
+  if [[ "${found#* }" != 0 || "${found% *}" == 0 ]]; then
+    echo "  FAIL accounts without exactly one inventory: ${found#* } of ${found% *}" >&2
+    return 1
+  fi
+  echo "  ok   each of the ${found% *} accounts has its inventory"
+}
+
 # The newest release (tag vX.Y.Z) in the history of HEAD that is not the version in
 # preparation, without its "v".
 previous_release() {
@@ -868,6 +881,7 @@ upgrade_check_run() { # <version> <previous image> <new image>
   echo "  ok   healthy; $(( $(count_lines "$done_after") - $(count_lines "$done_before") )) migrations applied"
   compare_counts "$rows_before" "$rows_after" "$done_before" || failed=1
   check_constraints || failed=1
+  check_inventories || failed=1
   throwaway_check smoke.sh "$url" || failed=1
   throwaway_check upgrade-api.sh verify "$url" /state || failed=1
 

@@ -314,6 +314,65 @@ pub async fn me(app: &Router, token: &str) -> Reply {
     get_as("/api/v1/me", token).send(app).await
 }
 
+/// The names of the inventories `user` owns (exactly one, by the rules).
+pub async fn inventories_of(pool: &PgPool, user: Uuid) -> Vec<String> {
+    sqlx::query_scalar("SELECT name FROM inventories WHERE owner_id = $1 ORDER BY id")
+        .bind(user)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// A signed-in user of [`TwoUsers`].
+pub struct SignedIn {
+    pub id: Uuid,
+    pub username: &'static str,
+    /// The session token.
+    pub token: String,
+    /// The user's own inventory.
+    pub inventory: Uuid,
+}
+
+/// Two signed-in users, each with an inventory, on one app: for the test every
+/// domain route gets, that the second user's IDs answer `404` to the first
+/// (`concept/security-and-privacy.md` 4.2). The app is [`auth_app`] (cheap
+/// hashing, second factor not required).
+///
+/// ```ignore
+/// let TwoUsers { app, alice, bob, .. } = two_users(pool).await;
+/// // ... alice creates a row through the API, then:
+/// get_as(&format!("/api/v1/items/{id}"), &bob.token).send(&app).await.assert(StatusCode::NOT_FOUND);
+/// ```
+pub struct TwoUsers {
+    pub app: Router,
+    pub alice: SignedIn,
+    pub bob: SignedIn,
+}
+
+pub async fn two_users(pool: PgPool) -> TwoUsers {
+    let app = auth_app(pool.clone());
+    let mut users = Vec::new();
+    for username in ["alice", "bob"] {
+        let id = create_user(&pool, username, PASSWORD).await;
+        let token = login(&app, username, PASSWORD).await;
+        let inventory = sqlx::query_scalar("SELECT id FROM inventories WHERE owner_id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        users.push(SignedIn {
+            id,
+            username,
+            token,
+            inventory,
+        });
+    }
+    let bob = users.pop().unwrap();
+    let alice = users.pop().unwrap();
+    assert_ne!(alice.inventory, bob.inventory);
+    TwoUsers { app, alice, bob }
+}
+
 pub async fn audit_actions(pool: &PgPool) -> Vec<String> {
     sqlx::query_scalar("SELECT action FROM audit_log ORDER BY at, id")
         .fetch_all(pool)

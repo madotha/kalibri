@@ -18,7 +18,9 @@ pub mod username;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::{config::Config, db, error::ApiError, origin::Origin, web::AppState};
+use crate::{
+    access::InventoryId, config::Config, db, error::ApiError, origin::Origin, web::AppState,
+};
 
 use self::{
     password::Hasher,
@@ -164,6 +166,9 @@ pub struct Principal {
     pub authenticated_at: OffsetDateTime,
     /// The database's clock at the lookup, to compare `authenticated_at` with.
     pub looked_up_at: OffsetDateTime,
+    /// The account's inventory, from the session's own lookup. Domain code
+    /// reads it only through [`crate::access::CurrentInventory`].
+    pub inventory: Option<InventoryId>,
 }
 
 impl Principal {
@@ -227,5 +232,6 @@ pub async fn lookup(state: &AppState, token_hash: &[u8]) -> Result<Lookup, ApiEr
         auth_method,
         authenticated_at: found.authenticated_at,
         looked_up_at: found.now,
+        inventory: found.inventory_id.map(InventoryId::from_session),
     }))
 }

@@ -60,13 +60,16 @@ pub struct Found {
     /// The instance setting "second factor required" (before
     /// `REQUIRE_SECOND_FACTOR` is applied).
     pub second_factor_required: bool,
+    /// The account's inventory (`None` only if the invariant "one per user"
+    /// were broken; domain routes then refuse).
+    pub inventory_id: Option<Uuid>,
     pub now: OffsetDateTime,
 }
 
 /// The session for a token hash, if it has not expired (idle or absolute; a
 /// session waiting for its second factor after [`PENDING_LIFETIME`]) and its
 /// user is not disabled. One query for every request: the account, its second
-/// factor and the instance setting come along.
+/// factor, the inventory and the instance setting come along.
 pub async fn find(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Found>, sqlx::Error> {
     sqlx::query_as!(
         Found,
@@ -75,8 +78,10 @@ pub async fn find(pool: &PgPool, token_hash: &[u8]) -> Result<Option<Found>, sql
                   EXISTS (SELECT 1 FROM totp_credentials t
                           WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS "has_second_factor!",
                   i.require_second_factor AS second_factor_required,
+                  inv.id AS "inventory_id?",
                   now() AS "now!"
            FROM sessions s JOIN users u ON u.id = s.user_id CROSS JOIN instance_settings i
+                LEFT JOIN inventories inv ON inv.owner_id = u.id
            WHERE s.token_hash = $1
              AND s.idle_expires_at > now()
              AND s.absolute_expires_at > now()

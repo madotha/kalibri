@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::common::{
     self, CLIENT, CapturedLog, Hashing, PASSWORD, PUBLIC_URL, Reply, audit_actions, auth_state,
-    burst, create_user, get_as, me, request, try_login,
+    burst, create_user, get_as, inventories_of, me, request, try_login,
 };
 
 const NEW_PASSWORD: &str = "a fresh long passphrase";
@@ -219,6 +219,13 @@ async fn an_admin_invites_and_the_person_signs_up_with_a_password(pool: PgPool) 
     .unwrap();
     assert_eq!(accepted_by, Some(sam));
     assert!(accepted);
+    // The account came with its inventory, named after it.
+    assert_eq!(inventories_of(&pool, sam).await, ["Sam K."]);
+    let inventory = get_as("/api/v1/inventory", &session)
+        .send(&kalibri.app)
+        .await;
+    inventory.assert(StatusCode::OK);
+    assert_eq!(inventory.json["name"], "Sam K.");
     assert_eq!(kalibri.list(&admin).await, Vec::<Value>::new());
     // A new account sees only its own account: no admin route.
     get_as("/api/v1/admin/invitations", &session)

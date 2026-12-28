@@ -25,6 +25,12 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   `rotate-key-file` and `replace-lost-data-key`.
 - `./dev restore-check` also restores without the data key: the app starts, accounts and settings work, the data
   key stays closed until the recovery code opens it. `./dev e2e` checks `secrets/data_key` like `secret_key`.
+- Inventories: every account has exactly one, made together with the account; the update makes one for every
+  existing account, named after its display name. All inventory data to come is bound to the inventory of the
+  signed-in account; another account's inventory answers like an unknown one (`404`). `GET /api/v1/inventory` and
+  `GET /api/v1/inventories/{id}` show the own inventory. An account can no longer be deleted directly in the
+  database while its inventory exists.
+- `./dev upgrade-check` checks that every account has its inventory after the update.
 
 ### Changed
 

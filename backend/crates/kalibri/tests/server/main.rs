@@ -10,6 +10,7 @@ mod database;
 mod first_run;
 mod first_run_log;
 mod health;
+mod inventories;
 mod invitations;
 mod oidc;
 mod password_change;

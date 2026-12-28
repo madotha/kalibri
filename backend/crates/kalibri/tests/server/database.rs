@@ -19,6 +19,7 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "audit_log",
             "auth_identities",
             "instance_settings",
+            "inventories",
             "invitations",
             "key_slots",
             "login_failures",
@@ -109,6 +110,12 @@ async fn deleting_a_user_ends_their_sessions_but_keeps_the_audit_log(pool: PgPoo
         .await
         .unwrap();
 
+    // Its inventory goes first, on purpose (`inventories.rs`).
+    sqlx::query("DELETE FROM inventories WHERE owner_id = $1")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(user)
         .execute(&pool)

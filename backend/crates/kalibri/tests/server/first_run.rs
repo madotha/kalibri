@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::common::{
-    CLIENT, Call, Hashing, PASSWORD, audit_actions, auth_app, create_user, get_as, hasher, login,
-    me, request, try_login,
+    CLIENT, Call, Hashing, PASSWORD, audit_actions, auth_app, create_user, get_as, hasher,
+    inventories_of, login, me, request, try_login,
 };
 
 const ENV_PASSWORD: &str = "the initial passphrase from env";
@@ -85,6 +85,11 @@ async fn a_fresh_start_creates_exactly_one_admin_with_a_generated_password(pool:
     let password = start_generating(&pool).await;
     assert_eq!(password.chars().count(), 20);
     assert_eq!(users(&pool).await, [("admin".to_owned(), true, true)]);
+    let admin: uuid::Uuid = sqlx::query_scalar("SELECT id FROM users")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(inventories_of(&pool, admin).await.len(), 1);
     let details = details_of(&pool, "first_run_admin_created").await;
     assert_eq!(
         details,

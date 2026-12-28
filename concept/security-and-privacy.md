@@ -407,6 +407,22 @@ gets `403 cross_site`, which the page shows as "Kalibri is not set up for this a
 - The instance admin manages accounts and instance settings and sees no inventory but their own.
 - There is always at least one enabled admin.
 
+Decided in M1.2 (new; Gefuel has no inventory):
+
+- The session lookup (one query per request) also finds the account's inventory. A domain handler takes the
+  extractor `CurrentInventory`, which has the checks of `CurrentUser` and gives an `InventoryId`. Only the session
+  lookup makes an `InventoryId`; there is no conversion from a bare UUID, so a domain query, which takes an
+  `InventoryId` as its scope, cannot be scoped by an ID from the request. The same `InventoryId` is what field
+  encryption binds a value to (`Place::inventory`, 3.2).
+- A lookup by ID filters by both: `WHERE id = $1 AND inventory_id = $scope`; no row is `404 not_found`, the same
+  answer for an unknown ID and another inventory's. `GET /api/v1/inventory` (the own one) and
+  `GET /api/v1/inventories/{id}` (only the own one; the sample of the rule) are the first such routes.
+- An account without an inventory (the invariant broken) gets `500` from every domain route, never data.
+- Tests: `common::two_users` gives two signed-in users with an inventory each; every domain route's access test
+  uses it to show that the second user gets `404` for the first one's IDs.
+- Classes (new columns): `inventories.id`, `owner_id`, `created_at`, `updated_at` are **C**; `name` (at first the
+  display name of the account) and `settings` are **B**.
+
 ### 4.3 Class A on the way to the screen
 
 - List and detail responses never contain class A. They say only whether a value exists.

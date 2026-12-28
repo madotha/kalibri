@@ -53,7 +53,7 @@ use uuid::Uuid;
 use crate::{
     common::{
         CLIENT, COOKIE, CapturedLog, Hashing, PASSWORD, PUBLIC_URL, Reply, auth_state, create_user,
-        get_as, hasher, login, me, request, try_login,
+        get_as, hasher, inventories_of, login, me, request, try_login,
     },
     invitations::{create_admin, token_of},
     second_factor::{enrol, password_step},
@@ -1943,6 +1943,7 @@ async fn an_invitation_signs_a_person_up_through_the_provider(pool: PgPool) {
     let (nina, display_name, no_password, is_admin) = account(&pool, "nina").await.unwrap();
     assert_eq!(display_name, "Nina Example");
     assert!(no_password && !is_admin);
+    assert_eq!(inventories_of(&pool, nina).await, ["Nina Example"]);
     assert_eq!(
         sessions_of(&pool, nina).await,
         [("active".to_owned(), "oidc".to_owned())]
