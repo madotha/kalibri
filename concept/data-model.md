@@ -39,16 +39,29 @@ user 1 ── 1 inventory ──< items, ammo_types, ammo_boxes, purchases, rang
 
 | Table | Fields | Rules |
 |---|---|---|
-| `inventories` | `owner_id` → users (unique), `name` (1 to 100 characters; at first the account's display name), `settings jsonb` (an object; low-stock thresholds, last used values of later steps) | Created with the account; exactly one per user. A trigger on `users` makes it in the same statement as the account, whichever path makes it; the migration of M1.2 made one for every account from before. Deleting an account does not delete its inventory by itself (`ON DELETE RESTRICT`): the account deletion deletes the inventory first, on purpose (section 9). Later tables reference it as `inventory_id` → inventories. *Why a table: every domain row hangs on one ID that the access layer checks, and a second account on the instance is isolated without further work.* Built in M1.2 |
-| `categories` | `scope` (`item` or `ammo`), `name`, `kind` (items only: `shooting`, `blade`, `tool`, `accessory`, `other`), `reusable` (ammo only), `sort`, `hidden` | The Art. `kind` decides behaviour: only `shooting` items appear in sessions and have a round count; only `accessory` items can be assigned to a weapon. Seeds, items: Schusswaffe, Messer, Werkzeug, Zubehör, Sonstiges. Seeds, ammo: Pistolenpatrone, Gewehrpatrone, Schrotpatrone, Flintenlaufgeschoss, Kleinkaliber, Luftdruck, Armbrustbolzen (reusable), Pfeil (reusable) |
-| `subcategories` | `category_id`, `name`, `sort`, `hidden` | The Unterklasse. Seeds e.g. Pistole, Revolver, Gewehr, Flinte, Armbrust, Armbrustpistole; Fixed Blade, Taschenmesser, Schwert; Multitool; Schalldämpfer, Zielfernrohr, Rotpunkt, Magazin, Lampe, Holster |
-| `manufacturers` | `name`, `name_key` (lower case, without spaces and punctuation) | Unique `name_key` per inventory; used for items and as ammunition brand. The import matches by `name_key`, so "GLOCK" and "Glock" are one |
-| `vendors` | `name`, `kind` (`shop`, `club`, `person`, `other`), `url`, `note` | The Kaufort |
-| `calibres` | `name` (shown), `low_stock_rounds` (optional), `note` | Seeded with the common ones; the user adds any text (e.g. "20 Zoll"). The threshold is set by the user and empty at first |
-| `calibre_aliases` | `calibre_id`, `alias`, `alias_key` | Unique `alias_key` per inventory. "9mm Para", "9mm Luger", "9mm Para/Luger", "9x19" all point to one calibre |
-| `calibre_accepts` | `chamber_calibre_id`, `ammo_calibre_id` | 12/76 accepts 12/70 and 12/67.5; .357 Magnum accepts .38 Special. Seeded for the common cases, editable. Used for sorting and a hint only |
+| `inventories` | `owner_id` → users (unique), `name` (1 to 100 characters; at first the account's display name), `settings jsonb` (an object; low-stock thresholds, last used values of later steps), `lists_seeded_at` (when the starting values of the lists were written) | Created with the account; exactly one per user. A trigger on `users` makes it in the same statement as the account, whichever path makes it; the migration of M1.2 made one for every account from before. Deleting an account does not delete its inventory by itself (`ON DELETE RESTRICT`): the account deletion deletes the inventory first, on purpose (section 9). Later tables reference it as `inventory_id` → inventories. *Why a table: every domain row hangs on one ID that the access layer checks, and a second account on the instance is isolated without further work.* Built in M1.2 |
+| `categories` | `scope` (`item` or `ammo`), `name`, `name_key`, `kind` (items only: `shooting`, `blade`, `tool`, `accessory`, `other`), `reusable` (ammo only), `sort`, `hidden` | The Art. `kind` decides behaviour: only `shooting` items appear in sessions and have a round count; only `accessory` items can be assigned to a weapon. `scope` and `kind` are fixed once made. Unique `name_key` per inventory and scope. Seeds, items: Schusswaffe, Messer, Werkzeug, Zubehör, Sonstiges. Seeds, ammo: Pistolenpatrone, Gewehrpatrone, Schrotpatrone, Flintenlaufgeschoss, Kleinkaliber, Luftdruck, Armbrustbolzen (reusable), Pfeil (reusable) |
+| `subcategories` | `category_id`, `name`, `name_key`, `sort`, `hidden` | The Unterklasse. Unique `name_key` per category; the category is one of the same inventory (composite foreign key). Seeds: Pistole, Revolver, Gewehr, Flinte, Armbrust, Armbrustpistole; Fixed Blade, Taschenmesser, Schwert; Multitool; Schalldämpfer, Zielfernrohr, Rotpunkt, Magazin, Lampe, Holster |
+| `manufacturers` | `name`, `name_key` (lower case, letters and digits only; "×" counts as "x"), `hidden` | Unique `name_key` per inventory; used for items and as ammunition brand. The import matches by `name_key`, so "GLOCK" and "Glock" are one |
+| `vendors` | `name`, `name_key`, `kind` (`shop`, `club`, `person`, `other`), `url` (`http` or `https` only), `note`, `hidden` | The Kaufort; unique `name_key` |
+| `calibres` | `name` (shown), `name_key`, `low_stock_rounds` (optional), `note`, `hidden` | Seeded with the common ones; the user adds any text (e.g. "20 Zoll"). The threshold is set by the user and empty at first |
+| `calibre_aliases` | `calibre_id`, `alias`, `alias_key` | Unique `alias_key` per inventory, and names and aliases share one set of keys (checked by the app under a lock on the inventory). "9mm Para", "9mm Luger", "9mm Para/Luger", "9x19" all point to one calibre. Part of the calibre: deleted with it |
+| `calibre_accepts` | `chamber_calibre_id`, `ammo_calibre_id` | 12/76 accepts 12/70 and 12/67.5; .357 Magnum accepts .38 Special. Seeded for the common cases, editable. Used for sorting and a hint only. The chamber's list is part of the chamber; a calibre another one accepts is in use |
 | `places` | `name`, `note` | The Ort |
 | `facilities` | `place_id`, `name`, `rate_rappen` (optional, per hour), `note` | The Anlage; the rate pre-fills the range rent of an event |
+
+The lists (built in M1.3, without places and facilities: M2.1):
+
+- Every row has `inventory_id` → inventories `ON DELETE CASCADE` (the lists are part of the inventory; the guard
+  against losing one by accident is `RESTRICT` on its owner) and, except aliases and accepted calibres, a `version`.
+- References between lists, and from later tables such as items, are `(…_id, inventory_id)` foreign keys without a
+  delete action: a row in use cannot be deleted (`409 in_use`).
+- Starting values are written at the first use of the lists, once, in the owner's language then (else the
+  instance's). Deleted ones do not come back.
+- Merge: the source goes, everything that referred to it refers to the target. Categories only of the same `scope`
+  and `kind`; their subcategories move, equal names become one. Subcategories only within one category. Calibres:
+  aliases move, the source's name becomes an alias, accepted calibres move on both sides, threshold and remark fill
+  gaps of the target.
 
 There is no table of persons: participants are names inside an event (section 6).
 

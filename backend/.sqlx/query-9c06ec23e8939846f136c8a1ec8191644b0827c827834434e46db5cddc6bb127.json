@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM calibre_accepts\n         WHERE inventory_id = $2 AND (chamber_calibre_id = $1 OR ammo_calibre_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c06ec23e8939846f136c8a1ec8191644b0827c827834434e46db5cddc6bb127"
+}

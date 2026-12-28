@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM subcategories WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f52b1678266a7a6533a2dea9da178268f84e8f585c45ddf1ce089c4f089340f"
+}

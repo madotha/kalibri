@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE categories SET name = $3, name_key = $4, reusable = coalesce($5, reusable),\n                hidden = $6, version = version + 1\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4676b12a95db6564a52d06c0895c533ce20716c79b93e29f18b173dc87dad052"
+}

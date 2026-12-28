@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO calibre_accepts (inventory_id, chamber_calibre_id, ammo_calibre_id)\n         SELECT inventory_id,\n                CASE WHEN chamber_calibre_id = $1 THEN $2 ELSE chamber_calibre_id END,\n                CASE WHEN ammo_calibre_id = $1 THEN $2 ELSE ammo_calibre_id END\n         FROM calibre_accepts\n         WHERE inventory_id = $3 AND (chamber_calibre_id = $1 OR ammo_calibre_id = $1)\n           AND NOT (chamber_calibre_id IN ($1, $2) AND ammo_calibre_id IN ($1, $2))\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26a33ea3f0cb342016f7b73fa288047ac9ac148a3ebccf05eb7003d613d44a29"
+}

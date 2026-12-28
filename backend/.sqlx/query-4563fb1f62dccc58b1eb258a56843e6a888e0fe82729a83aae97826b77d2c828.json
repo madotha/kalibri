@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.name, c.low_stock_rounds, c.note,\n                  ARRAY(SELECT a.alias FROM calibre_aliases a\n                        WHERE a.calibre_id = c.id ORDER BY a.alias_key) AS \"aliases!\",\n                  ARRAY(SELECT x.ammo_calibre_id FROM calibre_accepts x\n                        JOIN calibres t ON t.id = x.ammo_calibre_id\n                        WHERE x.chamber_calibre_id = c.id ORDER BY t.name_key) AS \"accepts!\",\n                  c.hidden, c.version\n           FROM calibres c\n           WHERE c.inventory_id = $1 AND ($2::uuid IS NULL OR c.id = $2)\n           ORDER BY c.name_key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "calibres",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "calibres",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "low_stock_rounds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "calibres",
+            "name": "low_stock_rounds"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "calibres",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "aliases!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "accepts!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "hidden",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "calibres",
+            "name": "hidden"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "calibres",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      null,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "4563fb1f62dccc58b1eb258a56843e6a888e0fe82729a83aae97826b77d2c828"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO calibre_accepts (inventory_id, chamber_calibre_id, ammo_calibre_id)\n         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a344e62825ea919937050ecbfaf6f205dd1aa5503c8d9849eeac2a675e6f409c"
+}

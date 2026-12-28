@@ -573,6 +573,233 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /lists`: every list of the own inventory. The first call writes the starting values. */
+        get: operations["all"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/calibres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lists/calibres`. */
+        post: operations["create_calibre"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/calibres/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** `PUT /lists/calibres/{id}`: rename, edit, aliases, accepted calibres, hide. */
+        put: operations["update_calibre"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lists/categories`. */
+        post: operations["create_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** `PUT /lists/categories/{id}`: rename, hide, reusable. */
+        put: operations["update_category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/entries/{list}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * `DELETE /lists/entries/{list}/{id}`: only an entry that nothing refers to. A calibre takes its
+         *     aliases and its own list of accepted calibres with it.
+         */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/entries/{list}/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /lists/entries/{list}/{id}/merge`: everything that refers to `{id}` refers to `into_id`
+         *     afterwards, and `{id}` is gone.
+         */
+        post: operations["merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/manufacturers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lists/manufacturers`. */
+        post: operations["create_manufacturer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/manufacturers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** `PUT /lists/manufacturers/{id}`: rename, hide. */
+        put: operations["update_manufacturer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/subcategories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lists/subcategories`. */
+        post: operations["create_subcategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/subcategories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** `PUT /lists/subcategories/{id}`: rename, hide. */
+        put: operations["update_subcategory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lists/vendors`. */
+        post: operations["create_vendor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/vendors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** `PUT /lists/vendors/{id}`: rename, edit, hide. */
+        put: operations["update_vendor"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -951,6 +1178,42 @@ export interface components {
         AuthorizationRedirect: {
             authorization_url: string;
         };
+        Calibre: {
+            /** @description Calibres that this chamber also takes. */
+            accepts: string[];
+            /** @description Other spellings. */
+            aliases: string[];
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description Low stock below this many rounds; unset at first.
+             */
+            low_stock_rounds?: number | null;
+            name: string;
+            note?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @description The Art of an item or of ammunition. */
+        Category: {
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            kind?: components["schemas"]["ItemKind"] | null;
+            name: string;
+            /** @description Only for ammunition: rounds are used again (bolts, arrows). */
+            reusable?: boolean | null;
+            scope: components["schemas"]["CategoryScope"];
+            /** Format: int32 */
+            version: number;
+        };
+        /**
+         * @description What a category is for: ammunition or items.
+         * @enum {string}
+         */
+        CategoryScope: "item" | "ammo";
         /** @description No `Debug`: the passwords must not end up in a log line by accident. */
         ChangePassword: {
             current_password: string;
@@ -1069,6 +1332,11 @@ export interface components {
             /** @description The token from the link's fragment. */
             token: string;
         };
+        /**
+         * @description What the app does with items of a category.
+         * @enum {string}
+         */
+        ItemKind: "shooting" | "blade" | "tool" | "accessory" | "other";
         /** @description One of the user's linked identities. */
         LinkedIdentity: {
             /**
@@ -1085,10 +1353,32 @@ export interface components {
             /** Format: date-time */
             linked_at: string;
         };
+        /**
+         * @description Which list a delete or a merge is about.
+         * @enum {string}
+         */
+        ListName: "categories" | "subcategories" | "manufacturers" | "vendors" | "calibres";
+        /** @description All lists of an inventory, hidden entries included. */
+        Lists: {
+            calibres: components["schemas"]["Calibre"][];
+            /** @description Items first, then ammunition, each in its order. */
+            categories: components["schemas"]["Category"][];
+            manufacturers: components["schemas"]["Manufacturer"][];
+            subcategories: components["schemas"]["Subcategory"][];
+            vendors: components["schemas"]["Vendor"][];
+        };
         /** @description No `Debug`: the password must not end up in a log line by accident. */
         LoginRequest: {
             password: string;
             username: string;
+        };
+        Manufacturer: {
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            version: number;
         };
         /**
          * @description The signed-in user's own account. Later steps add what the app needs at its
@@ -1117,6 +1407,43 @@ export interface components {
              */
             setup_pending: boolean;
             username: string;
+        };
+        MergeEntry: {
+            /**
+             * Format: uuid
+             * @description The entry that stays.
+             */
+            into_id: string;
+        };
+        NewCalibre: {
+            accepts?: string[];
+            aliases?: string[];
+            /** Format: int32 */
+            low_stock_rounds?: number | null;
+            name: string;
+            note?: string | null;
+        };
+        NewCategory: {
+            kind?: components["schemas"]["ItemKind"] | null;
+            name: string;
+            /** @description Ammunition only; `false` if not named. */
+            reusable?: boolean | null;
+            /** @description Fixed once made. */
+            scope: components["schemas"]["CategoryScope"];
+        };
+        NewManufacturer: {
+            name: string;
+        };
+        NewSubcategory: {
+            /** Format: uuid */
+            category_id: string;
+            name: string;
+        };
+        NewVendor: {
+            kind: components["schemas"]["VendorKind"];
+            name: string;
+            note?: string | null;
+            url?: string | null;
         };
         /**
          * @description The page the app continues on after linking or a step-up.
@@ -1289,6 +1616,17 @@ export interface components {
             code?: string | null;
             password: string;
         };
+        /** @description The Unterklasse. */
+        Subcategory: {
+            /** Format: uuid */
+            category_id: string;
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
         /**
          * @description A code from the authenticator app (6 digits) or one of the recovery codes.
          *     No `Debug`: a code must not end up in a log line.
@@ -1344,6 +1682,26 @@ export interface components {
              */
             required: boolean;
         };
+        /** @description The whole calibre: the aliases and accepted calibres named here replace the old ones. */
+        UpdateCalibre: {
+            accepts: string[];
+            aliases: string[];
+            hidden: boolean;
+            /** Format: int32 */
+            low_stock_rounds?: number | null;
+            name: string;
+            note?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        UpdateCategory: {
+            hidden: boolean;
+            name: string;
+            /** @description Ammunition only. */
+            reusable?: boolean | null;
+            /** Format: int32 */
+            version: number;
+        };
         /** @description The settings of the wizard and the administration. */
         UpdateInstanceSettings: {
             /** @description `de` or `en`. */
@@ -1354,6 +1712,12 @@ export interface components {
              */
             instance_name: string;
         };
+        UpdateManufacturer: {
+            hidden: boolean;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
         UpdatePasswordLogin: {
             /**
              * @description Switch to `break_glass` although users without a linked identity would
@@ -1362,12 +1726,41 @@ export interface components {
             confirm?: boolean;
             password_login: components["schemas"]["PasswordLoginMode"];
         };
+        UpdateSubcategory: {
+            hidden: boolean;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        UpdateVendor: {
+            hidden: boolean;
+            kind: components["schemas"]["VendorKind"];
+            name: string;
+            note?: string | null;
+            url?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
         UserPage: {
             /** @description Pass as `after` for the next page; `null` on the last page. */
             next_cursor?: string | null;
             /** @description In username order. */
             users: components["schemas"]["AdminUserInfo"][];
         };
+        Vendor: {
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["VendorKind"];
+            name: string;
+            note?: string | null;
+            /** @description `http` or `https` only. */
+            url?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @enum {string} */
+        VendorKind: "shop" | "club" | "person" | "other";
     };
     responses: never;
     parameters: never;
@@ -2755,6 +3148,700 @@ export interface operations {
             };
             /** @description Rate limit; see `Retry-After` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lists, hidden entries included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lists"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `password_change_required` or `second_factor_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_calibre: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCalibre"];
+            };
+        };
+        responses: {
+            /** @description The new calibre */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calibre"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: an accepted calibre is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`, `aliases`: `required`, `too_long`, `invalid`, `taken` (names and aliases are one namespace); `low_stock_rounds`, `note`, `accepts` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_calibre: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Calibre ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCalibre"];
+            };
+        };
+        responses: {
+            /** @description The calibre */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calibre"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the calibre as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`, `aliases`: `required`, `too_long`, `invalid`, `taken`; `low_stock_rounds`, `note`, `accepts` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCategory"];
+            };
+        };
+        responses: {
+            /** @description The new category, last in its order */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken`; `kind`, `reusable`: `required`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Category ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategory"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the category as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken`; `reusable`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The list */
+                list: components["schemas"]["ListName"];
+                /** @description Entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `in_use`: something refers to it; merge or hide it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The list */
+                list: components["schemas"]["ListName"];
+                /** @description The entry that goes */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeEntry"];
+            };
+        };
+        responses: {
+            /** @description Merged */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: either entry is not one of this list in this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `merge_mismatch`: categories of another scope or kind, subcategories of another category */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `into_id`: `invalid` (the entry itself) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_manufacturer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewManufacturer"];
+            };
+        };
+        responses: {
+            /** @description The new manufacturer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Manufacturer"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_manufacturer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Manufacturer ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateManufacturer"];
+            };
+        };
+        responses: {
+            /** @description The manufacturer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Manufacturer"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the manufacturer as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_subcategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSubcategory"];
+            };
+        };
+        responses: {
+            /** @description The new subcategory */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subcategory"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no category of this inventory with `category_id` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_subcategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Subcategory ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSubcategory"];
+            };
+        };
+        responses: {
+            /** @description The subcategory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subcategory"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the subcategory as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_vendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewVendor"];
+            };
+        };
+        responses: {
+            /** @description The new vendor */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vendor"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken`; `url`, `note`: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_vendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVendor"];
+            };
+        };
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vendor"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the vendor as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken`; `url`, `note`: `too_long`, `invalid` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

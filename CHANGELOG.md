@@ -12,6 +12,11 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Lists (start page → Listen): categories and subcategories for items and ammunition, calibres with other spellings,
+  low-stock threshold and accepted calibres, manufacturers and vendors. Entries are renamed, hidden, merged, or deleted
+  while nothing uses them. Each inventory starts with common categories and calibres in its owner's language, also
+  after the update from 0.1.0.
+- A picker with type-ahead that creates a missing entry from the list itself.
 - Field encryption for the sensitive fields to come (class A): a data key of 32 random bytes, encrypted values bound
   to their table, column, row and inventory (XChaCha20-Poly1305), and a keyed hash for finding a full serial
   number. The data key is stored only wrapped, in two key slots: one opened by the key file `secrets/data_key`

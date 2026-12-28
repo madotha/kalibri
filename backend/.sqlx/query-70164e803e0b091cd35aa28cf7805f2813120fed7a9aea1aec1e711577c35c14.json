@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calibre_aliases SET calibre_id = $2 WHERE calibre_id = $1 AND inventory_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70164e803e0b091cd35aa28cf7805f2813120fed7a9aea1aec1e711577c35c14"
+}

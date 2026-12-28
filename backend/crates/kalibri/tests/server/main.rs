@@ -12,6 +12,7 @@ mod first_run_log;
 mod health;
 mod inventories;
 mod invitations;
+mod lists;
 mod oidc;
 mod password_change;
 mod plain_http;

@@ -422,6 +422,11 @@ Decided in M1.2 (new; Gefuel has no inventory):
   uses it to show that the second user gets `404` for the first one's IDs.
 - Classes (new columns): `inventories.id`, `owner_id`, `created_at`, `updated_at` are **C**; `name` (at first the
   display name of the account) and `settings` are **B**.
+- Classes of the lists (M1.3): in `categories`, `subcategories`, `manufacturers`, `vendors`, `calibres`,
+  `calibre_aliases` and `calibre_accepts`, the names, name keys, aliases, `kind`, `reusable`, `url`, `note`,
+  `low_stock_rounds` and the links between calibres are **B** (they say what is owned or where it was bought; a
+  vendor of kind "person" names a person); IDs, `inventory_id`, `sort`, `hidden`, `version`, the timestamps and
+  `inventories.lists_seeded_at` are **C**. No class A.
 
 ### 4.3 Class A on the way to the screen
 

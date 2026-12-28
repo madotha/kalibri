@@ -67,6 +67,14 @@ export function failureMessage(failure: Failure): string {
 					return m.error_target_is_admin();
 				case 'single_sign_on_only':
 					return m.error_single_sign_on_only();
+				case 'in_use':
+					return m.error_in_use();
+				case 'merge_mismatch':
+					return m.error_merge_mismatch();
+				case 'version_conflict':
+					return m.error_version_conflict();
+				case 'not_found':
+					return m.error_not_found();
 				case 'data_key_unavailable':
 					return m.error_data_key_unavailable();
 				case 'recovery_kit_missing':
@@ -143,6 +151,21 @@ export function fieldMessage(field: string, code: string): string {
 			return m.field_text_invalid();
 		case 'default_language:unsupported':
 			return m.field_language_unsupported();
+		case 'name:taken':
+			return m.field_list_name_taken();
+		case 'aliases:taken':
+			return m.field_alias_taken();
+		case 'url:invalid':
+			return m.field_url_invalid();
+		case 'name:invalid':
+		case 'aliases:invalid':
+			return m.field_list_name_invalid();
+		case 'url:too_long':
+			return m.field_text_too_long();
+		case 'aliases:too_long':
+			return m.field_aliases_too_many();
+		case 'low_stock_rounds:invalid':
+			return m.field_rounds_invalid();
 	}
 	switch (code) {
 		case 'required':

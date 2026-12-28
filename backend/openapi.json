@@ -1634,6 +1634,887 @@
         }
       }
     },
+    "/api/v1/lists": {
+      "get": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`GET /lists`: every list of the own inventory. The first call writes the starting values.",
+        "operationId": "all",
+        "responses": {
+          "200": {
+            "description": "The lists, hidden entries included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lists"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required` or `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/calibres": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`POST /lists/calibres`.",
+        "operationId": "create_calibre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCalibre"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new calibre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibre"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: an accepted calibre is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`, `aliases`: `required`, `too_long`, `invalid`, `taken` (names and aliases are one namespace); `low_stock_rounds`, `note`, `accepts`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/calibres/{id}": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`PUT /lists/calibres/{id}`: rename, edit, aliases, accepted calibres, hide.",
+        "operationId": "update_calibre",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Calibre ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCalibre"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The calibre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibre"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the calibre as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`, `aliases`: `required`, `too_long`, `invalid`, `taken`; `low_stock_rounds`, `note`, `accepts`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/categories": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`POST /lists/categories`.",
+        "operationId": "create_category",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new category, last in its order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`; `kind`, `reusable`: `required`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/categories/{id}": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`PUT /lists/categories/{id}`: rename, hide, reusable.",
+        "operationId": "update_category",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Category ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the category as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`; `reusable`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/entries/{list}/{id}": {
+      "delete": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`DELETE /lists/entries/{list}/{id}`: only an entry that nothing refers to. A calibre takes its\naliases and its own list of accepted calibres with it.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "description": "The list",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ListName"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Entry ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`in_use`: something refers to it; merge or hide it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/entries/{list}/{id}/merge": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`POST /lists/entries/{list}/{id}/merge`: everything that refers to `{id}` refers to `into_id`\nafterwards, and `{id}` is gone.",
+        "operationId": "merge",
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "description": "The list",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ListName"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The entry that goes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Merged"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: either entry is not one of this list in this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`merge_mismatch`: categories of another scope or kind, subcategories of another category",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`into_id`: `invalid` (the entry itself)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/manufacturers": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`POST /lists/manufacturers`.",
+        "operationId": "create_manufacturer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewManufacturer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new manufacturer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manufacturer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/manufacturers/{id}": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`PUT /lists/manufacturers/{id}`: rename, hide.",
+        "operationId": "update_manufacturer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Manufacturer ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateManufacturer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The manufacturer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manufacturer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the manufacturer as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/subcategories": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`POST /lists/subcategories`.",
+        "operationId": "create_subcategory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSubcategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new subcategory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subcategory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no category of this inventory with `category_id`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/subcategories/{id}": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`PUT /lists/subcategories/{id}`: rename, hide.",
+        "operationId": "update_subcategory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Subcategory ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSubcategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The subcategory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subcategory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the subcategory as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/vendors": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`POST /lists/vendors`.",
+        "operationId": "create_vendor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new vendor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vendor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`; `url`, `note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/vendors/{id}": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`PUT /lists/vendors/{id}`: rename, edit, hide.",
+        "operationId": "update_vendor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The vendor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vendor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the vendor as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`; `url`, `note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -2654,6 +3535,118 @@
           }
         }
       },
+      "Calibre": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "aliases",
+          "accepts",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Calibres that this chamber also takes."
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other spellings."
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "low_stock_rounds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Low stock below this many rounds; unset at first."
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "description": "The Art of an item or of ammunition.",
+        "required": [
+          "id",
+          "scope",
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemKind",
+                "description": "Only for items."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "reusable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only for ammunition: rounds are used again (bolts, arrows)."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CategoryScope"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CategoryScope": {
+        "type": "string",
+        "description": "What a category is for: ammunition or items.",
+        "enum": [
+          "item",
+          "ammo"
+        ]
+      },
       "ChangePassword": {
         "type": "object",
         "description": "No `Debug`: the passwords must not end up in a log line by accident.",
@@ -2916,6 +3909,17 @@
         },
         "additionalProperties": false
       },
+      "ItemKind": {
+        "type": "string",
+        "description": "What the app does with items of a category.",
+        "enum": [
+          "shooting",
+          "blade",
+          "tool",
+          "accessory",
+          "other"
+        ]
+      },
       "LinkedIdentity": {
         "type": "object",
         "description": "One of the user's linked identities.",
@@ -2953,6 +3957,61 @@
           }
         }
       },
+      "ListName": {
+        "type": "string",
+        "description": "Which list a delete or a merge is about.",
+        "enum": [
+          "categories",
+          "subcategories",
+          "manufacturers",
+          "vendors",
+          "calibres"
+        ]
+      },
+      "Lists": {
+        "type": "object",
+        "description": "All lists of an inventory, hidden entries included.",
+        "required": [
+          "categories",
+          "subcategories",
+          "manufacturers",
+          "vendors",
+          "calibres"
+        ],
+        "properties": {
+          "calibres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Calibre"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "description": "Items first, then ammunition, each in its order."
+          },
+          "manufacturers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Manufacturer"
+            }
+          },
+          "subcategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subcategory"
+            }
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vendor"
+            }
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "description": "No `Debug`: the password must not end up in a log line by accident.",
@@ -2969,6 +4028,31 @@
           }
         },
         "additionalProperties": false
+      },
+      "Manufacturer": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "MeResponse": {
         "type": "object",
@@ -3025,6 +4109,150 @@
             "type": "string"
           }
         }
+      },
+      "MergeEntry": {
+        "type": "object",
+        "required": [
+          "into_id"
+        ],
+        "properties": {
+          "into_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The entry that stays."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewCalibre": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "low_stock_rounds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewCategory": {
+        "type": "object",
+        "required": [
+          "scope",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemKind",
+                "description": "Items only, required there, fixed once made."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "reusable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Ammunition only; `false` if not named."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CategoryScope",
+            "description": "Fixed once made."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewManufacturer": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewSubcategory": {
+        "type": "object",
+        "required": [
+          "category_id",
+          "name"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewVendor": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/VendorKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "OidcReturn": {
         "type": "string",
@@ -3376,6 +4604,37 @@
         },
         "additionalProperties": false
       },
+      "Subcategory": {
+        "type": "object",
+        "description": "The Unterklasse.",
+        "required": [
+          "id",
+          "category_id",
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TotpCode": {
         "type": "object",
         "description": "A code from the authenticator app (6 digits) or one of the recovery codes.\nNo `Debug`: a code must not end up in a log line.",
@@ -3466,6 +4725,84 @@
           }
         }
       },
+      "UpdateCalibre": {
+        "type": "object",
+        "description": "The whole calibre: the aliases and accepted calibres named here replace the old ones.",
+        "required": [
+          "name",
+          "aliases",
+          "accepts",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "low_stock_rounds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateCategory": {
+        "type": "object",
+        "required": [
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reusable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Ammunition only."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateInstanceSettings": {
         "type": "object",
         "description": "The settings of the wizard and the administration.",
@@ -3485,6 +4822,27 @@
         },
         "additionalProperties": false
       },
+      "UpdateManufacturer": {
+        "type": "object",
+        "required": [
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdatePasswordLogin": {
         "type": "object",
         "required": [
@@ -3497,6 +4855,64 @@
           },
           "password_login": {
             "$ref": "#/components/schemas/PasswordLoginMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateSubcategory": {
+        "type": "object",
+        "required": [
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateVendor": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VendorKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -3522,6 +4938,57 @@
             "description": "In username order."
           }
         }
+      },
+      "Vendor": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VendorKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`http` or `https` only."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "VendorKind": {
+        "type": "string",
+        "enum": [
+          "shop",
+          "club",
+          "person",
+          "other"
+        ]
       }
     }
   },
@@ -3541,6 +5008,10 @@
     {
       "name": "inventory",
       "description": "The signed-in user's inventory, the scope of all domain data"
+    },
+    {
+      "name": "lists",
+      "description": "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres"
     },
     {
       "name": "invitations",

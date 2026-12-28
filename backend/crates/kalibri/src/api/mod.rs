@@ -23,6 +23,7 @@ pub mod extract;
 mod health;
 mod inventories;
 mod invitations;
+pub mod lists;
 pub mod me;
 mod oidc;
 pub mod recovery_kit;
@@ -34,6 +35,8 @@ const BODY_LIMIT: usize = 64 * 1024;
 
 #[derive(OpenApi)]
 #[openapi(
+    // Path parameters do not register their types by themselves.
+    components(schemas(lists::ListName)),
     info(
         title = "Kalibri API",
         // The API version, not the app's: a public document must not tell
@@ -49,6 +52,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "auth", description = "Sign-in (password, its second step, single sign-on) and sign-out"),
         (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
         (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data"),
+        (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
     )
@@ -100,6 +104,19 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(me::revoke_session))
         .routes(routes!(inventories::current))
         .routes(routes!(inventories::get))
+        .routes(routes!(lists::all))
+        .routes(routes!(lists::create_category))
+        .routes(routes!(lists::update_category))
+        .routes(routes!(lists::create_subcategory))
+        .routes(routes!(lists::update_subcategory))
+        .routes(routes!(lists::create_manufacturer))
+        .routes(routes!(lists::update_manufacturer))
+        .routes(routes!(lists::create_vendor))
+        .routes(routes!(lists::update_vendor))
+        .routes(routes!(lists::create_calibre))
+        .routes(routes!(lists::update_calibre))
+        .routes(routes!(lists::delete))
+        .routes(routes!(lists::merge))
 }
 
 /// Routes for instance admins, all under `/admin`; handlers take

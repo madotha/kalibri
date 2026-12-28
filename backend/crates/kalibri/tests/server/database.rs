@@ -18,6 +18,10 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
         [
             "audit_log",
             "auth_identities",
+            "calibre_accepts",
+            "calibre_aliases",
+            "calibres",
+            "categories",
             "instance_settings",
             "inventories",
             "invitations",
@@ -25,10 +29,13 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "login_failures",
             "login_flows",
             "login_known_networks",
+            "manufacturers",
             "sessions",
+            "subcategories",
             "totp_credentials",
             "totp_recovery_codes",
-            "users"
+            "users",
+            "vendors"
         ]
     );
 }

@@ -62,6 +62,28 @@ export type RecoveryKitStatus = Schemas['RecoveryKitStatus'];
 /** A new recovery kit: shown once, kept in memory only, never in a draft or storage. */
 export type RecoveryKit = Schemas['RecoveryKit'];
 
+/** All lists of the inventory (categories, manufacturers, vendors, calibres), hidden entries included. */
+export type Lists = Schemas['Lists'];
+export type Category = Schemas['Category'];
+export type Subcategory = Schemas['Subcategory'];
+export type Manufacturer = Schemas['Manufacturer'];
+export type Vendor = Schemas['Vendor'];
+export type Calibre = Schemas['Calibre'];
+export type ListName = Schemas['ListName'];
+export type ItemKind = Schemas['ItemKind'];
+export type VendorKind = Schemas['VendorKind'];
+export type NewCategory = Schemas['NewCategory'];
+export type UpdateCategory = Schemas['UpdateCategory'];
+export type NewSubcategory = Schemas['NewSubcategory'];
+export type UpdateSubcategory = Schemas['UpdateSubcategory'];
+export type NewManufacturer = Schemas['NewManufacturer'];
+export type UpdateManufacturer = Schemas['UpdateManufacturer'];
+export type NewVendor = Schemas['NewVendor'];
+export type UpdateVendor = Schemas['UpdateVendor'];
+export type NewCalibre = Schemas['NewCalibre'];
+export type UpdateCalibre = Schemas['UpdateCalibre'];
+export type ListEntry = Category | Subcategory | Manufacturer | Vendor | Calibre;
+
 export type Failure =
 	/** No (valid) session: go to the sign-in page. */
 	| { kind: 'unauthorized'; code: string }
@@ -229,6 +251,10 @@ const sessionPath = (id: string) => `/api/v1/me/sessions/${encodeURIComponent(id
 const identityPath = (id: string) => `/api/v1/me/oidc/${encodeURIComponent(id)}` as const;
 const invitationPath = (id: string) =>
 	`/api/v1/admin/invitations/${encodeURIComponent(id)}` as const;
+const listPath = (list: ListName, id: string) =>
+	`/api/v1/lists/${list}/${encodeURIComponent(id)}` as const;
+const entryPath = (list: ListName, id: string) =>
+	`/api/v1/lists/entries/${list}/${encodeURIComponent(id)}` as const;
 const userPath = (id: string, rest: string) =>
 	`/api/v1/admin/users/${encodeURIComponent(id)}/${rest}` as const;
 
@@ -316,7 +342,31 @@ export const api = {
 		request<void>('PUT', userPath(id, 'admin'), { is_admin: isAdmin }),
 	resetUserPassword: (id: string) =>
 		request<OneTimePassword>('POST', userPath(id, 'password-reset')),
-	resetUserTotp: (id: string) => request<void>('DELETE', userPath(id, 'totp'))
+	resetUserTotp: (id: string) => request<void>('DELETE', userPath(id, 'totp')),
+	lists: () => request<Lists>('GET', '/api/v1/lists'),
+	createCategory: (body: NewCategory) =>
+		request<Category>('POST', '/api/v1/lists/categories', body),
+	createSubcategory: (body: NewSubcategory) =>
+		request<Subcategory>('POST', '/api/v1/lists/subcategories', body),
+	createManufacturer: (body: NewManufacturer) =>
+		request<Manufacturer>('POST', '/api/v1/lists/manufacturers', body),
+	createVendor: (body: NewVendor) => request<Vendor>('POST', '/api/v1/lists/vendors', body),
+	createCalibre: (body: NewCalibre) => request<Calibre>('POST', '/api/v1/lists/calibres', body),
+	updateCategory: (id: string, body: UpdateCategory) =>
+		request<Category>('PUT', listPath('categories', id), body),
+	updateSubcategory: (id: string, body: UpdateSubcategory) =>
+		request<Subcategory>('PUT', listPath('subcategories', id), body),
+	updateManufacturer: (id: string, body: UpdateManufacturer) =>
+		request<Manufacturer>('PUT', listPath('manufacturers', id), body),
+	updateVendor: (id: string, body: UpdateVendor) =>
+		request<Vendor>('PUT', listPath('vendors', id), body),
+	updateCalibre: (id: string, body: UpdateCalibre) =>
+		request<Calibre>('PUT', listPath('calibres', id), body),
+	/** Refused (409 in_use) while something refers to the entry. */
+	deleteEntry: (list: ListName, id: string) => request<void>('DELETE', entryPath(list, id)),
+	/** Everything that refers to `id` refers to `into` afterwards; `id` is gone. */
+	mergeEntry: (list: ListName, id: string, into: string) =>
+		request<void>('POST', `${entryPath(list, id)}/merge`, { into_id: into })
 };
 
 /**

@@ -18,6 +18,7 @@ pub mod instance;
 pub mod inventories;
 pub mod invitations;
 pub mod key_slots;
+pub mod lists;
 pub mod login_failures;
 pub mod oidc;
 pub mod sessions;

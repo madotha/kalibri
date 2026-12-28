@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, t.id AS \"twin?\" FROM subcategories s\n         LEFT JOIN subcategories t ON t.category_id = $2 AND t.name_key = s.name_key\n         WHERE s.category_id = $1 AND s.inventory_id = $3\n         ORDER BY s.sort, s.name_key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subcategories",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "twin?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subcategories",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ed94ebd13da384d353d0ab0f3fa8e31f3468189b9174184ea5b2ee708d920692"
+}

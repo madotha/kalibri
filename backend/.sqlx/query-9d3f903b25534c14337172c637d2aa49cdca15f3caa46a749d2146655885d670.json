@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                     SELECT 1 FROM calibres WHERE inventory_id = $1 AND name_key = $2\n                            AND id IS DISTINCT FROM $3\n                     UNION ALL\n                     SELECT 1 FROM calibre_aliases WHERE inventory_id = $1 AND alias_key = $2\n                            AND calibre_id IS DISTINCT FROM $3\n                   ) AS \"used!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "used!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9d3f903b25534c14337172c637d2aa49cdca15f3caa46a749d2146655885d670"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO categories (inventory_id, scope, name, name_key, reusable, sort)\n             VALUES ($1, 'ammo', $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a540187d630fe4eafdb3163a36161a5844fdc83cd657a18b2fed74733605abc"
+}

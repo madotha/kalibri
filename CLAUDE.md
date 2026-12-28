@@ -88,7 +88,8 @@ Whole Rappen and integers; no floating point. Calculations only in `calc`, with 
   three routers: `public()` (the explicit list; a new entry also changes `PUBLIC` in `tests/server/access.rs`),
   `authenticated()` (handler takes `CurrentUser`) or `admin()` under `/admin` (handler takes `AdminUser`). The guard
   in `access.rs` refuses everything that is not public without a session, so a forgotten guard stays closed.
-- Domain queries take the owner from `CurrentUser::id()`, never from the request; another user's ID answers `404`.
+- Domain routes take `CurrentInventory` and filter every query by its `id()`, never by an ID from the request;
+  another user's ID answers `404`. Their access tests use `common::two_users`.
 - After changing a route or a type in the API, run `./dev openapi` and commit `backend/openapi.json` and
   `frontend/src/lib/api/schema.d.ts`; `./dev test` fails while the document is stale, `./dev check` while the types
   do not match the document. The frontend takes API types from

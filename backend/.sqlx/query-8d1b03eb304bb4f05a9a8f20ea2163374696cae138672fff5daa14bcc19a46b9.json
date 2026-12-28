@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calibres SET low_stock_rounds = coalesce(low_stock_rounds, $3),\n                note = coalesce(note, $4), version = version + 1\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8d1b03eb304bb4f05a9a8f20ea2163374696cae138672fff5daa14bcc19a46b9"
+}
