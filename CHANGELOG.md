@@ -12,6 +12,8 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- The money calculations (not yet used by a page): the cost of rounds from a box, box price and price per round,
+  and the split of an amount by shots, in whole Rappen, the same in the server and in the browser.
 - Lists (start page → Listen): categories and subcategories for items and ammunition, calibres with other spellings,
   low-stock threshold and accepted calibres, manufacturers and vendors. Entries are renamed, hidden, merged, or deleted
   while nothing uses them. Each inventory starts with common categories and calibres in its owner's language, also

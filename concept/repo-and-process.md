@@ -190,7 +190,7 @@ The levels and what each tests: [architecture.md](architecture.md) 8.
 
 | Run | When | Content |
 |---|---|---|
-| `./dev check` | While working | Formatting, linters, type checks, `sqlx prepare --check`, TypeScript types up to date with the committed OpenAPI document, i18n key parity, repo checks, `actionlint` |
+| `./dev check` | While working | Formatting, linters (no floating point in the calculations: `scripts/float-check.sh`, ESLint), type checks, `sqlx prepare --check`, TypeScript types up to date with the committed OpenAPI document, i18n key parity, repo checks, `actionlint` |
 | `./dev test` | While working | Unit and API tests (one fails while the committed OpenAPI document is stale), frontend unit tests, frontend build |
 | `./dev ci` | Before every squash merge | `check` + `test` + dependency audit + image with smoke and hardening checks + `upgrade-check` + `restore-check` + the browser tests that matter for the change (`frontend/tests/areas.txt`), on the phone |
 | `./dev ci --full` | GitHub (`checks.yml`), after every push to `main`, every night and by hand; required green for a release | The same with the tests marked ignored (real Argon2 timing), every browser test on phone and desktop, natively on amd64 and on arm64 |

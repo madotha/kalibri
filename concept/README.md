@@ -142,6 +142,9 @@ Newest first. "F-n" and "O-n" are the question numbers of [open-questions.md](op
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-28 | M1.4: the cost of rounds is a difference of rounded running totals of the box (data-model 7.1); `cost(box, n)` of settlement and stock value stays the case counted from 0 | Rounding each part on its own loses or adds Rappen; counted by position, the parts of a box add up to its price, and the hand-worked settlement numbers stay |
+| 2026-12-28 | M1.4: a price per round is typed and shown in whole thousandths of a franc; a total for all boxes is split over them by largest remainder | Integers only; 3 decimals are what the app shows; the box prices add up to what was paid |
+| 2026-12-28 | M1.4: weights that add up to 0 are refused also for a total of 0; amounts end at 2^53 − 1 Rappen, counts and weights at 2^31 − 1 | One rule for server and browser; the browser counts exactly up to there, and counts are `integer` columns |
 | 2026-12-28 | M1.3: the starting values are written at the first use of the lists, not when the account is made, once per inventory (`lists_seeded_at`), in the owner's language then (else the instance's) | The wizard chooses the language after the first account exists; inventories from 0.1.0 get them the same way, without a second path |
 | 2026-12-28 | M1.3: lists go with their inventory (`ON DELETE CASCADE` on `inventory_id`); links between lists, and later from items, have no delete action, so a row in use answers `409 in_use` | The lists are part of the inventory, and `RESTRICT` on the owner stays the guard against losing one by accident; the database refuses, whatever the code forgets |
 | 2026-12-28 | M1.3: a calibre's aliases and its own list of accepted calibres are part of it (deleted with it); it is in use while another calibre accepts it | Every seeded calibre has spellings; treating them as use would make none deletable |

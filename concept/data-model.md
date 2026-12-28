@@ -272,13 +272,30 @@ All in the `calc` crate (Rust) with the same test vectors for the TypeScript pre
 
 ### 7.1 Cost of rounds from a box
 
-`cost(box, n) = round_half_up(price_rappen × n / rounds_initial)`, in integers.
+The first `k` rounds of a box cost `first(k) = round_half_up(price_rappen × k / rounds_initial)`, in integers. `n`
+rounds after `before` rounds of the box cost `first(before + n) − first(before)`, so parts that follow each other add
+up to the box price exactly, however the box is cut.
+
+`cost(box, n)`, used below, is the case `before = 0`: `first(n)`. Lines that are each counted from 0 can together
+differ from the box price by their rounding (three single rounds of a box of 3 for 1.00 give 0.99).
+
+Price per round and box price, where a price per round is whole thousandths of a franc (the 3 decimals shown):
+
+| Value | Rule |
+|---|---|
+| Box price from a typed price per round | `round_half_up(per_round × rounds_initial / 10)` Rappen |
+| Price per round shown for a box | `round_half_up(price_rappen × 10 / rounds_initial)`; from 10 rounds per box on it is the typed one again |
+| Box prices from a total for all boxes of a line | the total split with equal weights (7.2), in the order of the box numbers |
 
 ### 7.2 Split by largest remainder
 
-To split `total` Rappen by weights `w_i`: each part gets `floor(total × w_i / sum(w))`; the Rappen that are left go
-one each to the parts with the largest remainder, ties to the earlier participant in the event's order. The parts
-always add up to `total`. A weight sum of 0 is an error the form shows.
+To split `total` Rappen by whole-number weights `w_i`: each part gets `floor(total × w_i / sum(w))`; the Rappen that
+are left go one each to the parts with the largest remainder, ties to the earlier participant in the event's order.
+The parts always add up to `total`; a weight of 0 gets 0. A weight sum of 0 is an error the form shows, also for a
+total of 0.
+
+Bounds, the same in server and browser: amounts 0 to 2^53 − 1 Rappen, counts and weights 0 to 2^31 − 1, a box holds
+at least 1 round. Anything outside is refused, never cut off.
 
 ### 7.3 Settlement
 

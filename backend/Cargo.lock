@@ -1398,6 +1398,9 @@ dependencies = [
 [[package]]
 name = "kalibri-calc"
 version = "0.2.0-dev"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "kalibri-crypto"

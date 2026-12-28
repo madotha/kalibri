@@ -56,7 +56,8 @@ Tools (each runs in a fresh container, as your user)
 Checks
   check           Fast: cargo fmt --check, clippy -D warnings, sqlx prepare --check,
                   TypeScript types up to date with backend/openapi.json, svelte-check,
-                  prettier --check, eslint, i18n key parity, repo checks
+                  prettier --check, eslint, no floating point in the calculations,
+                  i18n key parity, repo checks
                   (scripts/repo-check.sh with the wiki links), actionlint on the
                   workflows in .github/workflows. Starts the database if needed
   test [args]     Backend tests against a real PostgreSQL (starts the database if needed;
@@ -233,6 +234,8 @@ fmt_all() {
 check_all() {
   echo "==> check: backend formatting"
   run_tool rust cargo fmt --all --check
+  echo "==> check: no floating point in the calculations"
+  scripts/float-check.sh
   echo "==> check: clippy"
   run_tool rust cargo clippy --workspace --all-targets -- -D warnings
   echo "==> check: query metadata (cargo sqlx prepare --check)"

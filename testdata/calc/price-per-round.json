@@ -1,0 +1,13 @@
+[
+	{"name": "17.25 for 50 rounds", "price": 1725, "size": 50, "perRound": 345},
+	{"name": "a third, rounded down", "price": 100, "size": 3, "perRound": 333},
+	{"name": "two thirds, rounded up", "price": 200, "size": 3, "perRound": 667},
+	{"name": "a half thousandth goes up", "price": 1, "size": 4, "perRound": 3},
+	{"name": "a box of one", "price": 1999, "size": 1, "perRound": 19990},
+	{"name": "a price of 0", "price": 0, "size": 50, "perRound": 0},
+	{"name": "the largest price, 10 rounds", "price": 9007199254740991, "size": 10, "perRound": 9007199254740991},
+	{"name": "the largest price, a large box", "price": 9007199254740991, "size": 2147483647, "perRound": 41943040},
+	{"name": "a result above the largest amount", "price": 9007199254740991, "size": 9, "error": "amount"},
+	{"name": "a negative price", "price": -1, "size": 50, "error": "amount"},
+	{"name": "a box of 0", "price": 100, "size": 0, "error": "box_size"}
+]
