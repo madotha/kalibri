@@ -16,6 +16,7 @@ use crate::config::Config;
 pub mod ammo;
 pub mod audit;
 pub mod export;
+pub mod import;
 pub mod instance;
 pub mod inventories;
 pub mod invitations;

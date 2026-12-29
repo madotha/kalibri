@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO items (id, inventory_id, category_id, subcategory_id, manufacturer_id, model,\n                            description, label, quantity, serial_number_enc, serial_bidx,\n                            list_price_rappen, paid_price_rappen, purchase_date, vendor_id,\n                            purchase_url, article_no, import_batch_id)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Bytea",
+        "Bytea",
+        "Int8",
+        "Int8",
+        "Date",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "601236b2ce0eed15d26adaf07e8dced62edd7fa69aa1020b4161880db80ccfc8"
+}

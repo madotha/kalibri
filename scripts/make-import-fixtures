@@ -1,0 +1,10 @@
+#!/bin/sh
+# Writes the import fixtures into testdata/import/: invented files with the structure, the size
+# and the oddities of the real file (concept/repo-and-process.md 1). The content comes from
+# backend/crates/kalibri/tests/server/import_fixtures.rs; the API tests fail while the committed
+# files differ from it, so run this after changing it and commit the files.
+# Usage: scripts/make-import-fixtures
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p testdata/import
+./dev cargo run --quiet --example make_import_fixtures -- ../testdata/import

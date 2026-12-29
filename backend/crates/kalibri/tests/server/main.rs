@@ -12,6 +12,8 @@ mod export;
 mod first_run;
 mod first_run_log;
 mod health;
+mod import;
+mod import_fixtures;
 mod inventories;
 mod invitations;
 mod items;

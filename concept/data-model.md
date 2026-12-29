@@ -444,7 +444,8 @@ which largest remainder avoids.
 
 | Table | Fields | Notes |
 |---|---|---|
-| `import_batches` | `kind`, `file_name`, `created_at`, `summary jsonb`, `undone_at` | Every imported row carries `import_batch_id`, so a batch can be undone |
+| `import_batches` | `file_name`, `file_type` (`xlsx`, `csv`), `summary jsonb` (per sheet its name, kind and counts; the entries created per list), `created_at`, `undone_at` | Every row the import creates (`items`, `categories`, `subcategories`, `manufacturers`, `vendors`, `calibres`; M1.12 adds its tables) carries `import_batch_id` (with `inventory_id` in the foreign key), so a batch can be undone; undo deletes them and keeps the batch with `undone_at` |
+| `import_rows` | `batch_id`, `sheet_kind`, `fingerprint` (32 bytes, HMAC with the `index-v1` key), `occurrence` | One per imported row, for "schon importiert"; the key is (inventory, kind, fingerprint, occurrence), so a row that appears twice is recorded twice. Deleted with the undo of its batch |
 | `audit_log` | `at`, `user_id`, `action`, `target` (text, `kind:id`), `ip`, `details jsonb` | Sign-ins, failed sign-ins, settings, exports, imports, revealing all serial numbers, key events. Never field contents. `ip`: the full client address for 30 days, then its /24 or /48 ([security-and-privacy.md](security-and-privacy.md) 9) |
 | `login_failures` | `username_hash` (SHA-256 of the typed name), `client_network` (IPv4 address or IPv6 /64), `at` | Failed sign-ins for the pauses, kept one day; a row is reserved before the password is checked |
 | `login_known_networks` | `user_id`, `network_hash`, `last_success_at` | Networks an account signed in from, as hashes, kept 90 days: exempt from the account-wide pause |

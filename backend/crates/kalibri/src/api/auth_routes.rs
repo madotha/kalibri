@@ -484,6 +484,8 @@ pub async fn logout(
     )
     .await?;
     tx.commit().await?;
+    // An upload of an import goes with its session.
+    state.imports.forget_session(session_id);
     Ok((
         StatusCode::NO_CONTENT,
         [(header::SET_COOKIE, state.auth.cookie.clear())],

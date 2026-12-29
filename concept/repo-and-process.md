@@ -17,7 +17,10 @@ in screenshots, not in an issue, not in a commit message.
 
 The friend's sample files are analysed outside the repository; his real file never leaves his own instance. The
 import tests use files generated from invented data by a script (`scripts/make-import-fixtures`), with the same
-headers, size and oddities as the real one (box numbers counted per brand and calibre included).
+headers, size and oddities as the real one (box numbers counted per brand and calibre included). Decided in M1.11:
+the files in `testdata/import/` are committed (so a test needs no build step and a change shows in the diff); their
+content is written by `backend/crates/kalibri/tests/server/import_fixtures.rs`, and an API test fails while the
+committed files differ from it. `repo-check.sh` reads CSV files byte-wise, so a Windows-1252 fixture is checked too.
 
 ## 2. Layout
 

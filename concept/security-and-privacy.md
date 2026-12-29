@@ -530,6 +530,36 @@ Decided in M1.10 (export):
 - No new column: the export stores nothing. The JSON leaves out the inventory's name (at first the account's
   display name) and every `inventory_id`.
 
+Decided in M1.11 (import engine):
+
+- Every import route (`POST /api/v1/import/uploads`, `DELETE /import/uploads/{id}`, `POST
+  /import/uploads/{id}/preview`, `/commit`, `GET /import/batches`, `POST /import/batches/{id}/undo`) takes
+  `CurrentInventory`; uploading, preview, commit and undo also take `StepUp` (discarding an upload and the list of
+  batches do not: they reveal or change nothing). Every answer is `no-store`.
+- The file is kept in the server's memory only, never written to disk, the database or the log: an upload belongs
+  to one session and its inventory (another session, even of the same user, gets `404`), one per session (a new
+  one replaces it), at most 4 on the instance (`503 busy` beyond), and goes 30 minutes after its last use, on
+  commit, on discard, on sign-out and when replaced. The cells are wiped (`zeroize`) when it goes. Only one file
+  is read at a time (`503 busy` while another is read). The preview names class A fields only as "has a value",
+  never their content.
+- Limits (8; refused with `422` and the field `file`): the file 10 MiB (`too_large`; the request body of the
+  upload route 14 MiB, as the file comes base64 in JSON, all other routes keep 64 KiB), an XLSX at most 64 MiB
+  unpacked and 1000 zip entries (`unpacked_too_large`), 20 sheets, 20 000 rows over all sheets, 100 columns,
+  200 000 cells, 5000 characters a cell and 8 MiB of text (`too_many_sheets`, `too_many_rows`,
+  `too_many_columns`, `too_many_cells`, `cell_too_long`, `too_much_text`). The type is told by the content (zip
+  with `xl/workbook.xml`: XLSX; old Excel and other binary files: `unsupported_type`; else CSV). A formula cell
+  gives its saved value; nothing is evaluated, and text that starts with `=`, `+`, `-` or `@` stays text.
+- Classes of the new tables and columns: `import_batches.file_name` (as the browser named the file, without its
+  path) and `summary` (sheet names and counts) are **B**; `import_rows.fingerprint` is a keyed hash (HMAC with
+  the `index-v1` key over the row's sheet kind, header names and values; shows only that a row was imported
+  before) and is handled as **C** like `serial_bidx`; `import_rows.sheet_kind`, `occurrence`, `batch_id`,
+  `import_batch_id` on `items`, `categories`, `subcategories`, `manufacturers`, `vendors` and `calibres`, IDs,
+  `inventory_id`, `created_at` and `undone_at` are **C**. Serial numbers are sealed for their row as typed ones.
+- A closed data key refuses the upload with `409 data_key_unavailable` (the fingerprints and the serial numbers
+  need it). After `rotate-data-key` rows imported before are no longer recognised (the index key changed).
+- Audit `import_uploaded` (file type, number of sheets), `data_imported` (file type, kinds of sheets, counts of
+  rows and of new entries per list) and `import_undone` (the counts); never the file name, a cell or a value.
+
 ### 4.4 Instance settings
 
 The account system comes from Gefuel and stays as it is (one user is the normal case; more accounts are not
@@ -624,7 +654,8 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 - Input is validated at the API boundary with length limits; SQL only through `sqlx` with bound parameters.
 - Error messages to the client never contain row contents; server errors carry an ID to find them in the log.
 - The only upload is the import file: size limit, type checked by content, parsed in memory with limits on rows,
-  cells and decompressed size, never written to disk. The app stores no files.
+  cells and decompressed size, never written to disk. The app stores no files. (The limits: 4.3, "Decided in
+  M1.11".)
 - Security headers on every response as in Gefuel (strict CSP with the hash of the one start script, HSTS,
   `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'none'`, `Permissions-Policy` with everything off).
   Decided in M0.6:
@@ -654,7 +685,7 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 |---|---|
 | Sign-ins and failed sign-ins, sign-outs, session ends, step-ups | Passwords, codes, tokens |
 | Changes of sign-in methods, admin actions on accounts, instance settings | |
-| Exports, imports and their undo, "show all serial numbers", recovery kit made and confirmed, data key made, recovered or replaced, key file rotated (M1.1: `data_key_created`, `recovery_kit_created`, `recovery_kit_confirmed`, `data_key_recovered`, `key_file_rotated`, `data_key_replaced`; M1.10: `data_exported` with what, format and whether with sensitive fields) | File contents, field values, keys and codes |
+| Exports, imports and their undo, "show all serial numbers", recovery kit made and confirmed, data key made, recovered or replaced, key file rotated (M1.1: `data_key_created`, `recovery_kit_created`, `recovery_kit_confirmed`, `data_key_recovered`, `key_file_rotated`, `data_key_replaced`; M1.10: `data_exported` with what, format and whether with sensitive fields; M1.11: `import_uploaded`, `data_imported`, `import_undone` with counts only) | File contents, field values, keys and codes |
 | Disposal of an item and its undo, emptying the trash, deleting an inventory (M1.5: `item_disposed` with the kind and whether it changed a disposal, `item_disposal_undone`) | Ordinary edits (the stock ledger is the history of the stock), the buyer and remark of a disposal |
 | Data key rotated (M1.5: `data_key_rotated`, with counts), `/sensitive` refused for its rate limit (`sensitive_rate_limited`, at most once a minute and user) | Single reveals of one item |
 

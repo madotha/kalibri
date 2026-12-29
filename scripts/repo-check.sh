@@ -115,8 +115,9 @@ serials="$( {
   for t in "$tmp"/*.txt; do [ ! -f "$t" ] || printf '%s\n' "$t"; done
 } | while IFS= read -r f; do
   [ -f "$f" ] || continue
+  # Bytes, not characters: a CSV may be in Windows-1252 (as spreadsheet programs write it).
   # shellcheck disable=SC2094
-  awk -v name="${f#"$tmp"/}" '
+  LC_ALL=C awk -v name="${f#"$tmp"/}" '
     function report(v) { printf "%s:%d: %s\n", name, FNR, v }
     function clean(v) { gsub(/^[ \t"\047]+|[ \t"\047\r]+$/, "", v); return v }
     function invented(v) { return v == "" || v == "null" || v ~ /^DEMO-/ }

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO import_rows (inventory_id, batch_id, sheet_kind, fingerprint, occurrence)\n         VALUES ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ad886f71be57b849089e0123cbbfc9c9e6be05930cfd050cbc3fe27fa943efc"
+}

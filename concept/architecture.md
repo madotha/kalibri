@@ -137,7 +137,7 @@ Added in M0.15 ([security-and-privacy.md](security-and-privacy.md) 5):
 | Idempotency | Creating a session takes the `client_id` of its draft; sending it twice creates it once |
 | Concurrency | `version` per row; a stale update is a `409` with the current row |
 | Errors | One error type; field errors by name; no row contents in messages |
-| Import | XLSX read on the server with a read-only parser (`calamine`), in memory, with limits; the wizard's state lives in the browser, the server gets file + mapping and answers preview or result |
+| Import | XLSX read on the server with a read-only parser (`calamine`), in memory, with limits; the server keeps the read file in memory for the wizard (one per session, at most 4, 30 minutes idle; M1.11), the browser keeps the mapping and sends it for preview and commit |
 | Export | CSV and XLSX (`rust_xlsxwriter`, no default features, in memory), JSON; made per request and sent, never stored (M1.10, `src/export/`, `api/export.rs`) |
 | Jobs | In the app process on a timer: trash older than 30 days, ended sessions, audit entries older than 400 days |
 | Admin CLI | `kalibri admin …`: list the accounts, reset a password or second factor, list key slots, rotate keys. Checking and restoring a dump is `kalibri-backup check` and `restore` in the backup image (M0.15), which has the PostgreSQL tools |

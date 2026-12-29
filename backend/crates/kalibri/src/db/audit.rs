@@ -131,6 +131,15 @@ pub enum Action {
     /// An export was made (detail: what, the format, whether with the sensitive fields).
     /// Never a value of the file.
     DataExported,
+    /// An import was committed as a batch (detail: the file type, the kinds of sheets, how
+    /// many rows were imported, skipped and excluded, how many list entries were created).
+    /// Never a value or the file name.
+    DataImported,
+    /// A file was uploaded for an import (detail: its type and how many sheets). Never a value
+    /// or the file name.
+    ImportUploaded,
+    /// An import batch was undone (detail: how many rows went).
+    ImportUndone,
 }
 
 impl Action {
@@ -186,6 +195,9 @@ impl Action {
             Self::ItemDisposalUndone => "item_disposal_undone",
             Self::SensitiveRateLimited => "sensitive_rate_limited",
             Self::DataExported => "data_exported",
+            Self::DataImported => "data_imported",
+            Self::ImportUploaded => "import_uploaded",
+            Self::ImportUndone => "import_undone",
         }
     }
 }

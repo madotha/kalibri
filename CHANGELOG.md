@@ -12,6 +12,13 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Import engine (API only; the pages follow): upload an XLSX or CSV file after confirming the sign-in, see its
+  sheets with the proposed header row and fields, choose for every new maker, vendor, calibre, category and
+  subcategory whether it is created or an existing entry is used, preview every row without writing anything, and
+  import the inventory sheet in one step, all or nothing. Rows imported before are recognised and skipped; an import
+  can be undone as long as nothing of it was changed or used since. The file is kept in memory only, at most 30
+  minutes, and refused beyond clear limits (10 MB, 20 000 rows); formulas are never run. Invented example files with
+  the structure of the old sheets are in `testdata/import/` (`scripts/make-import-fixtures`).
 - Export (start page → Export): the inventory, the ammunition boxes and the bookings as XLSX or CSV with the
   columns of the old sheets, and everything as one JSON file. "Without sensitive fields" is chosen first; with them,
   the serial numbers, private notes, lenders and buyers are in the file. Each export asks to confirm the sign-in

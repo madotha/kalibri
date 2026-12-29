@@ -1485,6 +1485,7 @@ dependencies = [
  "base64 0.22.1",
  "calamine",
  "chrono",
+ "encoding_rs",
  "governor",
  "ipnet",
  "kalibri-calc",
@@ -1510,6 +1511,8 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "uuid",
+ "zeroize",
+ "zip",
 ]
 
 [[package]]

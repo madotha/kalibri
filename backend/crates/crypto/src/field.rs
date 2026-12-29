@@ -286,6 +286,18 @@ impl FieldKeys {
         let normal = normalise_serial(serial);
         (!normal.is_empty()).then(|| keyed_hash(&self.index, &[b"serial", normal.as_bytes()]))
     }
+
+    /// The fingerprint of a row of an imported file (`import_rows.fingerprint`): HMAC-SHA-256
+    /// under `index-v1` over the row's parts, apart from the serial hash by its first part. A
+    /// row may hold a serial number, so it is keyed like one: the database alone cannot be
+    /// searched for a guessed row.
+    #[must_use]
+    pub fn row_fingerprint(&self, parts: &[&[u8]]) -> [u8; 32] {
+        let mut all: Vec<&[u8]> = Vec::with_capacity(parts.len() + 1);
+        all.push(b"import-row");
+        all.extend_from_slice(parts);
+        keyed_hash(&self.index, &all)
+    }
 }
 
 impl fmt::Debug for FieldKeys {
@@ -570,6 +582,36 @@ mod tests {
         assert_ne!(a, keyed_hash(&keys.field, &[b"serial", b"DEMO1234"]));
         assert!(keys.serial_index(" - ").is_none());
         assert_eq!(normalise_serial("ab-c d\u{2212}é").as_str(), "ABCDÉ");
+    }
+
+    #[test]
+    fn a_row_fingerprint_is_keyed_and_apart_from_the_serial_index() {
+        let keys = DataKey::generate().field_keys();
+        let row = keys.row_fingerprint(&[b"items", b"model", b"DEMO1234"]);
+        assert_eq!(
+            row,
+            keys.row_fingerprint(&[b"items", b"model", b"DEMO1234"])
+        );
+        assert_ne!(
+            row,
+            keys.row_fingerprint(&[b"items", b"model", b"DEMO1235"])
+        );
+        // The parts are length-prefixed: moving a boundary changes the hash.
+        assert_ne!(
+            row,
+            keys.row_fingerprint(&[b"items", b"modelDEMO", b"1234"])
+        );
+        assert_ne!(
+            row,
+            DataKey::generate()
+                .field_keys()
+                .row_fingerprint(&[b"items", b"model", b"DEMO1234"])
+        );
+        // A serial number alone never gives its serial index.
+        assert_ne!(
+            keys.row_fingerprint(&[b"DEMO1234"]),
+            keys.serial_index("DEMO1234").unwrap()
+        );
     }
 
     #[test]

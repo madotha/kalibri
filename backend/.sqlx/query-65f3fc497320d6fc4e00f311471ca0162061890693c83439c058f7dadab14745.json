@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO subcategories (inventory_id, category_id, name, name_key, sort,\n                                                import_batch_id)\n                     VALUES ($1, $2, $3, $4, (SELECT coalesce(max(sort) + 1, 0)\n                             FROM subcategories WHERE category_id = $2), $5)\n                     RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subcategories",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "65f3fc497320d6fc4e00f311471ca0162061890693c83439c058f7dadab14745"
+}

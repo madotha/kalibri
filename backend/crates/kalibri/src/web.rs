@@ -37,6 +37,8 @@ pub struct AppState {
     pub oidc: Option<Arc<Oidc>>,
     /// The data key of the field encryption, opened at the first use.
     pub keys: Arc<Keys>,
+    /// Files uploaded for an import, between the requests of the wizard (memory only).
+    pub imports: Arc<crate::import::Uploads>,
 }
 
 impl AppState {
@@ -58,6 +60,7 @@ impl AppState {
             auth: Arc::new(auth),
             oidc,
             keys,
+            imports: Arc::new(crate::import::Uploads::new()),
         }
     }
 }
@@ -132,6 +135,7 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error + Sen
     db::migrate(&pool).await?;
     tracing::info!("database ready, migrations applied");
     let state = AppState::new(config, pool);
+    crate::import::store::start_sweeper(&state.imports);
     let outcome = first_run::ensure_admin(
         &state.pool,
         &state.auth.hasher,

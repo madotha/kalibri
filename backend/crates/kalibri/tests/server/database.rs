@@ -26,6 +26,8 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "calibre_aliases",
             "calibres",
             "categories",
+            "import_batches",
+            "import_rows",
             "instance_settings",
             "inventories",
             "invitations",

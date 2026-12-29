@@ -762,6 +762,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/import/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /import/batches`: the batches of the inventory, newest first, undone ones included. */
+        get: operations["list_import_batches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/batches/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /import/batches/{id}/undo`: deletes exactly the rows the batch created, as long as
+         *     none of them was changed or used since.
+         */
+        post: operations["undo_import_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /import/uploads`: reads a file and keeps it for this session (replacing the session's
+         *     earlier upload), with the proposals for each sheet.
+         */
+        post: operations["upload_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/uploads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * `DELETE /import/uploads/{id}`: wipes the upload now (else it goes 30 minutes after its last
+         *     use, at the commit or at sign-out).
+         */
+        delete: operations["discard_import_upload"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/uploads/{id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /import/uploads/{id}/commit`: the plan of the same choices, written as one batch in one
+         *     transaction; then the upload is wiped.
+         */
+        post: operations["commit_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/uploads/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /import/uploads/{id}/preview`: every row with what the commit would do, the list
+         *     values with what becomes of them. Writes nothing.
+         */
+        post: operations["preview_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{id}": {
         parameters: {
             query?: never;
@@ -1834,6 +1951,26 @@ export interface components {
         AuthorizationRedirect: {
             authorization_url: string;
         };
+        /** @description An import batch. */
+        Batch: {
+            /** Format: date-time */
+            created_at: string;
+            file_name: string;
+            file_type: components["schemas"]["FileType"];
+            /** Format: uuid */
+            id: string;
+            summary: components["schemas"]["BatchSummary"];
+            /**
+             * Format: date-time
+             * @description When it was undone; its rows are gone then.
+             */
+            undone_at?: string | null;
+        };
+        /** @description What a batch did. */
+        BatchSummary: {
+            created: components["schemas"]["Created"];
+            sheets: components["schemas"]["SheetSummary"][];
+        };
         /** @description A box with its ledger. */
         BoxDetail: {
             box: components["schemas"]["AmmoBox"];
@@ -1955,6 +2092,14 @@ export interface components {
          * @enum {string}
          */
         ColorMode: "system" | "light" | "dark";
+        ColumnRequest: {
+            /**
+             * Format: int32
+             * @description From 0 (A is 0).
+             */
+            column: number;
+            field: components["schemas"]["Field"];
+        };
         /** @enum {string} */
         Condition: "new" | "used";
         /** @description One box of a stock count: what the page showed and what is really in it. */
@@ -1975,6 +2120,39 @@ export interface components {
              *     list can be told apart. Only admins see it.
              */
             note?: string | null;
+        };
+        /** @description Rows a batch created, per table. */
+        Created: {
+            /**
+             * Format: int64
+             * @default 0
+             */
+            calibres: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            categories: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            items: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            manufacturers: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            subcategories: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            vendors: number;
         };
         /**
          * @description A new invitation. The link is shown this once: only a hash of its token
@@ -2221,20 +2399,45 @@ export interface components {
             /** Format: uuid */
             vendor_id?: string | null;
         };
+        /**
+         * @description A field a column can be mapped to. A column mapped to nothing is skipped.
+         * @enum {string}
+         */
+        Field: "category" | "subcategory" | "manufacturer" | "model" | "calibre" | "serial_number" | "description" | "remark" | "label" | "quantity" | "list_price" | "paid_price" | "purchase_date" | "vendor" | "url" | "article_no";
         /** @description A rejected field in a validation error. */
         FieldError: {
             code: string;
             field: string;
         };
+        /**
+         * @description How the file was recognised (by its content; the name does not count).
+         * @enum {string}
+         */
+        FileType: "xlsx" | "csv";
         /** @description Everything as one JSON file. */
         FullExport: {
             /** @description With the class A values of the items in clear. `false` if left out. */
             sensitive?: boolean;
         };
+        /** @description A column of the header row. */
+        HeaderInfo: {
+            /**
+             * Format: int32
+             * @description From 0 (A is 0).
+             */
+            column: number;
+            field?: components["schemas"]["Field"] | null;
+            header: string;
+        };
         Health: {
             /** @description Always `ok`. */
             status: string;
         };
+        /**
+         * @description A list an import resolves values in.
+         * @enum {string}
+         */
+        ImportList: "category" | "subcategory" | "manufacturer" | "vendor" | "calibre";
         /** @description The instance settings (admins only). */
         InstanceSettings: {
             /** @description Language for people who have not picked one (`de` or `en`). */
@@ -2579,11 +2782,54 @@ export interface components {
             /** Format: date-time */
             linked_at: string;
         };
+        /** @enum {string} */
+        ListAction: "use_existing" | "create";
+        /** @description What to do with one value of a list. */
+        ListChoice: {
+            category_kind?: components["schemas"]["ItemKind"] | null;
+            /** @description The value's `key` from the preview. */
+            key: string;
+            list: components["schemas"]["ImportList"];
+            /** @description For a subcategory: the `parent_key` from the preview (its category). */
+            parent_key?: string | null;
+            /**
+             * Format: uuid
+             * @description Use this entry of the list instead (of this inventory; for a subcategory one of its
+             *     category). Left out: the entry with the same key, else a new one.
+             */
+            use_id?: string | null;
+            vendor_kind?: components["schemas"]["VendorKind"] | null;
+        };
+        /** @description An entry of a list as it is. */
+        ListEntry: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         /**
          * @description Which list a delete or a merge is about.
          * @enum {string}
          */
         ListName: "categories" | "subcategories" | "manufacturers" | "vendors" | "calibres";
+        /** @description A value of a list named by rows to import, and what the commit does with it. */
+        ListValue: {
+            action: components["schemas"]["ListAction"];
+            category_kind?: components["schemas"]["ItemKind"] | null;
+            existing?: components["schemas"]["ListEntry"] | null;
+            /** @description The name key (lower case, letters and digits): "GLOCK" and "Glock" are one value. */
+            key: string;
+            list: components["schemas"]["ImportList"];
+            /** @description As written in the first row that names it. */
+            name: string;
+            /** @description For a subcategory: the key of its category. */
+            parent_key?: string | null;
+            /**
+             * Format: int32
+             * @description Rows to import that name it.
+             */
+            rows: number;
+            vendor_kind?: components["schemas"]["VendorKind"] | null;
+        };
         /** @description All lists of an inventory, hidden entries included. */
         Lists: {
             calibres: components["schemas"]["Calibre"][];
@@ -2772,6 +3018,21 @@ export interface components {
          * @enum {string}
          */
         PasswordLoginMode: "all" | "break_glass";
+        /** @description The choices of the wizard, the same for the preview and the commit. */
+        PlanRequest: {
+            /** @description Choices for list values; a value without one takes the proposal of the preview. */
+            lists?: components["schemas"]["ListChoice"][];
+            /** @description The sheets to import; the others are skipped. */
+            sheets: components["schemas"]["SheetRequest"][];
+        };
+        /** @description What a commit would do; nothing is written for it. */
+        Preview: {
+            counts: components["schemas"]["RowCounts"];
+            lists: components["schemas"]["ListValue"][];
+            /** @description Whether the commit would run: no row to import has an error, and there is one to import. */
+            ready: boolean;
+            sheets: components["schemas"]["SheetPreview"][];
+        };
         /**
          * @description The shape of every error answer, for the `OpenAPI` document. The answers
          *     themselves are built from [`ApiError`].
@@ -2930,6 +3191,39 @@ export interface components {
             /** @enum {string} */
             state: "unreadable";
         };
+        RowCounts: {
+            /** Format: int32 */
+            errors: number;
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            imported_before: number;
+            /** Format: int32 */
+            new: number;
+            /**
+             * Format: int32
+             * @description Rows with a warning (new rows only).
+             */
+            warnings: number;
+        };
+        /** @description One row of the preview. */
+        RowPreview: {
+            problems: components["schemas"]["Problem"][];
+            /**
+             * Format: int32
+             * @description From 1, as in the spreadsheet program.
+             */
+            row: number;
+            /** @description Class A fields that have a value (only that they have one). */
+            sensitive: components["schemas"]["Field"][];
+            status: components["schemas"]["RowStatus"];
+            /** @description The mapped values as in the file, by field; never a class A value. */
+            values: {
+                [key: string]: string;
+            };
+        };
+        /** @enum {string} */
+        RowStatus: "new" | "imported_before" | "excluded" | "error";
         /** @description The password was right; the sign-in needs the second factor next. */
         SecondFactorRequired: {
             /** @description The factor to send to `POST /auth/totp`: always `totp`. */
@@ -2966,6 +3260,75 @@ export interface components {
         };
         SetDisabled: {
             disabled: boolean;
+        };
+        /** @enum {string} */
+        Severity: "error" | "warning";
+        /** @description A sheet of the upload, with the proposals of the wizard. */
+        SheetInfo: {
+            /**
+             * Format: int32
+             * @description Columns up to the last one with a value.
+             */
+            columns: number;
+            /**
+             * Format: int32
+             * @description The proposed header row, from 1; `null` for an empty sheet.
+             */
+            header_row?: number | null;
+            headers: components["schemas"]["HeaderInfo"][];
+            kind?: components["schemas"]["SheetKind"] | null;
+            name: string;
+            /**
+             * Format: int32
+             * @description Rows up to the last one with a value.
+             */
+            rows: number;
+            /**
+             * Format: int32
+             * @description From 0, the order of the file.
+             */
+            sheet: number;
+        };
+        /**
+         * @description What a sheet holds. M1.11 imports items; the other sheets of the old file (Munition,
+         *     Schiessdaten, Abrechnung) are recognised by name and skipped until their step.
+         * @enum {string}
+         */
+        SheetKind: "items";
+        SheetPreview: {
+            counts: components["schemas"]["RowCounts"];
+            kind: components["schemas"]["SheetKind"];
+            name: string;
+            rows: components["schemas"]["RowPreview"][];
+            /** Format: int32 */
+            sheet: number;
+        };
+        /** @description One sheet to import. */
+        SheetRequest: {
+            /** @description The columns to import, each with its field; a column not named is skipped. */
+            columns: components["schemas"]["ColumnRequest"][];
+            /** @description Rows (numbered from 1) not to import. */
+            exclude_rows?: number[];
+            /**
+             * Format: int32
+             * @description The row of the headers, from 1 as in the spreadsheet program; the rows below it are
+             *     imported.
+             */
+            header_row: number;
+            /** @description Rows (numbered from 1) imported before that are to be imported again. */
+            import_again_rows?: number[];
+            kind: components["schemas"]["SheetKind"];
+            /**
+             * Format: int32
+             * @description The sheet's position in the upload, from 0.
+             */
+            sheet: number;
+        };
+        /** @description One sheet of a batch. */
+        SheetSummary: {
+            counts: components["schemas"]["RowCounts"];
+            kind: components["schemas"]["SheetKind"];
+            name: string;
         };
         /**
          * @description What the sign-in page offers. Public: the page needs it before anyone is
@@ -3175,6 +3538,29 @@ export interface components {
             url?: string | null;
             /** Format: int32 */
             version: number;
+        };
+        /** @description An upload kept for the session. */
+        UploadInfo: {
+            file_name: string;
+            file_type: components["schemas"]["FileType"];
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Seconds the upload stays after its last use.
+             */
+            idle_seconds: number;
+            sheets: components["schemas"]["SheetInfo"][];
+        };
+        /** @description A file to import. */
+        UploadRequest: {
+            /**
+             * Format: byte
+             * @description The file (`.xlsx` or `.csv`) in base64. Its type is recognised by its content.
+             */
+            content: string;
+            /** @description The file's name, for the list of batches; a path before it is dropped. */
+            file_name: string;
         };
         UserPage: {
             /** @description Pass as `after` for the next page; `null` on the last page. */
@@ -5310,6 +5696,355 @@ export interface operations {
             };
             /** @description `unavailable`: the database is not reachable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_import_batches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The batches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"][];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undo_import_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Batch ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The batch, undone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `already_undone`; `batch_changed`: a row of the batch was changed, deleted or merged, or is used by a row outside it (nothing was undone) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The upload with its sheets and the proposals */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadInfo"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `payload_too_large`: the body is above 14 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `file_name`: `required`, `too_long`, `invalid`; `content`: `invalid` (not base64); `file`: `empty`, `too_large` (above 10 MiB), `unsupported_type` (not XLSX or CSV text, also `.xls`), `unreadable`, `unpacked_too_large` (above 64 MiB unpacked), `too_many_sheets` (20), `too_many_rows` (20 000 in all sheets), `too_many_columns` (100), `too_many_cells` (200 000), `cell_too_long` (5000 characters), `too_much_text` (8 MiB) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `busy`: another file is being read, or the server keeps as many uploads as it takes; try again later */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discard_import_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Upload ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no such upload of this session (also after it went) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    commit_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Upload ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            /** @description The batch */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: as for the preview */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description As for the preview; `rows`: `errors` (a row to import has an error: see the preview), `nothing_to_import` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Upload ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            /** @description The preview; `ready` says whether the commit would run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

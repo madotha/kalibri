@@ -2584,6 +2584,436 @@
         }
       }
     },
+    "/api/v1/import/batches": {
+      "get": {
+        "tags": [
+          "import"
+        ],
+        "summary": "`GET /import/batches`: the batches of the inventory, newest first, undone ones included.",
+        "operationId": "list_import_batches",
+        "responses": {
+          "200": {
+            "description": "The batches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Batch"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/import/batches/{id}/undo": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "`POST /import/batches/{id}/undo`: deletes exactly the rows the batch created, as long as\nnone of them was changed or used since.",
+        "operationId": "undo_import_batch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Batch ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The batch, undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_undone`; `batch_changed`: a row of the batch was changed, deleted or merged, or is used by a row outside it (nothing was undone)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/import/uploads": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "`POST /import/uploads`: reads a file and keeps it for this session (replacing the session's\nearlier upload), with the proposals for each sheet.",
+        "operationId": "upload_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The upload with its sheets and the proposals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`: the body is above 14 MiB",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`file_name`: `required`, `too_long`, `invalid`; `content`: `invalid` (not base64); `file`: `empty`, `too_large` (above 10 MiB), `unsupported_type` (not XLSX or CSV text, also `.xls`), `unreadable`, `unpacked_too_large` (above 64 MiB unpacked), `too_many_sheets` (20), `too_many_rows` (20 000 in all sheets), `too_many_columns` (100), `too_many_cells` (200 000), `cell_too_long` (5000 characters), `too_much_text` (8 MiB)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`busy`: another file is being read, or the server keeps as many uploads as it takes; try again later",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/import/uploads/{id}": {
+      "delete": {
+        "tags": [
+          "import"
+        ],
+        "summary": "`DELETE /import/uploads/{id}`: wipes the upload now (else it goes 30 minutes after its last\nuse, at the commit or at sign-out).",
+        "operationId": "discard_import_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Upload ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such upload of this session (also after it went)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/import/uploads/{id}/commit": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "`POST /import/uploads/{id}/commit`: the plan of the same choices, written as one batch in one\ntransaction; then the upload is wiped.",
+        "operationId": "commit_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Upload ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: as for the preview",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "As for the preview; `rows`: `errors` (a row to import has an error: see the preview), `nothing_to_import`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/import/uploads/{id}/preview": {
+      "post": {
+        "tags": [
+          "import"
+        ],
+        "summary": "`POST /import/uploads/{id}/preview`: every row with what the commit would do, the list\nvalues with what becomes of them. Writes nothing.",
+        "operationId": "preview_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Upload ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The preview; `ready` says whether the commit would run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inventories/{id}": {
       "get": {
         "tags": [
@@ -6107,6 +6537,63 @@
           }
         }
       },
+      "Batch": {
+        "type": "object",
+        "description": "An import batch.",
+        "required": [
+          "id",
+          "file_name",
+          "file_type",
+          "created_at",
+          "summary"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_type": {
+            "$ref": "#/components/schemas/FileType"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/BatchSummary"
+          },
+          "undone_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was undone; its rows are gone then."
+          }
+        }
+      },
+      "BatchSummary": {
+        "type": "object",
+        "description": "What a batch did.",
+        "required": [
+          "sheets",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "$ref": "#/components/schemas/Created"
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SheetSummary"
+            }
+          }
+        }
+      },
       "BoxDetail": {
         "type": "object",
         "description": "A box with its ledger.",
@@ -6393,6 +6880,25 @@
           "dark"
         ]
       },
+      "ColumnRequest": {
+        "type": "object",
+        "required": [
+          "column",
+          "field"
+        ],
+        "properties": {
+          "column": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 0 (A is 0).",
+            "minimum": 0
+          },
+          "field": {
+            "$ref": "#/components/schemas/Field"
+          }
+        },
+        "additionalProperties": false
+      },
       "Condition": {
         "type": "string",
         "enum": [
@@ -6437,6 +6943,42 @@
           }
         },
         "additionalProperties": false
+      },
+      "Created": {
+        "type": "object",
+        "description": "Rows a batch created, per table.",
+        "properties": {
+          "calibres": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "categories": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "manufacturers": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "subcategories": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "vendors": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          }
+        }
       },
       "CreatedInvitation": {
         "type": "object",
@@ -7175,6 +7717,28 @@
           }
         }
       },
+      "Field": {
+        "type": "string",
+        "description": "A field a column can be mapped to. A column mapped to nothing is skipped.",
+        "enum": [
+          "category",
+          "subcategory",
+          "manufacturer",
+          "model",
+          "calibre",
+          "serial_number",
+          "description",
+          "remark",
+          "label",
+          "quantity",
+          "list_price",
+          "paid_price",
+          "purchase_date",
+          "vendor",
+          "url",
+          "article_no"
+        ]
+      },
       "FieldError": {
         "type": "object",
         "description": "A rejected field in a validation error.",
@@ -7191,6 +7755,14 @@
           }
         }
       },
+      "FileType": {
+        "type": "string",
+        "description": "How the file was recognised (by its content; the name does not count).",
+        "enum": [
+          "xlsx",
+          "csv"
+        ]
+      },
       "FullExport": {
         "type": "object",
         "description": "Everything as one JSON file.",
@@ -7201,6 +7773,36 @@
           }
         },
         "additionalProperties": false
+      },
+      "HeaderInfo": {
+        "type": "object",
+        "description": "A column of the header row.",
+        "required": [
+          "column",
+          "header"
+        ],
+        "properties": {
+          "column": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 0 (A is 0).",
+            "minimum": 0
+          },
+          "field": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Field",
+                "description": "The field proposed for it (for the proposed kind)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "header": {
+            "type": "string"
+          }
+        }
       },
       "Health": {
         "type": "object",
@@ -7213,6 +7815,17 @@
             "description": "Always `ok`."
           }
         }
+      },
+      "ImportList": {
+        "type": "string",
+        "description": "A list an import resolves values in.",
+        "enum": [
+          "category",
+          "subcategory",
+          "manufacturer",
+          "vendor",
+          "calibre"
+        ]
       },
       "InstanceSettings": {
         "type": "object",
@@ -8063,6 +8676,85 @@
           }
         }
       },
+      "ListAction": {
+        "type": "string",
+        "enum": [
+          "use_existing",
+          "create"
+        ]
+      },
+      "ListChoice": {
+        "type": "object",
+        "description": "What to do with one value of a list.",
+        "required": [
+          "list",
+          "key"
+        ],
+        "properties": {
+          "category_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemKind",
+                "description": "For a new category: its kind (else `shooting` when one of its rows has a calibre, else\n`other`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "The value's `key` from the preview."
+          },
+          "list": {
+            "$ref": "#/components/schemas/ImportList"
+          },
+          "parent_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a subcategory: the `parent_key` from the preview (its category)."
+          },
+          "use_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Use this entry of the list instead (of this inventory; for a subcategory one of its\ncategory). Left out: the entry with the same key, else a new one."
+          },
+          "vendor_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VendorKind",
+                "description": "For a new vendor: its kind (else `shop`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListEntry": {
+        "type": "object",
+        "description": "An entry of a list as it is.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ListName": {
         "type": "string",
         "description": "Which list a delete or a merge is about.",
@@ -8073,6 +8765,79 @@
           "vendors",
           "calibres"
         ]
+      },
+      "ListValue": {
+        "type": "object",
+        "description": "A value of a list named by rows to import, and what the commit does with it.",
+        "required": [
+          "list",
+          "key",
+          "name",
+          "rows",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ListAction"
+          },
+          "category_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemKind",
+                "description": "For a new category: the kind it gets."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "existing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListEntry",
+                "description": "The entry used, for `use_existing`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "The name key (lower case, letters and digits): \"GLOCK\" and \"Glock\" are one value."
+          },
+          "list": {
+            "$ref": "#/components/schemas/ImportList"
+          },
+          "name": {
+            "type": "string",
+            "description": "As written in the first row that names it."
+          },
+          "parent_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a subcategory: the key of its category."
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows to import that name it.",
+            "minimum": 0
+          },
+          "vendor_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VendorKind",
+                "description": "For a new vendor: the kind it gets."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "Lists": {
         "type": "object",
@@ -8565,6 +9330,61 @@
           "break_glass"
         ]
       },
+      "PlanRequest": {
+        "type": "object",
+        "description": "The choices of the wizard, the same for the preview and the commit.",
+        "required": [
+          "sheets"
+        ],
+        "properties": {
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListChoice"
+            },
+            "description": "Choices for list values; a value without one takes the proposal of the preview."
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SheetRequest"
+            },
+            "description": "The sheets to import; the others are skipped."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Preview": {
+        "type": "object",
+        "description": "What a commit would do; nothing is written for it.",
+        "required": [
+          "sheets",
+          "lists",
+          "counts",
+          "ready"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RowCounts"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListValue"
+            }
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Whether the commit would run: no row to import has an error, and there is one to import."
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SheetPreview"
+            }
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "description": "The shape of every error answer, for the `OpenAPI` document. The answers\nthemselves are built from [`ApiError`].",
@@ -8942,6 +9762,98 @@
         ],
         "description": "A class A value as `GET …/sensitive` shows it."
       },
+      "RowCounts": {
+        "type": "object",
+        "required": [
+          "new",
+          "imported_before",
+          "excluded",
+          "errors",
+          "warnings"
+        ],
+        "properties": {
+          "errors": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "imported_before": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "new": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "warnings": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows with a warning (new rows only).",
+            "minimum": 0
+          }
+        }
+      },
+      "RowPreview": {
+        "type": "object",
+        "description": "One row of the preview.",
+        "required": [
+          "row",
+          "status",
+          "values",
+          "sensitive",
+          "problems"
+        ],
+        "properties": {
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1, as in the spreadsheet program.",
+            "minimum": 0
+          },
+          "sensitive": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            },
+            "description": "Class A fields that have a value (only that they have one)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RowStatus"
+          },
+          "values": {
+            "type": "object",
+            "description": "The mapped values as in the file, by field; never a class A value.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RowStatus": {
+        "type": "string",
+        "enum": [
+          "new",
+          "imported_before",
+          "excluded",
+          "error"
+        ]
+      },
       "SecondFactorRequired": {
         "type": "object",
         "description": "The password was right; the sign-in needs the second factor next.",
@@ -9059,6 +9971,185 @@
           }
         },
         "additionalProperties": false
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warning"
+        ]
+      },
+      "SheetInfo": {
+        "type": "object",
+        "description": "A sheet of the upload, with the proposals of the wizard.",
+        "required": [
+          "sheet",
+          "name",
+          "rows",
+          "columns",
+          "headers"
+        ],
+        "properties": {
+          "columns": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Columns up to the last one with a value.",
+            "minimum": 0
+          },
+          "header_row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The proposed header row, from 1; `null` for an empty sheet.",
+            "minimum": 0
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeaderInfo"
+            }
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SheetKind",
+                "description": "The proposed kind; `null`: skip it (unknown, or a sheet of a later step)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows up to the last one with a value.",
+            "minimum": 0
+          },
+          "sheet": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 0, the order of the file.",
+            "minimum": 0
+          }
+        }
+      },
+      "SheetKind": {
+        "type": "string",
+        "description": "What a sheet holds. M1.11 imports items; the other sheets of the old file (Munition,\nSchiessdaten, Abrechnung) are recognised by name and skipped until their step.",
+        "enum": [
+          "items"
+        ]
+      },
+      "SheetPreview": {
+        "type": "object",
+        "required": [
+          "sheet",
+          "name",
+          "kind",
+          "counts",
+          "rows"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RowCounts"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SheetKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowPreview"
+            }
+          },
+          "sheet": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SheetRequest": {
+        "type": "object",
+        "description": "One sheet to import.",
+        "required": [
+          "sheet",
+          "kind",
+          "header_row",
+          "columns"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnRequest"
+            },
+            "description": "The columns to import, each with its field; a column not named is skipped."
+          },
+          "exclude_rows": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Rows (numbered from 1) not to import."
+          },
+          "header_row": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The row of the headers, from 1 as in the spreadsheet program; the rows below it are\nimported.",
+            "minimum": 0
+          },
+          "import_again_rows": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Rows (numbered from 1) imported before that are to be imported again."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SheetKind"
+          },
+          "sheet": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The sheet's position in the upload, from 0.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SheetSummary": {
+        "type": "object",
+        "description": "One sheet of a batch.",
+        "required": [
+          "name",
+          "kind",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RowCounts"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SheetKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "SignInOptions": {
         "type": "object",
@@ -9551,6 +10642,61 @@
         },
         "additionalProperties": false
       },
+      "UploadInfo": {
+        "type": "object",
+        "description": "An upload kept for the session.",
+        "required": [
+          "id",
+          "file_name",
+          "file_type",
+          "idle_seconds",
+          "sheets"
+        ],
+        "properties": {
+          "file_name": {
+            "type": "string"
+          },
+          "file_type": {
+            "$ref": "#/components/schemas/FileType"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idle_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds the upload stays after its last use.",
+            "minimum": 0
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SheetInfo"
+            }
+          }
+        }
+      },
+      "UploadRequest": {
+        "type": "object",
+        "description": "A file to import.",
+        "required": [
+          "file_name",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "format": "byte",
+            "description": "The file (`.xlsx` or `.csv`) in base64. Its type is recognised by its content."
+          },
+          "file_name": {
+            "type": "string",
+            "description": "The file's name, for the list of batches; a path before it is dropped."
+          }
+        },
+        "additionalProperties": false
+      },
       "UserPage": {
         "type": "object",
         "required": [
@@ -9654,6 +10800,10 @@
     {
       "name": "export",
       "description": "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"
+    },
+    {
+      "name": "import",
+      "description": "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"
     },
     {
       "name": "lists",

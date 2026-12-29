@@ -1,0 +1,41 @@
+Art;Unterklasse;Hersteller;Modell;Kaliber;Seriennummer;Beschreibung;Kaufdatum;Preis;Kaufort;Link
+Schusswaffe;Pistole;Muster Arms;P 10;9mm Para;DEMO-0001;mit 3x Magazin;12.04.2019;890.00;Musterwaffen AG;https://musterwaffen.example/p10
+Schusswaffe;Pistole;MUSTER ARMS;P 10 Compact;9mm Luger;DEMO-0002;;03.06.2021;920.00;Musterwaffen AG;
+Schusswaffe;Gewehr;Beispiel Werke;Repetierer 308;.308 Win;DEMO-0003;mit Zielfernrohr 3-9x40;30.09.2018;1'850.00;Waffen Muster GmbH;https://waffen-muster.example/r308
+Schusswaffe;Schalldämpfer;Beispiel Werke;SD 30;.308 Win;DEMO-0004;Gewinde M15x1, passt auf Repetierer 308;15.01.2020;640.00;Waffen Muster GmbH;
+Schusswaffe;Armbrust;Demo Bows;Recurve 175;;DEMO-0000;;20.05.2016;420.00;Musterwaffen AG;
+Schusswaffe;Armbrustpistole;Demo Bows;Mini 80;;DEMO-0000;;20.05.2016;89.90;Musterwaffen AG;
+Schusswaffe;Flinte;Beispiel Werke;Bockflinte 12;12/76;DEMO-0005;mit Lederetui;02.11.2017;1'490.00;Waffen Muster GmbH;https://waffen-muster.example/bf12
+Schusswaffe;Revolver;Muster Arms;R 6;.357 Magnum;DEMO-0006;;01.05.2031;1'100.00;Musterwaffen AG;
+Schusswaffe;Pistole;Demo Defense;Sport 22;.22 LR;;=Geschenk von Person 1;08.08.2015;;Schützenverein Beispiel;
+Schusswaffe;Gewehr;Demo Defense;Kleinkaliber 22;.22 LR;DEMO-0007;+ Riemen und Koffer;09.03.2014;680.50;Schützenverein Beispiel;
+Schusswaffe;Gewehr;Beispiel Werke;Jagd 65;6.5x55 SE;DEMO-0008;;01.10.2022;2'120.00;Waffen Muster GmbH;https://waffen-muster.example/j65
+Schusswaffe;Pistole;Muster Arms;P 12;9mm Luger;DEMO-0000;;;;;
+Messer;Taschenmesser;Nordmesser Beispiel;Klapp 10;;;;18.05.2014;;Waffen Muster GmbH;https://musterwaffen.example/messer
+Messer;Fixed Blade;Nordmesser Beispiel;Bushcraft 11;;;mit Lederetui;22.07.2018;291.60;Musterwaffen AG;
+Messer;Taschenmesser;Nordmesser Beispiel;Klapp 12;;;Geschenk;03.04.2019;39.70;Musterwaffen AG;
+Messer;Taschenmesser;Nordmesser Beispiel;Klapp 13;;;;27.02.2017;59.70;Waffen Muster GmbH;
+Messer;Fixed Blade;Klinge Demo;Jagdmesser 14;;;;14.01.2017;42.10;Musterwaffen AG;https://musterwaffen.example/messer
+Messer;Fixed Blade;Klinge Demo;Jagdmesser 15;;;mit Lederetui;14.07.2014;;Musterwaffen AG;
+Messer;Taschenmesser;Nordmesser Beispiel;Klapp 16;;;Geschenk;06.01.2019;109.50;Waffen Muster GmbH;
+Messer;Fixed Blade;Nordmesser Beispiel;Bushcraft 17;;;;22.03.2020;94.60;Musterwaffen AG;
+Messer;Taschenmesser;Klinge Demo;Offizier 18;;;;06.03.2019;83.80;Musterwaffen AG;https://musterwaffen.example/messer
+Messer;Taschenmesser;Nordmesser Beispiel;Klapp 19;;;mit Lederetui;13.03.2019;286.70;Waffen Muster GmbH;
+Messer;Fixed Blade;Klinge Demo;Jagdmesser 20;;;Geschenk;03.11.2016;;Musterwaffen AG;
+Messer;Fixed Blade;Nordmesser Beispiel;Bushcraft 21;;;;15.02.2024;282.20;Musterwaffen AG;
+Messer;Fixed Blade;Nordmesser Beispiel;Bushcraft 22;;;;13.10.2021;164.60;Waffen Muster GmbH;https://musterwaffen.example/messer
+Messer;Taschenmesser;Klinge Demo;Offizier 23;;;mit Lederetui;12.11.2019;139.30;Musterwaffen AG;
+Messer;Taschenmesser;Nordmesser Beispiel;Klapp 24;;;Geschenk;26.08.2014;87.30;Musterwaffen AG;
+Messer;Fixed Blade;Nordmesser Beispiel;Bushcraft 25;;;;27.07.2015;;Waffen Muster GmbH;
+Werkzeug;Multitool;Demo Tools;Zange 100;;;;02.05.2023;195.41;Musterwaffen AG;
+Werkzeug;Multitool;Werkzeug Muster;Multi 101;;;;13.07.2012;97.76;Musterwaffen AG;
+Werkzeug;Multitool;Werkzeug Muster;Multi 102;;;;15.03.2023;72.60;Musterwaffen AG;
+Werkzeug;Multitool;Werkzeug Muster;Multi 103;;;;20.11.2018;180.51;Musterwaffen AG;
+Werkzeug;Multitool;Werkzeug Muster;Multi 104;;;;25.07.2021;180.28;Musterwaffen AG;
+Werkzeug;Multitool;Demo Tools;Zange 105;;;;28.06.2019;179.67;Musterwaffen AG;
+Schusswaffe;Gewehr;Beispiel Werke;Repetierer 20;.308 Win;DEMO-0010;;05.11.2021;1'391.00;Musterwaffen AG;
+Schusswaffe;Revolver;Muster Arms;R 21;.357 Magnum;DEMO-0011;;07.12.2022;1'169.00;Waffen Muster GmbH;
+Schusswaffe;Revolver;Muster Arms;R 22;.357 Magnum;DEMO-0012;3x Magazin;01.11.2014;1'470.00;Musterwaffen AG;
+Schusswaffe;Pistole;Demo Defense;Sport 23;.22 LR;DEMO-0013;;07.02.2018;626.00;Waffen Muster GmbH;
+Schusswaffe;Gewehr;Beispiel Werke;Repetierer 24;.308 Win;DEMO-0014;;16.11.2020;1'478.00;Musterwaffen AG;
+Schusswaffe;Pistole;Muster Arms;P 25;9mm Luger;DEMO-0015;;04.07.2018;1'778.00;Waffen Muster GmbH;

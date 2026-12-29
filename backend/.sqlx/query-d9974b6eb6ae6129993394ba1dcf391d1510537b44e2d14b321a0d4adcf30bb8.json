@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO item_calibres (inventory_id, item_id, calibre_id, is_primary)\n             VALUES ($1, $2, $3, true)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d9974b6eb6ae6129993394ba1dcf391d1510537b44e2d14b321a0d4adcf30bb8"
+}

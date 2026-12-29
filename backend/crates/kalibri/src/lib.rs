@@ -12,6 +12,7 @@ pub mod error;
 pub mod export;
 pub mod first_run;
 pub mod healthcheck;
+pub mod import;
 pub mod keys;
 pub mod lists;
 pub mod logging;

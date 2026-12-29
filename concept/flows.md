@@ -256,6 +256,30 @@ skipped by default.
 
 The settlement sheets are not imported; they stay in Excel.
 
+Built in M1.11 (the engine; the rules of Munition come in M1.12, the pages in M1.13, Schiessdaten in M2.7):
+
+- The API (`/api/v1/import`, the upload, preview and commit after the step-up): upload the file (`.xlsx`, or a
+  `.csv` with `;`, `,` or tab, UTF-8 or Windows-1252), which answers the sheets with the proposed header row
+  (the row with most known headers within the first 20), kind and fields; then preview and commit with the same
+  plan: per sheet its kind, header row, columns and the rows to leave out or to import again, and per list
+  value the choice "use this entry" or "create" (with the kind of a new category or vendor). The preview shows
+  every row with its status (new, schon importiert, left out, error), its values (serial numbers only as "has a
+  value") and its problems, and every list value with what the commit does with it. A row with an error blocks the
+  commit until it is left out.
+- The sheet kind of M1.11 is Inventar, with the checks of a typed item; Munition, Schiessdaten and the settlement
+  sheets are recognised by name and proposed as "überspringen". Columns without a field are skipped; Bemerkung and
+  unknown columns mapped to the remark are added to the description as "Header: value".
+- Lists: a value is matched by its key (a calibre also by its aliases, a subcategory within its category); every
+  value without a match is proposed as new, spelled as in its first row. The lists of a new inventory are seeded at
+  the upload, so the preview writes nothing at all.
+- "Schon importiert": a row whose fingerprint (kind, header names and values, independent of the order of the
+  columns and the spelling of the headers) is that of a row of an earlier batch not undone. A file with the same
+  row twice imports it twice once; a third copy later is new.
+- Undo is refused (`batch_changed`) when a row of the batch was changed since (also into the trash and back), is
+  gone, or is used by a row outside the batch (an item typed by hand with an imported maker, or a later batch). A
+  later batch that uses entries of an earlier one is undone first.
+- Limits: [security-and-privacy.md](security-and-privacy.md) 4.3, "Decided in M1.11".
+
 ## 7. Export (R-40)
 
 Mehr → Export, after a step-up sign-in. Every export is an audit entry.

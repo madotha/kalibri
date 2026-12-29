@@ -1,0 +1,1045 @@
+//! The plan of an import: what the preview shows and what the commit writes, made by one
+//! function from the upload, the user's choices and the inventory as it is ([`Context`]).
+//!
+//! 1. The choices are checked: sheets, header rows, columns, required fields (`422`).
+//! 2. Every row with a value below the header row is read by its kind's `parse`. A row the user
+//!    excluded, or one that a batch imported before ([`super::fingerprint`]; unless the user
+//!    asks to import it again), is shown but not imported and has no problems.
+//! 3. The list values of the rows to import are resolved: an entry with the same name key
+//!    (calibres: also an alias), an entry the user chose instead (`use_id`), else a new entry
+//!    with the first spelling in the file.
+//! 4. The kind's `check` adds the rules across rows and against the inventory.
+//! 5. A row with an error blocks the commit (`ready` is false) until it is fixed in the file or
+//!    excluded. Warnings do not block.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use kalibri_crypto::FieldKeys;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::{Field, SheetKind, fingerprint, items, store::Upload};
+use crate::{
+    db::lists::{ItemKind, VendorKind},
+    error::{ApiError, FieldError},
+};
+
+/// The choices of the wizard, the same for the preview and the commit.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlanRequest {
+    /// The sheets to import; the others are skipped.
+    pub sheets: Vec<SheetRequest>,
+    /// Choices for list values; a value without one takes the proposal of the preview.
+    #[serde(default)]
+    pub lists: Vec<ListChoice>,
+}
+
+/// One sheet to import.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SheetRequest {
+    /// The sheet's position in the upload, from 0.
+    pub sheet: u32,
+    pub kind: SheetKind,
+    /// The row of the headers, from 1 as in the spreadsheet program; the rows below it are
+    /// imported.
+    pub header_row: u32,
+    /// The columns to import, each with its field; a column not named is skipped.
+    pub columns: Vec<ColumnRequest>,
+    /// Rows (numbered from 1) not to import.
+    #[serde(default)]
+    pub exclude_rows: Vec<u32>,
+    /// Rows (numbered from 1) imported before that are to be imported again.
+    #[serde(default)]
+    pub import_again_rows: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ColumnRequest {
+    /// From 0 (A is 0).
+    pub column: u32,
+    pub field: Field,
+}
+
+/// A list an import resolves values in.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportList {
+    Category,
+    Subcategory,
+    Manufacturer,
+    Vendor,
+    Calibre,
+}
+
+/// What to do with one value of a list.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListChoice {
+    pub list: ImportList,
+    /// The value's `key` from the preview.
+    pub key: String,
+    /// For a subcategory: the `parent_key` from the preview (its category).
+    pub parent_key: Option<String>,
+    /// Use this entry of the list instead (of this inventory; for a subcategory one of its
+    /// category). Left out: the entry with the same key, else a new one.
+    pub use_id: Option<Uuid>,
+    /// For a new category: its kind (else `shooting` when one of its rows has a calibre, else
+    /// `other`).
+    pub category_kind: Option<ItemKind>,
+    /// For a new vendor: its kind (else `shop`).
+    pub vendor_kind: Option<VendorKind>,
+}
+
+/// The cells of one row that are mapped, with their field and header.
+pub struct RowCells<'a> {
+    cells: Vec<(Field, &'a str, &'a str)>,
+}
+
+impl<'a> RowCells<'a> {
+    #[must_use]
+    pub fn new(cells: Vec<(Field, &'a str, &'a str)>) -> Self {
+        Self { cells }
+    }
+
+    /// The value of a field (the first column of it), empty when none.
+    #[must_use]
+    pub fn get(&self, field: Field) -> &'a str {
+        self.cells
+            .iter()
+            .find(|(f, _, value)| *f == field && !value.is_empty())
+            .map_or("", |(_, _, value)| value)
+    }
+
+    /// Header and value of every column of a field that has a value.
+    pub fn all(&self, field: Field) -> impl Iterator<Item = (&'a str, &'a str)> + '_ {
+        self.cells
+            .iter()
+            .filter(move |(f, _, value)| *f == field && !value.is_empty())
+            .map(|(_, header, value)| (*header, *value))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    /// The row cannot be imported as it is.
+    Error,
+    /// The row is imported; the user should know.
+    Warning,
+}
+
+/// A problem of a row; never with the value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Problem {
+    pub field: Option<Field>,
+    /// `required`, `too_long`, `invalid`, `taken` (an own label of another item),
+    /// `twice_in_file`, `not_for_kind` (a calibre for an Art that has none).
+    #[schema(value_type = String)]
+    pub code: &'static str,
+    pub severity: Severity,
+}
+
+/// A value of a list as named in the file.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ListRef {
+    pub list: ImportList,
+    /// For a subcategory: the key of its category.
+    pub parent: Option<String>,
+    pub key: String,
+    /// As written in the first row that names it.
+    pub name: String,
+}
+
+type ListKey = (ImportList, Option<String>, String);
+
+fn key_of(value: &ListRef) -> ListKey {
+    (value.list, value.parent.clone(), value.key.clone())
+}
+
+/// An entry of a list as it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ListEntry {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// An entry known by its ID: the entry, the category of a subcategory, the kind of a category.
+pub type Known = (ListEntry, Option<Uuid>, Option<ItemKind>);
+
+/// The inventory as the plan needs it: its lists by name key, its labels, the rows imported
+/// before.
+#[derive(Debug, Default)]
+pub struct Context {
+    /// Item categories by name key, with their kind.
+    pub categories: HashMap<String, (ListEntry, ItemKind)>,
+    /// Subcategories by (category, name key).
+    pub subcategories: HashMap<(Uuid, String), ListEntry>,
+    pub manufacturers: HashMap<String, ListEntry>,
+    pub vendors: HashMap<String, ListEntry>,
+    /// Calibres by the key of their name and of each alias.
+    pub calibres: HashMap<String, ListEntry>,
+    /// Every entry by its list and ID (for `use_id`): the entry, the category of a
+    /// subcategory, the kind of a category.
+    pub by_id: HashMap<(ImportList, Uuid), Known>,
+    /// Own labels of the items, lower case.
+    pub labels: HashSet<String>,
+    /// Rows imported before by batches not undone: how many with a fingerprint, and the
+    /// highest occurrence.
+    pub imported: HashMap<(SheetKind, [u8; 32]), (i64, i32)>,
+}
+
+/// How a list value is resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolved {
+    Existing(Uuid),
+    /// The n-th entry of [`Plan::new_entries`].
+    New(usize),
+}
+
+/// An entry the commit creates.
+#[derive(Debug, Clone)]
+pub struct NewEntry {
+    pub value: ListRef,
+    pub category_kind: Option<ItemKind>,
+    pub vendor_kind: Option<VendorKind>,
+}
+
+/// The row's typed values, by kind.
+#[derive(Debug)]
+pub enum RowData {
+    Item(items::ItemRow),
+}
+
+/// A row the commit writes.
+#[derive(Debug)]
+pub struct PlannedRow {
+    pub kind: SheetKind,
+    pub fingerprint: [u8; 32],
+    pub occurrence: i32,
+    pub data: RowData,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RowStatus {
+    /// Imported by the commit.
+    New,
+    /// Equal to a row a batch imported before: skipped.
+    ImportedBefore,
+    /// Excluded by the user.
+    Excluded,
+    /// Has an error: blocks the commit.
+    Error,
+}
+
+/// One row of the preview.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RowPreview {
+    /// From 1, as in the spreadsheet program.
+    pub row: u32,
+    pub status: RowStatus,
+    /// The mapped values as in the file, by field; never a class A value.
+    pub values: BTreeMap<String, String>,
+    /// Class A fields that have a value (only that they have one).
+    pub sensitive: Vec<Field>,
+    pub problems: Vec<Problem>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RowCounts {
+    pub new: u32,
+    pub imported_before: u32,
+    pub excluded: u32,
+    pub errors: u32,
+    /// Rows with a warning (new rows only).
+    pub warnings: u32,
+}
+
+impl RowCounts {
+    fn add(&mut self, row: &RowPreview) {
+        match row.status {
+            RowStatus::New => self.new += 1,
+            RowStatus::ImportedBefore => self.imported_before += 1,
+            RowStatus::Excluded => self.excluded += 1,
+            RowStatus::Error => self.errors += 1,
+        }
+        if row.status == RowStatus::New
+            && row.problems.iter().any(|p| p.severity == Severity::Warning)
+        {
+            self.warnings += 1;
+        }
+    }
+
+    fn sum(&mut self, other: RowCounts) {
+        self.new += other.new;
+        self.imported_before += other.imported_before;
+        self.excluded += other.excluded;
+        self.errors += other.errors;
+        self.warnings += other.warnings;
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SheetPreview {
+    pub sheet: u32,
+    pub name: String,
+    pub kind: SheetKind,
+    pub counts: RowCounts,
+    pub rows: Vec<RowPreview>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ListAction {
+    /// The value is an entry that exists (by its key, or chosen).
+    UseExisting,
+    /// A new entry is created with the value's name.
+    Create,
+}
+
+/// A value of a list named by rows to import, and what the commit does with it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ListValue {
+    pub list: ImportList,
+    /// The name key (lower case, letters and digits): "GLOCK" and "Glock" are one value.
+    pub key: String,
+    /// For a subcategory: the key of its category.
+    pub parent_key: Option<String>,
+    /// As written in the first row that names it.
+    pub name: String,
+    /// Rows to import that name it.
+    pub rows: u32,
+    pub action: ListAction,
+    /// The entry used, for `use_existing`.
+    pub existing: Option<ListEntry>,
+    /// For a new category: the kind it gets.
+    pub category_kind: Option<ItemKind>,
+    /// For a new vendor: the kind it gets.
+    pub vendor_kind: Option<VendorKind>,
+}
+
+/// What a commit would do; nothing is written for it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Preview {
+    pub sheets: Vec<SheetPreview>,
+    pub lists: Vec<ListValue>,
+    pub counts: RowCounts,
+    /// Whether the commit would run: no row to import has an error, and there is one to import.
+    pub ready: bool,
+}
+
+/// The plan.
+#[derive(Debug)]
+pub struct Plan {
+    pub preview: Preview,
+    pub new_entries: Vec<NewEntry>,
+    pub resolved: HashMap<ListKey, Resolved>,
+    /// The rows to write, in the order of the file.
+    pub rows: Vec<PlannedRow>,
+}
+
+impl Plan {
+    /// How a value of a row is resolved.
+    pub fn resolution(&self, value: &ListRef) -> Result<Resolved, ApiError> {
+        self.resolved
+            .get(&key_of(value))
+            .copied()
+            .ok_or_else(|| ApiError::Internal("a list value without its resolution".into()))
+    }
+}
+
+/// A sheet request, checked.
+struct Spec {
+    index: usize,
+    kind: SheetKind,
+    header_row: usize,
+    columns: Vec<(usize, Field)>,
+    exclude: HashSet<u32>,
+    again: HashSet<u32>,
+}
+
+fn specs(upload: &Upload, request: &PlanRequest) -> Result<Vec<Spec>, ApiError> {
+    let mut errors = Vec::new();
+    if request.sheets.is_empty() {
+        errors.push(FieldError::new("sheets", "required"));
+    }
+    let mut specs = Vec::new();
+    let mut seen = HashSet::new();
+    for (n, sheet) in request.sheets.iter().enumerate() {
+        let at = |what: &str| format!("sheets[{n}].{what}");
+        let index = usize::try_from(sheet.sheet).unwrap_or(usize::MAX);
+        let Some(found) = upload.workbook.sheets.get(index) else {
+            errors.push(FieldError::new(&at("sheet"), "invalid"));
+            continue;
+        };
+        if !seen.insert(index) {
+            errors.push(FieldError::new(&at("sheet"), "twice"));
+        }
+        let header_row = usize::try_from(sheet.header_row).unwrap_or(0);
+        if header_row == 0 || header_row > found.rows.len() || found.is_empty_row(header_row - 1) {
+            errors.push(FieldError::new(&at("header_row"), "invalid"));
+        }
+        let width = found.width();
+        let mut columns = Vec::new();
+        let mut fields = Vec::new();
+        for column in &sheet.columns {
+            let index = usize::try_from(column.column).unwrap_or(usize::MAX);
+            if index >= width || !sheet.kind.fields().contains(&column.field) {
+                errors.push(FieldError::new(&at("columns"), "invalid"));
+            } else if fields.contains(&column.field) && !column.field.repeatable()
+                || columns.iter().any(|(c, _)| *c == index)
+            {
+                errors.push(FieldError::new(&at("columns"), "twice"));
+            } else {
+                fields.push(column.field);
+                columns.push((index, column.field));
+            }
+        }
+        if sheet
+            .kind
+            .required()
+            .iter()
+            .any(|field| !fields.contains(field))
+        {
+            errors.push(FieldError::new(&at("columns"), "required"));
+        }
+        specs.push(Spec {
+            index,
+            kind: sheet.kind,
+            header_row: header_row.saturating_sub(1),
+            columns,
+            exclude: sheet.exclude_rows.iter().copied().collect(),
+            again: sheet.import_again_rows.iter().copied().collect(),
+        });
+    }
+    if errors.is_empty() {
+        Ok(specs)
+    } else {
+        Err(ApiError::Validation(errors))
+    }
+}
+
+/// A row while the plan is made.
+struct Work {
+    sheet: usize,
+    kind: SheetKind,
+    fingerprint: [u8; 32],
+    preview: RowPreview,
+    data: Option<RowData>,
+    /// Neither excluded nor imported before.
+    to_import: bool,
+}
+
+/// Collects the list values of the rows to import, in the order they appear.
+#[derive(Default)]
+struct Values {
+    order: Vec<ListKey>,
+    found: HashMap<ListKey, (ListRef, u32, bool)>,
+}
+
+impl Values {
+    fn add(&mut self, value: &ListRef, with_calibre: bool) {
+        let key = key_of(value);
+        if let Some((_, rows, calibre)) = self.found.get_mut(&key) {
+            *rows += 1;
+            *calibre |= with_calibre;
+        } else {
+            self.order.push(key.clone());
+            self.found.insert(key, (value.clone(), 1, with_calibre));
+        }
+    }
+}
+
+/// Makes the plan. Writes nothing; the same call with the same inputs gives the same plan.
+#[allow(clippy::too_many_lines)] // the steps of one row in order read best
+pub fn plan(
+    upload: &Upload,
+    request: &PlanRequest,
+    context: &Context,
+    keys: &FieldKeys,
+) -> Result<Plan, ApiError> {
+    let specs = specs(upload, request)?;
+    let mut work: Vec<Work> = Vec::new();
+    let mut in_file: HashMap<(SheetKind, [u8; 32]), i64> = HashMap::new();
+    for spec in &specs {
+        let sheet = &upload.workbook.sheets[spec.index];
+        let headers: Vec<String> = sheet.rows[spec.header_row].clone();
+        let header = |column: usize| headers.get(column).map_or("", String::as_str);
+        for r in spec.header_row + 1..sheet.rows.len() {
+            if sheet.is_empty_row(r) {
+                continue;
+            }
+            let number = u32::try_from(r + 1).unwrap_or(u32::MAX);
+            let cells = RowCells::new(
+                spec.columns
+                    .iter()
+                    .map(|(column, field)| (*field, header(*column), sheet.cell(r, *column)))
+                    .collect(),
+            );
+            let print = fingerprint::fingerprint(keys, spec.kind, &headers, &sheet.rows[r]);
+            let seen = in_file.entry((spec.kind, print)).or_default();
+            *seen += 1;
+            let before = context
+                .imported
+                .get(&(spec.kind, print))
+                .map_or(0, |(count, _)| *count);
+            let (status, to_import) = if spec.exclude.contains(&number) {
+                (RowStatus::Excluded, false)
+            } else if *seen <= before && !spec.again.contains(&number) {
+                (RowStatus::ImportedBefore, false)
+            } else {
+                (RowStatus::New, true)
+            };
+            let (data, mut problems) = match spec.kind {
+                SheetKind::Items => {
+                    let (row, problems) = items::parse(&cells);
+                    (row.map(RowData::Item), problems)
+                }
+            };
+            if !to_import {
+                problems.clear();
+            }
+            let mut values = BTreeMap::new();
+            let mut sensitive = Vec::new();
+            for (_, field) in &spec.columns {
+                if field.sensitive() {
+                    if !cells.get(*field).is_empty() && !sensitive.contains(field) {
+                        sensitive.push(*field);
+                    }
+                    continue;
+                }
+                let text: Vec<String> = cells
+                    .all(*field)
+                    .map(|(header, value)| {
+                        if field.repeatable() && !header.is_empty() {
+                            format!("{header}: {value}")
+                        } else {
+                            value.to_owned()
+                        }
+                    })
+                    .collect();
+                if !text.is_empty() {
+                    values.insert(field.as_str().to_owned(), text.join("\n"));
+                }
+            }
+            work.push(Work {
+                sheet: spec.index,
+                kind: spec.kind,
+                fingerprint: print,
+                preview: RowPreview {
+                    row: number,
+                    status,
+                    values,
+                    sensitive,
+                    problems,
+                },
+                data,
+                to_import,
+            });
+        }
+    }
+
+    // The list values of the rows to import.
+    let mut values = Values::default();
+    for row in work.iter().filter(|row| row.to_import) {
+        match &row.data {
+            Some(RowData::Item(item)) => {
+                for value in item.list_refs() {
+                    values.add(value, item.calibre.is_some());
+                }
+            }
+            None => {}
+        }
+    }
+    let (resolved, new_entries, lists) = resolve(&values, &request.lists, context)?;
+
+    // Rules across rows and against the inventory.
+    {
+        let kinds = KindsOf {
+            context,
+            resolved: &resolved,
+            new_entries: &new_entries,
+        };
+        let mut rows: Vec<(&items::ItemRow, &mut Vec<Problem>)> = work
+            .iter_mut()
+            .filter(|row| row.to_import)
+            .filter_map(|row| match &row.data {
+                Some(RowData::Item(item)) => Some((item, &mut row.preview.problems)),
+                None => None,
+            })
+            .collect();
+        items::check(&mut rows, &kinds, &context.labels);
+    }
+
+    // Statuses, occurrences, counts.
+    let mut next: HashMap<(SheetKind, [u8; 32]), i32> = HashMap::new();
+    let mut planned = Vec::new();
+    let mut sheets: Vec<SheetPreview> = specs
+        .iter()
+        .map(|spec| SheetPreview {
+            sheet: u32::try_from(spec.index).unwrap_or(u32::MAX),
+            name: upload.workbook.sheets[spec.index].name.clone(),
+            kind: spec.kind,
+            counts: RowCounts::default(),
+            rows: Vec::new(),
+        })
+        .collect();
+    for mut row in work {
+        if row.to_import
+            && (row.data.is_none()
+                || row
+                    .preview
+                    .problems
+                    .iter()
+                    .any(|p| p.severity == Severity::Error))
+        {
+            row.preview.status = RowStatus::Error;
+        }
+        if row.preview.status == RowStatus::New
+            && let Some(data) = row.data
+        {
+            let occurrence = next.entry((row.kind, row.fingerprint)).or_insert_with(|| {
+                context
+                    .imported
+                    .get(&(row.kind, row.fingerprint))
+                    .map_or(0, |(_, max)| *max)
+            });
+            *occurrence += 1;
+            planned.push(PlannedRow {
+                kind: row.kind,
+                fingerprint: row.fingerprint,
+                occurrence: *occurrence,
+                data,
+            });
+        }
+        let sheet = sheets
+            .iter_mut()
+            .find(|sheet| sheet.sheet == u32::try_from(row.sheet).unwrap_or(u32::MAX))
+            .ok_or_else(|| ApiError::Internal("a row without its sheet".into()))?;
+        sheet.counts.add(&row.preview);
+        sheet.rows.push(row.preview);
+    }
+    let mut counts = RowCounts::default();
+    for sheet in &sheets {
+        counts.sum(sheet.counts);
+    }
+    Ok(Plan {
+        preview: Preview {
+            ready: counts.errors == 0 && counts.new > 0,
+            sheets,
+            lists,
+            counts,
+        },
+        new_entries,
+        resolved,
+        rows: planned,
+    })
+}
+
+/// The kind of a row's category, existing or new.
+struct KindsOf<'a> {
+    context: &'a Context,
+    resolved: &'a HashMap<ListKey, Resolved>,
+    new_entries: &'a [NewEntry],
+}
+
+impl items::Kinds for KindsOf<'_> {
+    fn category_kind(&self, category: &ListRef) -> Option<ItemKind> {
+        match self.resolved.get(&key_of(category))? {
+            Resolved::Existing(id) => self
+                .context
+                .by_id
+                .get(&(ImportList::Category, *id))
+                .and_then(|(_, _, kind)| *kind),
+            Resolved::New(n) => self.new_entries.get(*n)?.category_kind,
+        }
+    }
+}
+
+type Resolution = (HashMap<ListKey, Resolved>, Vec<NewEntry>, Vec<ListValue>);
+
+/// Resolves every value: categories first, so that a subcategory knows its category.
+#[allow(clippy::too_many_lines)] // the lists in the order they depend on each other
+fn resolve(
+    values: &Values,
+    choices: &[ListChoice],
+    context: &Context,
+) -> Result<Resolution, ApiError> {
+    let mut order = values.order.clone();
+    order.sort_by_key(|(list, _, _)| *list);
+    let mut resolved: HashMap<ListKey, Resolved> = HashMap::new();
+    let mut new_entries: Vec<NewEntry> = Vec::new();
+    let mut lists = Vec::new();
+    for key in order {
+        let (value, rows, with_calibre) = &values.found[&key];
+        let choice = choices.iter().find(|choice| {
+            choice.list == value.list
+                && choice.key == value.key
+                && choice.parent_key == value.parent
+        });
+        let chosen = |list: ImportList| -> Result<Option<Known>, ApiError> {
+            match choice.and_then(|choice| choice.use_id) {
+                None => Ok(None),
+                Some(id) => context
+                    .by_id
+                    .get(&(list, id))
+                    .cloned()
+                    .map(Some)
+                    .ok_or(ApiError::NotFound),
+            }
+        };
+        let existing: Option<ListEntry> = match value.list {
+            ImportList::Category => match chosen(ImportList::Category)? {
+                Some((entry, _, _)) => Some(entry),
+                None => context
+                    .categories
+                    .get(&value.key)
+                    .map(|(entry, _)| entry.clone()),
+            },
+            ImportList::Subcategory => {
+                let parent = value.parent.clone().unwrap_or_default();
+                let category = resolved.get(&(ImportList::Category, None, parent)).copied();
+                match (category, chosen(ImportList::Subcategory)?) {
+                    (Some(Resolved::Existing(category)), Some((entry, Some(of), _)))
+                        if of == category =>
+                    {
+                        Some(entry)
+                    }
+                    (_, Some(_)) => return Err(ApiError::field("lists", "invalid")),
+                    (Some(Resolved::Existing(category)), None) => context
+                        .subcategories
+                        .get(&(category, value.key.clone()))
+                        .cloned(),
+                    (_, None) => None,
+                }
+            }
+            ImportList::Manufacturer => match chosen(ImportList::Manufacturer)? {
+                Some((entry, _, _)) => Some(entry),
+                None => context.manufacturers.get(&value.key).cloned(),
+            },
+            ImportList::Vendor => match chosen(ImportList::Vendor)? {
+                Some((entry, _, _)) => Some(entry),
+                None => context.vendors.get(&value.key).cloned(),
+            },
+            ImportList::Calibre => match chosen(ImportList::Calibre)? {
+                Some((entry, _, _)) => Some(entry),
+                None => context.calibres.get(&value.key).cloned(),
+            },
+        };
+        let mut preview = ListValue {
+            list: value.list,
+            key: value.key.clone(),
+            parent_key: value.parent.clone(),
+            name: value.name.clone(),
+            rows: *rows,
+            action: ListAction::UseExisting,
+            existing: None,
+            category_kind: None,
+            vendor_kind: None,
+        };
+        if let Some(entry) = existing {
+            resolved.insert(key.clone(), Resolved::Existing(entry.id));
+            preview.existing = Some(entry);
+        } else {
+            let category_kind = (value.list == ImportList::Category).then(|| {
+                choice
+                    .and_then(|c| c.category_kind)
+                    .unwrap_or(if *with_calibre {
+                        ItemKind::Shooting
+                    } else {
+                        ItemKind::Other
+                    })
+            });
+            let vendor_kind = (value.list == ImportList::Vendor).then(|| {
+                choice
+                    .and_then(|c| c.vendor_kind)
+                    .unwrap_or(VendorKind::Shop)
+            });
+            resolved.insert(key.clone(), Resolved::New(new_entries.len()));
+            new_entries.push(NewEntry {
+                value: value.clone(),
+                category_kind,
+                vendor_kind,
+            });
+            preview.action = ListAction::Create;
+            preview.category_kind = category_kind;
+            preview.vendor_kind = vendor_kind;
+        }
+        lists.push(preview);
+    }
+    Ok((resolved, new_entries, lists))
+}
+
+#[cfg(test)]
+mod tests {
+    use kalibri_crypto::DataKey;
+
+    use super::*;
+    use crate::import::{
+        FileType,
+        read::{Sheet, Workbook},
+    };
+
+    fn upload(rows: &[&[&str]]) -> Upload {
+        Upload {
+            id: Uuid::now_v7(),
+            file_name: "test.csv".to_owned(),
+            workbook: Workbook {
+                file_type: FileType::Csv,
+                sheets: vec![Sheet {
+                    name: "CSV".to_owned(),
+                    rows: rows
+                        .iter()
+                        .map(|row| row.iter().map(|c| (*c).to_owned()).collect())
+                        .collect(),
+                }],
+            },
+        }
+    }
+
+    fn columns(fields: &[Field]) -> Vec<ColumnRequest> {
+        (0..)
+            .zip(fields)
+            .map(|(column, field)| ColumnRequest {
+                column,
+                field: *field,
+            })
+            .collect()
+    }
+
+    fn request(fields: &[Field]) -> PlanRequest {
+        PlanRequest {
+            sheets: vec![SheetRequest {
+                sheet: 0,
+                kind: SheetKind::Items,
+                header_row: 1,
+                columns: columns(fields),
+                exclude_rows: vec![],
+                import_again_rows: vec![],
+            }],
+            lists: vec![],
+        }
+    }
+
+    const FIELDS: &[Field] = &[
+        Field::Category,
+        Field::Manufacturer,
+        Field::Model,
+        Field::SerialNumber,
+    ];
+
+    fn entry(name: &str) -> ListEntry {
+        ListEntry {
+            id: Uuid::now_v7(),
+            name: name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn lists_resolve_by_key_and_new_values_are_created_once() {
+        let rows: &[&[&str]] = &[
+            &["Art", "Hersteller", "Modell", "Seriennummer"],
+            &["Schusswaffe", "GLOCK", "A", "DEMO-1"],
+            &["Schusswaffe", "Glock", "B", ""],
+            &["Neue Art", "Muster Arms", "C", ""],
+        ];
+        let mut context = Context::default();
+        let firearm = entry("Schusswaffe");
+        context
+            .categories
+            .insert("schusswaffe".into(), (firearm.clone(), ItemKind::Shooting));
+        let maker = entry("Glock");
+        context.manufacturers.insert("glock".into(), maker.clone());
+        let keys = DataKey::generate().field_keys();
+        let plan = plan(&upload(rows), &request(FIELDS), &context, &keys).unwrap();
+        assert!(plan.preview.ready);
+        assert_eq!(plan.rows.len(), 3);
+        let lists: Vec<_> = plan
+            .preview
+            .lists
+            .iter()
+            .map(|v| (v.list, v.key.as_str(), v.action, v.rows))
+            .collect();
+        assert_eq!(
+            lists,
+            [
+                (
+                    ImportList::Category,
+                    "schusswaffe",
+                    ListAction::UseExisting,
+                    2
+                ),
+                (ImportList::Category, "neueart", ListAction::Create, 1),
+                (
+                    ImportList::Manufacturer,
+                    "glock",
+                    ListAction::UseExisting,
+                    2
+                ),
+                (
+                    ImportList::Manufacturer,
+                    "musterarms",
+                    ListAction::Create,
+                    1
+                ),
+            ]
+        );
+        assert_eq!(plan.new_entries.len(), 2);
+        assert_eq!(plan.preview.lists[1].category_kind, Some(ItemKind::Other));
+        // The serial number is never in the preview, only that there is one.
+        let first = &plan.preview.sheets[0].rows[0];
+        assert_eq!(first.row, 2);
+        assert_eq!(first.sensitive, [Field::SerialNumber]);
+        assert!(!format!("{:?}", plan.preview).contains("DEMO-1"));
+        assert_eq!(first.values["manufacturer"], "GLOCK");
+    }
+
+    #[test]
+    fn rows_imported_before_are_skipped_once_each() {
+        let rows: &[&[&str]] = &[
+            &["Art", "Hersteller", "Modell", "Seriennummer"],
+            &["Messer", "", "A", ""],
+            &["Messer", "", "A", ""],
+            &["Messer", "", "A", ""],
+            &["Messer", "", "B", ""],
+        ];
+        let keys = DataKey::generate().field_keys();
+        let upload = upload(rows);
+        let headers: Vec<String> = upload.workbook.sheets[0].rows[0].clone();
+        let print = fingerprint::fingerprint(
+            &keys,
+            SheetKind::Items,
+            &headers,
+            &upload.workbook.sheets[0].rows[1],
+        );
+        let mut context = Context::default();
+        // Two equal rows came with earlier batches; one of them is number 5 (an undone batch
+        // left a gap).
+        context.imported.insert((SheetKind::Items, print), (2, 5));
+        let plan = plan(&upload, &request(FIELDS), &context, &keys).unwrap();
+        let statuses: Vec<RowStatus> = plan.preview.sheets[0]
+            .rows
+            .iter()
+            .map(|r| r.status)
+            .collect();
+        assert_eq!(
+            statuses,
+            [
+                RowStatus::ImportedBefore,
+                RowStatus::ImportedBefore,
+                RowStatus::New,
+                RowStatus::New
+            ]
+        );
+        assert_eq!(plan.rows[0].occurrence, 6);
+        assert_eq!(plan.rows[1].occurrence, 1);
+        // Asked for, a row imported before comes again.
+        let mut again = request(FIELDS);
+        again.sheets[0].import_again_rows = vec![2];
+        again.sheets[0].exclude_rows = vec![5];
+        let plan = super::plan(&upload, &again, &context, &keys).unwrap();
+        let statuses: Vec<RowStatus> = plan.preview.sheets[0]
+            .rows
+            .iter()
+            .map(|r| r.status)
+            .collect();
+        assert_eq!(
+            statuses,
+            [
+                RowStatus::New,
+                RowStatus::ImportedBefore,
+                RowStatus::New,
+                RowStatus::Excluded
+            ]
+        );
+        assert_eq!(
+            plan.rows.iter().map(|r| r.occurrence).collect::<Vec<_>>(),
+            [6, 7]
+        );
+    }
+
+    #[test]
+    fn a_row_with_an_error_blocks_until_it_is_excluded() {
+        let rows: &[&[&str]] = &[
+            &["Art", "Hersteller", "Modell", "Seriennummer"],
+            &["Messer", "", "", ""],
+            &["Messer", "", "B", ""],
+        ];
+        let keys = DataKey::generate().field_keys();
+        let context = Context::default();
+        let plan = plan(&upload(rows), &request(FIELDS), &context, &keys).unwrap();
+        assert!(!plan.preview.ready);
+        assert_eq!(plan.preview.counts.errors, 1);
+        assert_eq!(plan.preview.counts.new, 1);
+        let mut excluded = request(FIELDS);
+        excluded.sheets[0].exclude_rows = vec![2];
+        let plan = super::plan(&upload(rows), &excluded, &context, &keys).unwrap();
+        assert!(plan.preview.ready);
+        assert_eq!(plan.preview.counts.excluded, 1);
+    }
+
+    #[test]
+    fn the_choices_are_checked() {
+        let rows: &[&[&str]] = &[&["Art", "Modell"], &["Messer", "A"]];
+        let keys = DataKey::generate().field_keys();
+        let context = Context::default();
+        let codes = |request: &PlanRequest| match plan(&upload(rows), request, &context, &keys) {
+            Err(ApiError::Validation(errors)) => errors
+                .into_iter()
+                .map(|e| format!("{}:{}", e.field, e.code))
+                .collect::<Vec<_>>(),
+            Err(other) => vec![other.code().to_owned()],
+            Ok(_) => vec![],
+        };
+        assert_eq!(
+            codes(&request(&[Field::Category])),
+            ["sheets[0].columns:required"]
+        );
+        assert_eq!(
+            codes(&request(&[Field::Category, Field::Category])),
+            ["sheets[0].columns:twice", "sheets[0].columns:required"]
+        );
+        assert_eq!(
+            codes(&request(&[Field::Category, Field::Model, Field::Url])),
+            ["sheets[0].columns:invalid"]
+        );
+        let mut bad = request(&[Field::Category, Field::Model]);
+        bad.sheets[0].header_row = 3;
+        bad.sheets.push(SheetRequest {
+            sheet: 1,
+            kind: SheetKind::Items,
+            header_row: 1,
+            columns: vec![],
+            exclude_rows: vec![],
+            import_again_rows: vec![],
+        });
+        assert_eq!(
+            codes(&bad),
+            ["sheets[0].header_row:invalid", "sheets[1].sheet:invalid"]
+        );
+        assert_eq!(
+            codes(&PlanRequest {
+                sheets: vec![],
+                lists: vec![]
+            }),
+            ["sheets:required"]
+        );
+        // A chosen entry that is not one of the inventory.
+        let mut foreign = request(&[Field::Category, Field::Model]);
+        foreign.lists.push(ListChoice {
+            list: ImportList::Category,
+            key: "messer".into(),
+            parent_key: None,
+            use_id: Some(Uuid::now_v7()),
+            category_kind: None,
+            vendor_kind: None,
+        });
+        assert_eq!(codes(&foreign), ["not_found"]);
+    }
+}

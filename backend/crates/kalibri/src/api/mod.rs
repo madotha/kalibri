@@ -24,6 +24,7 @@ mod auth_routes;
 pub mod export;
 pub mod extract;
 mod health;
+pub mod import;
 mod inventories;
 mod invitations;
 pub mod items;
@@ -64,6 +65,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "items", description = "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"),
         (name = "ammo", description = "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"),
         (name = "export", description = "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"),
+        (name = "import", description = "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
@@ -157,6 +159,20 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(export::export_boxes))
         .routes(routes!(export::export_movements))
         .routes(routes!(export::export_all))
+        .merge(import_upload())
+        .routes(routes!(import::discard))
+        .routes(routes!(import::preview))
+        .routes(routes!(import::commit))
+        .routes(routes!(import::batches))
+        .routes(routes!(import::undo))
+}
+
+/// The upload of an import, the one route with a body above [`BODY_LIMIT`] (an
+/// `authenticated` route; the inner limit replaces the outer one for it).
+fn import_upload() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(import::upload))
+        .layer(DefaultBodyLimit::max(import::UPLOAD_BODY_LIMIT))
 }
 
 /// Routes for instance admins, all under `/admin`; handlers take

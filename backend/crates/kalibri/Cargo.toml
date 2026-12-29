@@ -16,6 +16,8 @@ kalibri-crypto.workspace = true
 argon2.workspace = true
 axum.workspace = true
 base64.workspace = true
+calamine.workspace = true
+encoding_rs.workspace = true
 governor.workspace = true
 ipnet.workspace = true
 openidconnect.workspace = true
@@ -38,11 +40,12 @@ tracing-subscriber.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 uuid.workspace = true
-
+zeroize.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
-# Reads the XLSX exports back in the API tests (the import of M1.11 will use it too).
-calamine = { version = "0.41.0", default-features = false, features = ["dates"] }
+# Reads the XLSX exports back in the API tests with their dates.
+calamine = { workspace = true, features = ["dates"] }
 # The test identity provider (tests/server/oidc.rs) signs its ID tokens with fresh RSA keys;
 # openidconnect takes token times as chrono values.
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
