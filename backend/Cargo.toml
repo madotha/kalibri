@@ -21,6 +21,7 @@ missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 
 [workspace.dependencies]
+kalibri-calc = { path = "crates/calc" }
 kalibri-crypto = { path = "crates/crypto" }
 argon2 = "0.6.0"
 axum = "0.8.9"
@@ -43,7 +44,8 @@ subtle = "2.6.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros", "uuid", "time", "ipnet"] }
 thiserror = "2.0.21"
 totp-rs = { version = "6.0.0", default-features = false, features = ["std"] }
-time = { version = "0.3.55", features = ["serde"] }
+# Dates of the inventory travel as `YYYY-MM-DD` (formatting, parsing, macros; sqlx enables them too).
+time = { version = "0.3.55", features = ["serde", "macros", "formatting", "parsing"] }
 tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "net", "signal", "time", "io-util", "sync"] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs"] }

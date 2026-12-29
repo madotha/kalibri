@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET category_id = $3, subcategory_id = $4, manufacturer_id = $5, model = $6,\n                description = $7, label = $8, quantity = $9, serial_number_enc = $10,\n                serial_bidx = $11, ownership = $12, lender_enc = $13, list_price_rappen = $14,\n                paid_price_rappen = $15, purchase_date = $16, vendor_id = $17, purchase_url = $18,\n                article_no = $19, condition = $20, notes_enc = $21, round_count_start = $22,\n                history_unknown = $23, prep_rate_rappen = $24, version = version + 1,\n                updated_at = now()\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Bytea",
+        "Int8",
+        "Int8",
+        "Date",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Int4",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d1eba50bbf20bf5fe07abb81874f8093d24c048b7469ba0d0f03751ff2cd6510"
+}

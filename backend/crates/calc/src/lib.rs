@@ -8,5 +8,5 @@
 mod money;
 
 pub use money::{
-    CalcError, MAX_COUNT, MAX_RAPPEN, box_price, cost_of_rounds, price_per_round, split,
+    CalcError, MAX_COUNT, MAX_RAPPEN, box_price, cost_of_rounds, price_per_round, split, total,
 };

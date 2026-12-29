@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET vendor_id = $2, version = version + 1\n                 WHERE vendor_id = $1 AND inventory_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dbb19d9d4a4ecde1b81acef625ef3553d59d629ab2e54bd657fabcaf3becc48b"
+}

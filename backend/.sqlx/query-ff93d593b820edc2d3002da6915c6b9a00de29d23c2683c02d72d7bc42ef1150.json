@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET subcategory_id = $2, category_id = $3\n                     WHERE subcategory_id = $1 AND inventory_id = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff93d593b820edc2d3002da6915c6b9a00de29d23c2683c02d72d7bc42ef1150"
+}

@@ -65,7 +65,7 @@ are the same.
 | Binding | Associated data = table, column, row ID and inventory ID: a value copied to another row or column does not decrypt |
 | Exact match | `serial_bidx` = HMAC-SHA256 with the `index-v1` key over the normalised serial number (upper case, no white space, no dashes: `-`, U+2010 to U+2015 and the minus sign U+2212). Shows only that two values are equal. Used for the duplicate hint, the import and "find by full serial number" |
 | Search | Substring search over serial numbers is not offered on the server. One inventory has a few dozen to a few hundred items: the item page shows the value, the full number finds the item |
-| Rotation | Changing the key file re-wraps the data key (instant, `kalibri admin rotate-key-file`, M1.1). Changing the data key re-encrypts every value (`kalibri admin rotate-data-key`, offline; with the first encrypted column, M1.5) |
+| Rotation | Changing the key file re-wraps the data key (instant, `kalibri admin rotate-key-file`, M1.1). Changing the data key re-encrypts every value (`kalibri admin rotate-data-key`, offline, M1.5; see 4.3) |
 | In memory | Keys live in zeroising buffers; they are never logged; a crash dump is disabled in the container |
 | `SECRET_KEY` | Keeps its Gefuel role (second factors, recovery codes of accounts), separate from the data key |
 
@@ -436,6 +436,41 @@ Decided in M1.2 (new; Gefuel has no inventory):
 - "Show all serial numbers" and every export are bulk actions: step-up and an audit entry.
 - The browser keeps revealed values in memory only and drops them after 30 seconds or on leaving the page.
 
+Decided in M1.5 (new; Gefuel has no encrypted fields):
+
+- The items API is the first to seal class A. `sensitive.rs` names the sealed columns (`DATA_KEY_COLUMNS`:
+  `items.serial_number_enc`, `notes_enc`, `lender_enc`, `disposal_buyer_enc`, `disposal_note_enc`); a test compares
+  the list with every `…_enc` column of the schema, so a new one cannot be forgotten by the rotation. The row ID is
+  made in the app (UUIDv7) before the value is sealed, so the binding (3.2) holds from the first write.
+- Lists and details carry `has_serial_number`, `has_notes`, `has_lender` and the disposal's `has_buyer` and
+  `has_note`, never a value. A write takes a class A field as absent (kept), `null` or blank (cleared) or text
+  (sealed); a validation error names the field and a code, never the value. The handler's request types print
+  `[redacted]` in debug output, so a value cannot reach the log through a `{:?}`.
+- `GET /api/v1/items/{id}/sensitive` answers each value as `{"state":"readable","value":…}` or
+  `{"state":"unreadable"}` ("nicht entschlüsselbar": the data key is closed or the value does not open), `null`
+  when there is none. 30 per minute and user (all sessions together; refill one every 2 seconds), the refusal
+  audited at most once a minute (`sensitive_rate_limited`). A single reveal is not audited. `no-store` as every API
+  answer.
+- Closed data key: details, lists, totals and edits without a class A value work; a write that would set a class A
+  value is refused with `409 data_key_unavailable`, never stored without it; a value not sent is kept as it is.
+- The duplicate hint: a detail names the other live items of the inventory with the same `serial_bidx`
+  (`serial_duplicates`). Finding by the full serial number is `POST /api/v1/items/serial-search` (the number in the
+  body, not in a URL that a log or history keeps), exact match only. The text search `q` looks at manufacturer, model,
+  description and label, never at class A.
+- `kalibri admin rotate-data-key` (offline, 3.2): refused while any other client is connected to the database; locks
+  the slots and the sealed tables, opens the old data key with the key file, seals every value again under a new one
+  in the same place, makes the serial hashes again, wraps the new key in the `file` slot and removes the `recovery`
+  slot (it holds the old key: a new kit is due, the command says so), all in one transaction, audited
+  `data_key_rotated` with counts only. A value that did not open before stays as it is, without a hash. The items'
+  `updated_at` does not change.
+- Classes (new columns): `items.serial_number_enc`, `notes_enc`, `lender_enc`, `disposal_buyer_enc`,
+  `disposal_note_enc` are **A**. `serial_bidx` is a keyed hash: it says only that two items share a number, handled
+  like class C (never in a response; the API says which items are equal, not the hash). `category_id`,
+  `subcategory_id`, `manufacturer_id`, `vendor_id`, `model`, `description`, `label`, `quantity`, `ownership`, the
+  prices, `purchase_date`, `purchase_url`, `article_no`, `condition`, `round_count_start`, `history_unknown`,
+  `prep_rate_rappen`, `status`, `disposal_kind`, `disposal_date`, `disposal_price_rappen` and `item_calibres` are
+  **B**; IDs, `inventory_id`, `deleted_at`, `version`, `created_at` and `updated_at` are **C**.
+
 ### 4.4 Instance settings
 
 The account system comes from Gefuel and stays as it is (one user is the normal case; more accounts are not
@@ -561,7 +596,8 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 | Sign-ins and failed sign-ins, sign-outs, session ends, step-ups | Passwords, codes, tokens |
 | Changes of sign-in methods, admin actions on accounts, instance settings | |
 | Exports, imports and their undo, "show all serial numbers", recovery kit made and confirmed, data key made, recovered or replaced, key file rotated (M1.1: `data_key_created`, `recovery_kit_created`, `recovery_kit_confirmed`, `data_key_recovered`, `key_file_rotated`, `data_key_replaced`) | File contents, field values, keys and codes |
-| Disposal of an item, emptying the trash, deleting an inventory | Ordinary edits (the stock ledger is the history of the stock) |
+| Disposal of an item and its undo, emptying the trash, deleting an inventory (M1.5: `item_disposed` with the kind and whether it changed a disposal, `item_disposal_undone`) | Ordinary edits (the stock ledger is the history of the stock), the buyer and remark of a disposal |
+| Data key rotated (M1.5: `data_key_rotated`, with counts), `/sensitive` refused for its rate limit (`sensitive_rate_limited`, at most once a minute and user) | Single reveals of one item |
 
 Each user sees their own entries (Mehr → Sicherheit), an admin the account and instance entries of everyone, never
 inventory actions of others. Entries are kept 400 days.

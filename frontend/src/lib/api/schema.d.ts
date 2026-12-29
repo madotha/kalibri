@@ -573,6 +573,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /items`: the items of the inventory with the totals of those shown. */
+        get: operations["list_items"];
+        put?: never;
+        /** `POST /items`. */
+        post: operations["create_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/serial-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /items/serial-search`: the items with this full serial number, compared through its
+         *     keyed hash (a body, so the number is in no address or log). For the hint while a serial
+         *     number is typed, and for finding an item by its number.
+         */
+        post: operations["search_item_serial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /items/trash`: the items in the trash, the last deleted first. */
+        get: operations["list_item_trash"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /items/{id}`: one item, also a disposed one; not one in the trash. */
+        get: operations["get_item"];
+        /**
+         * `PUT /items/{id}`: the whole item with the `version` that was read. Class A fields that
+         *     are left out stay. Changing to `own` removes the lender.
+         */
+        put: operations["update_item"];
+        post?: never;
+        /**
+         * `DELETE /items/{id}`: to the trash (for mistakes; leaving the inventory is a disposal).
+         *     It is restorable for 30 days, then deleted for good.
+         */
+        delete: operations["trash_item"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/disposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * `PUT /items/{id}/disposal`: disposes of the item (sold, given, returned, …), or changes
+         *     its disposal. It leaves every picker and keeps its page. Audited without buyer or remark.
+         */
+        put: operations["dispose_item"];
+        post?: never;
+        /**
+         * `DELETE /items/{id}/disposal`: undoes the disposal ("Rückgängig"); the item is active
+         *     again and its disposal record, buyer and remark are gone. An active item stays as it is.
+         */
+        delete: operations["undo_item_disposal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /items/{id}/restore`: back from the trash. */
+        post: operations["restore_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/sensitive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /items/{id}/sensitive`: the class A values of one item, for the page that shows
+         *     them masked until tapped. At most 30 a minute per user (a refusal is audited, once a
+         *     minute); `no-store` like every API answer; never cached by the service worker.
+         */
+        get: operations["get_item_sensitive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lists": {
         parameters: {
             query?: never;
@@ -1232,6 +1375,8 @@ export interface components {
          * @enum {string}
          */
         ColorMode: "system" | "light" | "dark";
+        /** @enum {string} */
+        Condition: "new" | "used";
         CreateInvitation: {
             /**
              * @description Who it is for (1 to 100 characters, no control characters), so the
@@ -1252,6 +1397,38 @@ export interface components {
             link: string;
             note?: string | null;
         };
+        /** @description The disposal of an item, without its class A values (buyer, remark). */
+        Disposal: {
+            /** Format: date */
+            date: string;
+            has_buyer: boolean;
+            has_note: boolean;
+            kind: components["schemas"]["DisposalKind"];
+            /** Format: int64 */
+            price_rappen?: number | null;
+        };
+        /**
+         * @description Disposing of an item, or changing its disposal. `buyer` and `note` (class A) as in
+         *     [`ItemInput`]: left out, they stay (an item not yet disposed has none).
+         */
+        DisposalInput: {
+            /** @description Class A. */
+            buyer?: string | null;
+            /** Format: date */
+            date: string;
+            kind: components["schemas"]["DisposalKind"];
+            /** @description Class A: the remark. */
+            note?: string | null;
+            /** Format: int64 */
+            price_rappen?: number | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /**
+         * @description How an item left the inventory. `returned` only for a borrowed item.
+         * @enum {string}
+         */
+        DisposalKind: "sold" | "given" | "returned" | "handed_in" | "destroyed" | "lost" | "stolen";
         /** @description How many sessions "sign out everywhere else" ended. */
         EndedSessions: {
             /** Format: int64 */
@@ -1333,10 +1510,191 @@ export interface components {
             token: string;
         };
         /**
+         * @description An item as lists and details show it. Class A (serial number, notes, lender, buyer and
+         *     remark of a disposal) is never part of it: `has_…` only says whether a value is stored.
+         */
+        Item: {
+            article_no?: string | null;
+            /** @description The primary calibre first. */
+            calibre_ids: string[];
+            /** Format: uuid */
+            category_id: string;
+            condition?: components["schemas"]["Condition"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Only for an item in the trash: since when (it is gone for good 30 days later).
+             */
+            deleted_at?: string | null;
+            description?: string | null;
+            disposal?: components["schemas"]["Disposal"] | null;
+            has_lender: boolean;
+            has_notes: boolean;
+            has_serial_number: boolean;
+            /** @description "Vorgeschichte unbekannt". */
+            history_unknown: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The category's kind: what the app does with the item. */
+            kind: components["schemas"]["ItemKind"];
+            /** @description Own short code, unique per inventory. */
+            label?: string | null;
+            /** Format: int64 */
+            list_price_rappen?: number | null;
+            /** Format: uuid */
+            manufacturer_id?: string | null;
+            model: string;
+            ownership: components["schemas"]["Ownership"];
+            /** Format: int64 */
+            paid_price_rappen?: number | null;
+            /**
+             * Format: int64
+             * @description Default amount for "Material bereitstellen / Reinigung" at an event.
+             */
+            prep_rate_rappen?: number | null;
+            /**
+             * Format: date
+             * @description For a borrowed item: since when.
+             */
+            purchase_date?: string | null;
+            purchase_url?: string | null;
+            /** Format: int32 */
+            quantity: number;
+            /**
+             * Format: int32
+             * @description Known shots before the app.
+             */
+            round_count_start: number;
+            /**
+             * @description Other items of the inventory with the same serial number (compared through its keyed
+             *     hash, after normalising): a hint, not an error.
+             */
+            serial_duplicates: string[];
+            status: components["schemas"]["ItemStatus"];
+            /** Format: uuid */
+            subcategory_id?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            vendor_id?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /**
+         * @description A new item (`POST`), or the whole item (`PUT`, with `version`). The class A fields
+         *     (`serial_number`, `notes`, `lender`): left out, they stay as they are (a new item has
+         *     none); `null` or blank removes the value; a text replaces it.
+         */
+        ItemInput: {
+            article_no?: string | null;
+            /** @description The primary calibre first; only for kinds `shooting` and `accessory`. */
+            calibre_ids?: string[];
+            /**
+             * Format: uuid
+             * @description A category of scope `item`.
+             */
+            category_id: string;
+            condition?: components["schemas"]["Condition"] | null;
+            description?: string | null;
+            history_unknown?: boolean;
+            label?: string | null;
+            /** @description Class A: who lent a borrowed item. */
+            lender?: string | null;
+            /** Format: int64 */
+            list_price_rappen?: number | null;
+            /** Format: uuid */
+            manufacturer_id?: string | null;
+            model: string;
+            /** @description Class A: private notes. */
+            notes?: string | null;
+            ownership?: components["schemas"]["Ownership"];
+            /** Format: int64 */
+            paid_price_rappen?: number | null;
+            /** Format: int64 */
+            prep_rate_rappen?: number | null;
+            /** Format: date */
+            purchase_date?: string | null;
+            /** @description `http` or `https` only. */
+            purchase_url?: string | null;
+            /**
+             * Format: int32
+             * @description 1 if not named.
+             */
+            quantity?: number | null;
+            /**
+             * Format: int32
+             * @description Known shots before the app; 0 if not named.
+             */
+            round_count_start?: number | null;
+            /** @description Class A. */
+            serial_number?: string | null;
+            /**
+             * Format: uuid
+             * @description One of the category's subcategories.
+             */
+            subcategory_id?: string | null;
+            /** Format: uuid */
+            vendor_id?: string | null;
+            /**
+             * Format: int32
+             * @description Required for an update (the version that was read); not for a new item.
+             */
+            version?: number | null;
+        };
+        /**
          * @description What the app does with items of a category.
          * @enum {string}
          */
         ItemKind: "shooting" | "blade" | "tool" | "accessory" | "other";
+        ItemList: {
+            items: components["schemas"]["Item"][];
+            totals: components["schemas"]["ItemTotals"];
+        };
+        /** @description The class A values of one item. A field is `null` when nothing is stored. */
+        ItemSensitive: {
+            disposal_buyer?: components["schemas"]["Revealed"] | null;
+            disposal_note?: components["schemas"]["Revealed"] | null;
+            lender?: components["schemas"]["Revealed"] | null;
+            notes?: components["schemas"]["Revealed"] | null;
+            serial_number?: components["schemas"]["Revealed"] | null;
+        };
+        /**
+         * @description `disposed`: archived with its disposal record, hidden from pickers.
+         * @enum {string}
+         */
+        ItemStatus: "active" | "disposed";
+        /**
+         * @description The totals of a list. Only own, active items count and add to the value; borrowed and
+         *     disposed ones are counted apart and left out of every value.
+         */
+        ItemTotals: {
+            /**
+             * Format: int64
+             * @description Borrowed, active items shown.
+             */
+            borrowed: number;
+            /**
+             * Format: int64
+             * @description Own, active items shown.
+             */
+            count: number;
+            /**
+             * Format: int64
+             * @description Disposed items shown.
+             */
+            disposed: number;
+            /**
+             * Format: int64
+             * @description Sum of their paid prices.
+             */
+            paid_rappen: number;
+            /**
+             * Format: int64
+             * @description Own, active items shown without a paid price.
+             */
+            without_paid_price: number;
+        };
         /** @description One of the user's linked identities. */
         LinkedIdentity: {
             /**
@@ -1459,6 +1817,12 @@ export interface components {
             password: string;
         };
         /**
+         * @description `own` (default) or `borrowed` (Leihwaffe: in sessions like an own item, left out of every
+         *     count and value total).
+         * @enum {string}
+         */
+        Ownership: "own" | "borrowed";
+        /**
          * @description Who may use the password form.
          * @enum {string}
          */
@@ -1545,6 +1909,15 @@ export interface components {
              */
             data_key_available: boolean;
         };
+        /** @description A class A value as `GET …/sensitive` shows it. */
+        Revealed: {
+            /** @enum {string} */
+            state: "readable";
+            value: string;
+        } | {
+            /** @enum {string} */
+            state: "unreadable";
+        };
         /** @description The password was right; the sign-in needs the second factor next. */
         SecondFactorRequired: {
             /** @description The factor to send to `POST /auth/totp`: always `totp`. */
@@ -1553,6 +1926,15 @@ export interface components {
         /** @description The switch "second factor required". */
         SecondFactorSetting: {
             require_second_factor: boolean;
+        };
+        SerialMatches: {
+            /** @description Live items of the inventory with this serial number. */
+            item_ids: string[];
+        };
+        /** @description A full serial number to look for. */
+        SerialSearch: {
+            /** @description Class A: compared after normalising (case, spaces and dashes do not count). */
+            serial_number: string;
         };
         /** @description One of the user's sessions (device and last use). Never the token or its hash. */
         SessionInfo: {
@@ -1607,6 +1989,12 @@ export interface components {
             /** @description Default `security`. */
             return_to?: components["schemas"]["OidcReturn"];
         };
+        /**
+         * @description The status filter of the list: pickers ask for the default, so a disposed item is never
+         *     offered by mistake.
+         * @enum {string}
+         */
+        StatusFilter: "active" | "disposed" | "all";
         /** @description No `Debug`: the password and the code must not end up in a log line. */
         StepUpRequest: {
             /**
@@ -3147,6 +3535,537 @@ export interface operations {
                 };
             };
             /** @description Rate limit; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_items: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Part of the manufacturer, model, description or own label (any case). Never searches
+                 *     the sensitive fields: a full serial number is found by `POST /items/serial-search`.
+                 */
+                q?: string;
+                category_id?: string;
+                subcategory_id?: string;
+                /** @description Items with this calibre (primary or not). */
+                calibre_id?: string;
+                /** @description The kind of the item's category (a picker of weapons asks for `shooting`). */
+                kind?: components["schemas"]["ItemKind"];
+                /** @description `active` (default), `disposed` or `all`. */
+                status?: components["schemas"]["StatusFilter"];
+                ownership?: components["schemas"]["Ownership"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The items, by manufacturer and model; no class A value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemList"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `query`: `invalid`; `q`: `too_long` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemInput"];
+            };
+        };
+        responses: {
+            /** @description The new item */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: a category, subcategory, manufacturer, vendor or calibre that is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable`: a sensitive field is given while the data key is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `model`: `required`; any text: `too_long`, `invalid`; `label`: `taken`; `category_id` (not of items), `subcategory_id` (of another category), `calibre_ids` (not for this kind), `lender` (only borrowed), `serial_number`, amounts, `quantity`, `round_count_start`, `version`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_item_serial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SerialSearch"];
+            };
+        };
+        responses: {
+            /** @description The matching items (none: an empty list) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerialMatches"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `serial_number`: `required`, `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_item_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Items deleted in the last 30 days; no class A value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"][];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item; no class A value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemInput"];
+            };
+        };
+        responses: {
+            /** @description The item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: the item, or a list entry named, is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the item as it is; `data_key_unavailable`: a sensitive field is given while the data key is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trash_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In the trash */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also when it is in the trash already) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dispose_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisposalInput"];
+            };
+        };
+        responses: {
+            /** @description The disposed item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the item as it is; `data_key_unavailable`: buyer or remark given while the data key is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `kind`: `invalid` (`returned` only for a borrowed item); `price_rappen`: `invalid`; `buyer`, `note`: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undo_item_disposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restore_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item, back in the inventory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: not in the trash (or longer than 30 days) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_item_sensitive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The values; `unreadable` while the data key is closed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemSensitive"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `too_many_requests`: more than 30 a minute */
             429: {
                 headers: {
                     [name: string]: unknown;

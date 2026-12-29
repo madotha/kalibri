@@ -1,0 +1,9 @@
+[
+	{"name": "no amounts", "amounts": [], "total": 0},
+	{"name": "prices of three items", "amounts": [125000, 89050, 3990], "total": 218040},
+	{"name": "zeros count", "amounts": [0, 0, 1], "total": 1},
+	{"name": "up to the largest amount", "amounts": [9007199254740990, 1], "total": 9007199254740991},
+	{"name": "a sum above the largest amount", "amounts": [9007199254740991, 1], "error": "amount"},
+	{"name": "a negative amount", "amounts": [100, -1], "error": "amount"},
+	{"name": "an amount above the largest", "amounts": [9007199254740992], "error": "amount"}
+]

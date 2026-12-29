@@ -1,6 +1,6 @@
 //! `audit_log`: sign-ins, sign-outs, the first run, password changes, second
 //! factors, step-ups, single sign-on, invitations, admin actions on accounts,
-//! the data key and the recovery kit so far; later steps add their actions. Never secrets (passwords,
+//! the data key and the recovery kit, the disposal of items (M1.5) so far; later steps add their actions. Never secrets (passwords,
 //! codes, tokens, invitation links), never field contents.
 //!
 //! The client address is stored in full for 30 days, then shortened to its network
@@ -116,6 +116,18 @@ pub enum Action {
     /// A lost data key was replaced by a new one; the old values stay unreadable
     /// (`kalibri admin replace-lost-data-key`, detail: how many slots went).
     DataKeyReplaced,
+    /// Every class A value was encrypted again under a new data key (`kalibri admin
+    /// rotate-data-key`; detail: how many values, how many could not be read, whether the
+    /// recovery kit went).
+    DataKeyRotated,
+    /// An item was disposed of, or its disposal changed (detail: the kind, whether it was a
+    /// change). Never the buyer or the remark.
+    ItemDisposed,
+    /// The disposal of an item was undone.
+    ItemDisposalUndone,
+    /// Revealing sensitive fields was refused by its rate limit (at most one entry per user
+    /// and minute).
+    SensitiveRateLimited,
 }
 
 impl Action {
@@ -166,6 +178,10 @@ impl Action {
             Self::DataKeyRecovered => "data_key_recovered",
             Self::KeyFileRotated => "key_file_rotated",
             Self::DataKeyReplaced => "data_key_replaced",
+            Self::DataKeyRotated => "data_key_rotated",
+            Self::ItemDisposed => "item_disposed",
+            Self::ItemDisposalUndone => "item_disposal_undone",
+            Self::SensitiveRateLimited => "sensitive_rate_limited",
         }
     }
 }

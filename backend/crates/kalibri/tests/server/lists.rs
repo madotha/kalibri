@@ -621,6 +621,13 @@ async fn every_reference_to_a_list_is_known_to_the_merge(pool: PgPool) {
             ("calibre_accepts", "calibres", "a"),
             ("calibre_accepts", "calibres", "c"),
             ("calibre_aliases", "calibres", "c"),
+            ("item_calibres", "calibres", "a"),
+            ("items", "categories", "a"),
+            ("items", "manufacturers", "a"),
+            // Of the inventory, and of the item's category (follows a merge: on update cascade).
+            ("items", "subcategories", "a"),
+            ("items", "subcategories", "a"),
+            ("items", "vendors", "a"),
             ("subcategories", "categories", "a"),
         ]
     );
@@ -629,8 +636,22 @@ async fn every_reference_to_a_list_is_known_to_the_merge(pool: PgPool) {
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
 async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
     let TwoUsers { app, alice, bob } = two_users(pool.clone()).await;
-    lists(&app, &alice).await;
+    let hers = lists(&app, &alice).await;
     let his = lists(&app, &bob).await;
+    // An item that refers to her lists goes along with them.
+    let calibre = &hers["calibres"][0]["id"];
+    let category = hers["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "shooting")
+        .unwrap();
+    request(Method::POST, "/api/v1/items")
+        .token(&alice.token)
+        .json(&json!({ "category_id": category["id"], "model": "M", "calibre_ids": [calibre] }))
+        .send(&app)
+        .await
+        .assert(StatusCode::CREATED);
     sqlx::query("DELETE FROM inventories WHERE id = $1")
         .bind(alice.inventory)
         .execute(&pool)
@@ -642,6 +663,8 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         "calibres",
         "calibre_aliases",
         "calibre_accepts",
+        "items",
+        "item_calibres",
     ] {
         let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE inventory_id = $1"

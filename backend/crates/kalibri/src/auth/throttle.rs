@@ -13,6 +13,7 @@
 //! | Per account over all networks | 20 failures per hour: 15 minutes pause, except for networks the account signed in from in the last 90 days |
 //! | Every API request, per client network, before the session lookup | 600 per minute |
 //! | Everything else, per session (or network without one) | 300 per minute |
+//! | Revealing the sensitive fields of an item, per user (M1.5) | 30 per minute |
 //!
 //! Pauses are never permanent, and neither pause stops a correct sign-in from a
 //! network the owner has used before: the well-known username `admin` must
@@ -47,6 +48,8 @@ const STRICT_PER_V6_48_PER_MINUTE: u32 = 30;
 const STRICT_GLOBAL_PER_MINUTE: u32 = 60;
 const NETWORK_PER_MINUTE: u32 = 600;
 const GENERAL_PER_MINUTE: u32 = 300;
+/// `GET /items/{id}/sensitive` (`concept/security-and-privacy.md` 4.3).
+pub const SENSITIVE_PER_MINUTE: u32 = 30;
 /// Above this many tracked keys, old entries are dropped on the next check.
 const RETAIN_ABOVE: usize = 10_000;
 
@@ -136,6 +139,8 @@ pub struct Limiters {
     strict_global: DirectLimiter,
     network: KeyedLimiter<IpNet>,
     general: KeyedLimiter<Requester>,
+    /// Revealing class A values, per user (over all their sessions).
+    sensitive: KeyedLimiter<Uuid>,
     /// At most one audit entry per (action, key) and minute, so refused
     /// requests cannot flood the audit log.
     audit: KeyedLimiter<(&'static str, Vec<u8>)>,
@@ -168,6 +173,7 @@ impl Limiters {
             ),
             network: keyed(per_minute(NETWORK_PER_MINUTE), clock),
             general: keyed(per_minute(GENERAL_PER_MINUTE), clock),
+            sensitive: keyed(per_minute(SENSITIVE_PER_MINUTE), clock),
             audit: keyed(Quota::per_minute(NonZeroU32::MIN), clock),
         }
     }
@@ -196,6 +202,12 @@ impl Limiters {
     /// without a session.
     pub fn check_general(&self, requester: Requester) -> Result<(), ApiError> {
         check(&self.general, &requester)
+    }
+
+    /// Revealing the sensitive fields of an item: 30 per minute per user, so a
+    /// stolen session gets serial numbers one at a time only.
+    pub fn check_sensitive(&self, user: Uuid) -> Result<(), ApiError> {
+        check(&self.sensitive, &user)
     }
 
     /// Whether an audit entry for `action` and `key` may be written now.

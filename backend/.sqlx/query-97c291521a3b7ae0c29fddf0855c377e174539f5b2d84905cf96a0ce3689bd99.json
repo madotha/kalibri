@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET deleted_at = NULL, version = version + 1, updated_at = now()\n         WHERE id = $1 AND inventory_id = $2 AND deleted_at > now() - interval '30 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97c291521a3b7ae0c29fddf0855c377e174539f5b2d84905cf96a0ce3689bd99"
+}

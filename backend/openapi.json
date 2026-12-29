@@ -1634,6 +1634,704 @@
         }
       }
     },
+    "/api/v1/items": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`GET /items`: the items of the inventory with the totals of those shown.",
+        "operationId": "list_items",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the manufacturer, model, description or own label (any case). Never searches\nthe sensitive fields: a full serial number is found by `POST /items/serial-search`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subcategory_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "calibre_id",
+            "in": "query",
+            "description": "Items with this calibre (primary or not).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "The kind of the item's category (a picker of weapons asks for `shooting`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`active` (default), `disposed` or `all`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StatusFilter"
+            }
+          },
+          {
+            "name": "ownership",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Ownership"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The items, by manufacturer and model; no class A value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`query`: `invalid`; `q`: `too_long`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`POST /items`.",
+        "operationId": "create_item",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: a category, subcategory, manufacturer, vendor or calibre that is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`: a sensitive field is given while the data key is closed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`model`: `required`; any text: `too_long`, `invalid`; `label`: `taken`; `category_id` (not of items), `subcategory_id` (of another category), `calibre_ids` (not for this kind), `lender` (only borrowed), `serial_number`, amounts, `quantity`, `round_count_start`, `version`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/serial-search": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`POST /items/serial-search`: the items with this full serial number, compared through its\nkeyed hash (a body, so the number is in no address or log). For the hint while a serial\nnumber is typed, and for finding an item by its number.",
+        "operationId": "search_item_serial",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SerialSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The matching items (none: an empty list)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerialMatches"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`serial_number`: `required`, `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/trash": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`GET /items/trash`: the items in the trash, the last deleted first.",
+        "operationId": "list_item_trash",
+        "responses": {
+          "200": {
+            "description": "Items deleted in the last 30 days; no class A value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Item"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{id}": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`GET /items/{id}`: one item, also a disposed one; not one in the trash.",
+        "operationId": "get_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item; no class A value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`PUT /items/{id}`: the whole item with the `version` that was read. Class A fields that\nare left out stay. Changing to `own` removes the lender.",
+        "operationId": "update_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the item, or a list entry named, is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the item as it is; `data_key_unavailable`: a sensitive field is given while the data key is closed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`DELETE /items/{id}`: to the trash (for mistakes; leaving the inventory is a disposal).\nIt is restorable for 30 days, then deleted for good.",
+        "operationId": "trash_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "In the trash"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also when it is in the trash already)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{id}/disposal": {
+      "put": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`PUT /items/{id}/disposal`: disposes of the item (sold, given, returned, …), or changes\nits disposal. It leaves every picker and keeps its page. Audited without buyer or remark.",
+        "operationId": "dispose_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The disposed item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the item as it is; `data_key_unavailable`: buyer or remark given while the data key is closed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`kind`: `invalid` (`returned` only for a borrowed item); `price_rappen`: `invalid`; `buyer`, `note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`DELETE /items/{id}/disposal`: undoes the disposal (\"Rückgängig\"); the item is active\nagain and its disposal record, buyer and remark are gone. An active item stays as it is.",
+        "operationId": "undo_item_disposal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{id}/restore": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`POST /items/{id}/restore`: back from the trash.",
+        "operationId": "restore_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item, back in the inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: not in the trash (or longer than 30 days)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{id}/sensitive": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`GET /items/{id}/sensitive`: the class A values of one item, for the page that shows\nthem masked until tapped. At most 30 a minute per user (a refusal is audited, once a\nminute); `no-store` like every API answer; never cached by the service worker.",
+        "operationId": "get_item_sensitive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The values; `unreadable` while the data key is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemSensitive"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: more than 30 a minute",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/lists": {
       "get": {
         "tags": [
@@ -3680,6 +4378,13 @@
           "dark"
         ]
       },
+      "Condition": {
+        "type": "string",
+        "enum": [
+          "new",
+          "used"
+        ]
+      },
       "CreateInvitation": {
         "type": "object",
         "properties": {
@@ -3721,6 +4426,95 @@
             ]
           }
         }
+      },
+      "Disposal": {
+        "type": "object",
+        "description": "The disposal of an item, without its class A values (buyer, remark).",
+        "required": [
+          "kind",
+          "date",
+          "has_buyer",
+          "has_note"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "has_buyer": {
+            "type": "boolean"
+          },
+          "has_note": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DisposalKind"
+          },
+          "price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "DisposalInput": {
+        "type": "object",
+        "description": "Disposing of an item, or changing its disposal. `buyer` and `note` (class A) as in\n[`ItemInput`]: left out, they stay (an item not yet disposed has none).",
+        "required": [
+          "kind",
+          "date",
+          "version"
+        ],
+        "properties": {
+          "buyer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Class A."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DisposalKind"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Class A: the remark."
+          },
+          "price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DisposalKind": {
+        "type": "string",
+        "description": "How an item left the inventory. `returned` only for a borrowed item.",
+        "enum": [
+          "sold",
+          "given",
+          "returned",
+          "handed_in",
+          "destroyed",
+          "lost",
+          "stolen"
+        ]
       },
       "EndedSessions": {
         "type": "object",
@@ -3909,6 +4703,369 @@
         },
         "additionalProperties": false
       },
+      "Item": {
+        "type": "object",
+        "description": "An item as lists and details show it. Class A (serial number, notes, lender, buyer and\nremark of a disposal) is never part of it: `has_…` only says whether a value is stored.",
+        "required": [
+          "id",
+          "category_id",
+          "kind",
+          "model",
+          "quantity",
+          "calibre_ids",
+          "ownership",
+          "has_serial_number",
+          "serial_duplicates",
+          "has_notes",
+          "has_lender",
+          "round_count_start",
+          "history_unknown",
+          "status",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calibre_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The primary calibre first."
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "condition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only for an item in the trash: since when (it is gone for good 30 days later)."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Disposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_lender": {
+            "type": "boolean"
+          },
+          "has_notes": {
+            "type": "boolean"
+          },
+          "has_serial_number": {
+            "type": "boolean"
+          },
+          "history_unknown": {
+            "type": "boolean",
+            "description": "\"Vorgeschichte unbekannt\"."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind",
+            "description": "The category's kind: what the app does with the item."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Own short code, unique per inventory."
+          },
+          "list_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "manufacturer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "model": {
+            "type": "string"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "paid_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "prep_rate_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Default amount for \"Material bereitstellen / Reinigung\" at an event."
+          },
+          "purchase_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "For a borrowed item: since when."
+          },
+          "purchase_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "round_count_start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Known shots before the app."
+          },
+          "serial_duplicates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Other items of the inventory with the same serial number (compared through its keyed\nhash, after normalising): a hint, not an error."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ItemStatus"
+          },
+          "subcategory_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ItemInput": {
+        "type": "object",
+        "description": "A new item (`POST`), or the whole item (`PUT`, with `version`). The class A fields\n(`serial_number`, `notes`, `lender`): left out, they stay as they are (a new item has\nnone); `null` or blank removes the value; a text replaces it.",
+        "required": [
+          "category_id",
+          "model"
+        ],
+        "properties": {
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calibre_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The primary calibre first; only for kinds `shooting` and `accessory`."
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A category of scope `item`."
+          },
+          "condition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "history_unknown": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lender": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Class A: who lent a borrowed item."
+          },
+          "list_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "manufacturer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "model": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Class A: private notes."
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "paid_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "prep_rate_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "purchase_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "purchase_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`http` or `https` only."
+          },
+          "quantity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 if not named."
+          },
+          "round_count_start": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Known shots before the app; 0 if not named."
+          },
+          "serial_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Class A."
+          },
+          "subcategory_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "One of the category's subcategories."
+          },
+          "vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Required for an update (the version that was read); not for a new item."
+          }
+        },
+        "additionalProperties": false
+      },
       "ItemKind": {
         "type": "string",
         "description": "What the app does with items of a category.",
@@ -3919,6 +5076,126 @@
           "accessory",
           "other"
         ]
+      },
+      "ItemList": {
+        "type": "object",
+        "required": [
+          "items",
+          "totals"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ItemTotals"
+          }
+        }
+      },
+      "ItemSensitive": {
+        "type": "object",
+        "description": "The class A values of one item. A field is `null` when nothing is stored.",
+        "properties": {
+          "disposal_buyer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Revealed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disposal_note": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Revealed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lender": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Revealed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Revealed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serial_number": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Revealed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ItemStatus": {
+        "type": "string",
+        "description": "`disposed`: archived with its disposal record, hidden from pickers.",
+        "enum": [
+          "active",
+          "disposed"
+        ]
+      },
+      "ItemTotals": {
+        "type": "object",
+        "description": "The totals of a list. Only own, active items count and add to the value; borrowed and\ndisposed ones are counted apart and left out of every value.",
+        "required": [
+          "count",
+          "paid_rappen",
+          "without_paid_price",
+          "borrowed",
+          "disposed"
+        ],
+        "properties": {
+          "borrowed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Borrowed, active items shown."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Own, active items shown."
+          },
+          "disposed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Disposed items shown."
+          },
+          "paid_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sum of their paid prices."
+          },
+          "without_paid_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Own, active items shown without a paid price."
+          }
+        }
       },
       "LinkedIdentity": {
         "type": "object",
@@ -4276,6 +5553,14 @@
           }
         }
       },
+      "Ownership": {
+        "type": "string",
+        "description": "`own` (default) or `borrowed` (Leihwaffe: in sessions like an own item, left out of every\ncount and value total).",
+        "enum": [
+          "own",
+          "borrowed"
+        ]
+      },
       "PasswordLoginMode": {
         "type": "string",
         "description": "Who may use the password form.",
@@ -4428,6 +5713,44 @@
           }
         }
       },
+      "Revealed": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "value",
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "readable"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "\"nicht entschlüsselbar\": the data key is closed (`kalibri admin recover-data-key`), or\nthe value does not open with it. It can be typed again.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "unreadable"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A class A value as `GET …/sensitive` shows it."
+      },
       "SecondFactorRequired": {
         "type": "object",
         "description": "The password was right; the sign-in needs the second factor next.",
@@ -4450,6 +5773,36 @@
         "properties": {
           "require_second_factor": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SerialMatches": {
+        "type": "object",
+        "required": [
+          "item_ids"
+        ],
+        "properties": {
+          "item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Live items of the inventory with this serial number."
+          }
+        }
+      },
+      "SerialSearch": {
+        "type": "object",
+        "description": "A full serial number to look for.",
+        "required": [
+          "serial_number"
+        ],
+        "properties": {
+          "serial_number": {
+            "type": "string",
+            "description": "Class A: compared after normalising (case, spaces and dashes do not count)."
           }
         },
         "additionalProperties": false
@@ -4583,6 +5936,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "StatusFilter": {
+        "type": "string",
+        "description": "The status filter of the list: pickers ask for the default, so a disposed item is never\noffered by mistake.",
+        "enum": [
+          "active",
+          "disposed",
+          "all"
+        ]
       },
       "StepUpRequest": {
         "type": "object",
@@ -5008,6 +6370,10 @@
     {
       "name": "inventory",
       "description": "The signed-in user's inventory, the scope of all domain data"
+    },
+    {
+      "name": "items",
+      "description": "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"
     },
     {
       "name": "lists",

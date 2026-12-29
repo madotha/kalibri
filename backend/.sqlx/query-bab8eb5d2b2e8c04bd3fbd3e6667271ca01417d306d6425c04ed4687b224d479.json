@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE item_calibres SET is_primary = true WHERE calibre_id = $1 AND item_id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bab8eb5d2b2e8c04bd3fbd3e6667271ca01417d306d6425c04ed4687b224d479"
+}

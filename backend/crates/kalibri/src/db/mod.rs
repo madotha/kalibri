@@ -17,6 +17,7 @@ pub mod audit;
 pub mod instance;
 pub mod inventories;
 pub mod invitations;
+pub mod items;
 pub mod key_slots;
 pub mod lists;
 pub mod login_failures;

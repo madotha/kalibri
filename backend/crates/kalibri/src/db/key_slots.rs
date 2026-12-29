@@ -109,6 +109,15 @@ pub async fn confirm_recovery(
     }))
 }
 
+/// Removes the slot of one kind. Returns whether there was one.
+pub async fn delete(executor: impl PgExecutor<'_>, kind: &str) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query!("DELETE FROM key_slots WHERE kind = $1", kind)
+        .execute(executor)
+        .await?
+        .rows_affected()
+        == 1)
+}
+
 /// Removes every slot (a lost data key is replaced). Returns how many there were.
 pub async fn delete_all(executor: impl PgExecutor<'_>) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query!("DELETE FROM key_slots")

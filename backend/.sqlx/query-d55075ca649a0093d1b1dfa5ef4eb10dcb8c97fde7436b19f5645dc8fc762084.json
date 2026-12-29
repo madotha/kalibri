@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET version = version + 1 WHERE inventory_id = $2\n         AND id IN (SELECT item_id FROM item_calibres WHERE calibre_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d55075ca649a0093d1b1dfa5ef4eb10dcb8c97fde7436b19f5645dc8fc762084"
+}

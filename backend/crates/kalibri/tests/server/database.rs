@@ -25,6 +25,8 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "instance_settings",
             "inventories",
             "invitations",
+            "item_calibres",
+            "items",
             "key_slots",
             "login_failures",
             "login_flows",

@@ -229,7 +229,10 @@ app is connected is refused, and `--replace` keeps the state before, encrypted. 
 data key": the app on the restored database with another key file starts, accounts, sessions and settings work, the
 data key stays closed (`data_key_available` false, no kit can be made), a made-up recovery code is refused and the code
 of the kit made in the setup opens it again through `kalibri admin recover-data-key` (on standard input, not in the
-log). `e2e` checks `secrets/data_key` like `secret_key` (mode, owner, 32 bytes, not in the log, not readable by the
+log). Since M1.5 the setup also makes an item with a made-up serial number and note: neither is in a
+plain dump of the database nor in clear in the encrypted one, the restored app shows both only through `/sensitive`,
+without the data key the item's other fields are intact while its serial number answers `unreadable` and a new one
+is refused (`409 data_key_unavailable`), and after the recovery code it is readable again. `e2e` checks `secrets/data_key` like `secret_key` (mode, owner, 32 bytes, not in the log, not readable by the
 backup container, kept by a restart).
 The image with `upgrade-check` and `e2e` from M0.14, `restore-check` from M0.15,
 the browser tests in `e2e` from M0.16, the API document and types from M0.9 (the document as a unit test in `test`), `actionlint` (pinned

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET status = 'disposed', disposal_kind = $3, disposal_date = $4,\n                disposal_price_rappen = $5, disposal_buyer_enc = $6, disposal_note_enc = $7,\n                version = version + 1, updated_at = now()\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Date",
+        "Int8",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "753a8b247ef49447ca19629553e950283c062d317323224bb1f8355e8baeeea1"
+}

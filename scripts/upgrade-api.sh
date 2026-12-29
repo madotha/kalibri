@@ -4,9 +4,14 @@
 #   upgrade-api.sh verify <base-url> <state-dir>     checks that data, the sessions and new sign-ins work
 #   upgrade-api.sh sessions <base-url> <state-dir>   only the sessions of the baseline (no release yet): the
 #                                                    tokens in <state-dir>/<who>.token, made by ./dev itself
+#   upgrade-api.sh items-readable <base-url> <state-dir>
+#                                                    restore-check: the item of `setup` with its class A
+#                                                    values readable through /sensitive only
 #   upgrade-api.sh data-key-closed|data-key-open <base-url> <state-dir>
 #                                                    restore-check: the data key is closed (another key file)
-#                                                    or open again; no kit can be made while it is closed
+#                                                    or open again; no kit can be made while it is closed,
+#                                                    the item's class A values are unreadable, class B and C
+#                                                    intact, and a new class A value is refused
 # `setup` talks to the previous release, `verify` to the previous and to the new one, so
 # only use routes both have. The state directory (in the container's memory) holds the
 # generated passwords, the invitation tokens and the session cookies between the calls.
@@ -17,6 +22,8 @@ mode="${1:?usage: upgrade-api.sh setup|verify|sessions <base-url> <state-dir>}"
 base="${2:?base-url missing}"
 state="${3:?state-dir missing}"
 failed=0
+# The made-up serial number of the item; restore-check looks for it in the database and the dump.
+SERIAL=DEMO-RC-0001
 pass() { echo "  ok   $*"; }
 fail() { echo "  FAIL $*" >&2; failed=1; }
 
@@ -71,6 +78,20 @@ case "$mode" in
       *) fail "recovery kit: expected 201, got $kit"; exit 1 ;;
     esac
     expect "setup completed" 200 admin POST /admin/setup/complete || exit 1
+    # An item with class A values (a release before items has no such route: 404).
+    item=404
+    if [ "$(call admin GET /lists)" = 200 ]; then
+      category="$(grep -o '{"id":"[^"]*","scope":"item","name":"[^"]*","kind":"shooting"' "$state/body" | head -n 1 | sed 's/^{"id":"\([^"]*\)".*/\1/')"
+      item="$(call admin POST /items "{\"category_id\":\"$category\",\"model\":\"Upgrade check rifle\",\"serial_number\":\"$SERIAL\",\"notes\":\"DEMO note\"}")"
+    fi
+    case "$item" in
+      201)
+        sed -n 's/^{"id":"\([^"]*\)".*/\1/p' "$state/body" > "$state/item.id"
+        [ -s "$state/item.id" ] && pass "item with a serial number made" || { fail "no id in the item"; exit 1; }
+        ;;
+      404) pass "no items in this release" ;;
+      *) fail "item: expected 201, got $item"; exit 1 ;;
+    esac
     invite used.token "used invitation" || exit 1
     expect "second user accepts the invitation" 200 user POST /invitations/accept \
       "{\"token\":\"$(get used.token)\",\"username\":\"upgrade-user\",\"display_name\":\"Upgrade User\",\"password\":\"$(get user.pw)\"}" || exit 1
@@ -111,8 +132,34 @@ case "$mode" in
       fi
     done
     ;;
+  items-readable)
+    expect "admin signs in" 200 admin-items POST /auth/login "$(login admin "$(get admin.pw)")" || exit 1
+    item="$(get item.id)"
+    if expect "the item is there" 200 admin-items GET "/items/$item"; then
+      has "... with its model" '"model":"Upgrade check rifle"'
+      has "... and a serial number" '"has_serial_number":true'
+      if grep -qF "$SERIAL" "$state/body"; then fail "the serial number is in the detail"; else pass "the serial number is not in the detail"; fi
+    fi
+    if expect "the item's sensitive values" 200 admin-items GET "/items/$item/sensitive"; then
+      has "the serial number is readable" "{\"state\":\"readable\",\"value\":\"$SERIAL\"}"
+    fi
+    ;;
   data-key-closed)
     expect "admin signs in" 200 admin-keys POST /auth/login "$(login admin "$(get admin.pw)")" || exit 1
+    if [ -s "$state/item.id" ]; then
+      item="$(get item.id)"
+      if expect "the item is there without the data key" 200 admin-keys GET "/items/$item"; then
+        has "... with its model (class B intact)" '"model":"Upgrade check rifle"'
+      fi
+      category="$(sed -n 's/^.*"category_id":"\([^"]*\)".*/\1/p' "$state/body")"
+      if expect "the item's sensitive values" 200 admin-keys GET "/items/$item/sensitive"; then
+        has "the serial number is not decryptable" '"serial_number":{"state":"unreadable"}'
+        if grep -qF "$SERIAL" "$state/body"; then fail "the serial number is readable"; else pass "the serial number is not shown"; fi
+      fi
+      if expect "a new serial number is refused" 409 admin-keys POST /items "{\"category_id\":\"$category\",\"model\":\"M\",\"serial_number\":\"DEMO-RC-0002\"}"; then
+        has "... because of the data key" '"data_key_unavailable"'
+      fi
+    fi
     if expect "admin reads the state of the recovery kit" 200 admin-keys GET /admin/recovery-kit; then
       has "the data key is closed" '"data_key_available":false'
     fi
@@ -124,6 +171,9 @@ case "$mode" in
     if expect "admin reads the state of the recovery kit" 200 admin-keys GET /admin/recovery-kit; then
       has "the data key is open again" '"data_key_available":true'
       has "the kit is still the confirmed one" '"confirmed_at":"'
+    fi
+    if [ -s "$state/item.id" ] && expect "the item's sensitive values" 200 admin-keys GET "/items/$(get item.id)/sensitive"; then
+      has "the serial number is readable again" "{\"state\":\"readable\",\"value\":\"$SERIAL\"}"
     fi
     ;;
 esac

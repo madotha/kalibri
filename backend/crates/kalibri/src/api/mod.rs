@@ -23,6 +23,7 @@ pub mod extract;
 mod health;
 mod inventories;
 mod invitations;
+pub mod items;
 pub mod lists;
 pub mod me;
 mod oidc;
@@ -36,7 +37,7 @@ const BODY_LIMIT: usize = 64 * 1024;
 #[derive(OpenApi)]
 #[openapi(
     // Path parameters do not register their types by themselves.
-    components(schemas(lists::ListName)),
+    components(schemas(lists::ListName, crate::db::items::StatusFilter)),
     info(
         title = "Kalibri API",
         // The API version, not the app's: a public document must not tell
@@ -52,6 +53,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "auth", description = "Sign-in (password, its second step, single sign-on) and sign-out"),
         (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
         (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data"),
+        (name = "items", description = "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
@@ -117,6 +119,13 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(lists::update_calibre))
         .routes(routes!(lists::delete))
         .routes(routes!(lists::merge))
+        .routes(routes!(items::list, items::create))
+        .routes(routes!(items::trash_list))
+        .routes(routes!(items::serial_search))
+        .routes(routes!(items::get, items::update, items::trash))
+        .routes(routes!(items::sensitive))
+        .routes(routes!(items::dispose, items::undo_disposal))
+        .routes(routes!(items::restore))
 }
 
 /// Routes for instance admins, all under `/admin`; handlers take

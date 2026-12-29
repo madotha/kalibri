@@ -116,6 +116,24 @@ Rules:
 - Changing the Art of an item to one of another `kind` is allowed while nothing depends on the old kind (no session
   lines for leaving `shooting`, no mounts for leaving `accessory`).
 
+Built in M1.5 (`items`, `item_calibres`, the API under `/api/v1/items`; `purchase_id` comes with purchases in M1.8,
+`mounts` in M1.7):
+- Limits: model 100 characters, description 2000, label 30, article number 100, URL 500, quantity 1 to 1 000 000,
+  up to 10 calibres; serial number 100, notes 2000, lender and buyer 100, disposal remark 1000. Prices and the
+  preparation amount 0 to 2^53 − 1 Rappen. Line breaks only in description, notes and the disposal remark.
+- The first of `calibre_ids` is the primary one. A subcategory must belong to the category (foreign key on
+  `(subcategory_id, category_id)`, `ON UPDATE CASCADE` so a merge of categories moves it along); calibres only for
+  `kind = shooting` or `accessory`.
+- `label` is unique per inventory in any case, also against items in the trash. `lender_enc` only for `borrowed`;
+  making an item `own` clears it. `returned` only for a borrowed item, which then cannot become `own`.
+- The database holds the disposal together: `status = disposed` exactly when `disposal_kind` and `disposal_date`
+  are set; the other disposal fields are empty while active. Undoing a disposal clears all of them.
+- `updated_at` is set by the app on an edit (no trigger), so the data key rotation does not look like one.
+- Merges of list entries (`api/lists.rs`) move the items that refer to them and raise their `version`; an item
+  that has both calibres of a merge keeps one, primary if either was.
+- The list answers the items and totals (7.4): `count` and `paid_rappen` of active own items,
+  `without_paid_price`, and `borrowed` and `disposed` counted apart, all over the filter's items.
+
 ## 4. Ammunition
 
 ```

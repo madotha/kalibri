@@ -1,0 +1,477 @@
+//! Items (M1.5): reading them as the API shows them, and their sealed class A values. Every
+//! query takes the [`InventoryId`] of the session. Writes are in [`crate::api::items`].
+//!
+//! [`Item`] never carries a class A value, only whether one is there (`has_…`). The sealed
+//! values are read by [`sealed`] alone, for the `/sensitive` route and for updates.
+
+use serde::{Deserialize, Serialize};
+use sqlx::PgExecutor;
+use time::{Date, OffsetDateTime};
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::{access::InventoryId, db::lists::ItemKind};
+
+/// Dates of the inventory (no time of day) as `YYYY-MM-DD`.
+pub mod iso_date {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error as _, ser::Error as _};
+    use time::{Date, format_description::BorrowedFormatItem, macros::format_description};
+
+    const FORMAT: &[BorrowedFormatItem<'static>] = format_description!("[year]-[month]-[day]");
+
+    pub fn serialize<S: Serializer>(date: &Date, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&date.format(FORMAT).map_err(S::Error::custom)?)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Date, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Date::parse(&text, FORMAT).map_err(|_| D::Error::custom("not a date (YYYY-MM-DD)"))
+    }
+
+    pub mod option {
+        use serde::{Deserialize, Deserializer, Serializer};
+        use time::Date;
+
+        #[allow(clippy::ref_option)] // the signature serde's `with` expects
+        pub fn serialize<S: Serializer>(
+            date: &Option<Date>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            match date {
+                Some(date) => super::serialize(date, serializer),
+                None => serializer.serialize_none(),
+            }
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<Date>, D::Error> {
+            #[derive(Deserialize)]
+            struct Wrapped(#[serde(with = "super")] Date);
+            Ok(Option::<Wrapped>::deserialize(deserializer)?.map(|Wrapped(date)| date))
+        }
+    }
+}
+
+/// `own` (default) or `borrowed` (Leihwaffe: in sessions like an own item, left out of every
+/// count and value total).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type,
+)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Ownership {
+    #[default]
+    Own,
+    Borrowed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Condition {
+    New,
+    Used,
+}
+
+/// `disposed`: archived with its disposal record, hidden from pickers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum ItemStatus {
+    Active,
+    Disposed,
+}
+
+/// How an item left the inventory. `returned` only for a borrowed item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum DisposalKind {
+    Sold,
+    Given,
+    Returned,
+    HandedIn,
+    Destroyed,
+    Lost,
+    Stolen,
+}
+
+/// The disposal of an item, without its class A values (buyer, remark).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Disposal {
+    pub kind: DisposalKind,
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub date: Date,
+    pub price_rappen: Option<i64>,
+    pub has_buyer: bool,
+    pub has_note: bool,
+}
+
+/// An item as lists and details show it. Class A (serial number, notes, lender, buyer and
+/// remark of a disposal) is never part of it: `has_…` only says whether a value is stored.
+#[allow(clippy::struct_excessive_bools)] // flags of the answer, not states of a machine
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Item {
+    pub id: Uuid,
+    pub category_id: Uuid,
+    /// The category's kind: what the app does with the item.
+    pub kind: ItemKind,
+    pub subcategory_id: Option<Uuid>,
+    pub manufacturer_id: Option<Uuid>,
+    pub model: String,
+    pub description: Option<String>,
+    /// Own short code, unique per inventory.
+    pub label: Option<String>,
+    pub quantity: i32,
+    /// The primary calibre first.
+    pub calibre_ids: Vec<Uuid>,
+    pub ownership: Ownership,
+    pub has_serial_number: bool,
+    /// Other items of the inventory with the same serial number (compared through its keyed
+    /// hash, after normalising): a hint, not an error.
+    pub serial_duplicates: Vec<Uuid>,
+    pub has_notes: bool,
+    pub has_lender: bool,
+    pub list_price_rappen: Option<i64>,
+    pub paid_price_rappen: Option<i64>,
+    /// For a borrowed item: since when.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    pub purchase_date: Option<Date>,
+    pub vendor_id: Option<Uuid>,
+    pub purchase_url: Option<String>,
+    pub article_no: Option<String>,
+    pub condition: Option<Condition>,
+    /// Known shots before the app.
+    pub round_count_start: i32,
+    /// "Vorgeschichte unbekannt".
+    pub history_unknown: bool,
+    /// Default amount for "Material bereitstellen / Reinigung" at an event.
+    pub prep_rate_rappen: Option<i64>,
+    pub status: ItemStatus,
+    pub disposal: Option<Disposal>,
+    /// Only for an item in the trash: since when (it is gone for good 30 days later).
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub deleted_at: Option<OffsetDateTime>,
+    pub version: i32,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+}
+
+/// The status filter of the list: pickers ask for the default, so a disposed item is never
+/// offered by mistake.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum StatusFilter {
+    #[default]
+    Active,
+    Disposed,
+    All,
+}
+
+/// What `GET /items` shows.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ItemFilter {
+    /// Part of the manufacturer, model, description or own label (any case). Never searches
+    /// the sensitive fields: a full serial number is found by `POST /items/serial-search`.
+    pub q: Option<String>,
+    pub category_id: Option<Uuid>,
+    pub subcategory_id: Option<Uuid>,
+    /// Items with this calibre (primary or not).
+    pub calibre_id: Option<Uuid>,
+    /// The kind of the item's category (a picker of weapons asks for `shooting`).
+    pub kind: Option<ItemKind>,
+    /// `active` (default), `disposed` or `all`.
+    pub status: Option<StatusFilter>,
+    pub ownership: Option<Ownership>,
+}
+
+/// Which rows [`select`] reads.
+#[derive(Debug, Default)]
+pub struct Selection<'a> {
+    /// One item.
+    pub id: Option<Uuid>,
+    /// Items in the trash (not older than 30 days) instead of live ones.
+    pub trash: bool,
+    pub filter: Option<&'a ItemFilter>,
+}
+
+/// `pattern` for ILIKE: the text anywhere, `%`, `_` and `\` taken literally.
+fn contains_pattern(text: &str) -> String {
+    let mut pattern = String::with_capacity(text.len() + 2);
+    pattern.push('%');
+    for c in text.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern.push('%');
+    pattern
+}
+
+/// A row of [`select`], before the disposal is put together.
+#[allow(clippy::struct_excessive_bools)]
+struct Row {
+    id: Uuid,
+    category_id: Uuid,
+    kind: ItemKind,
+    subcategory_id: Option<Uuid>,
+    manufacturer_id: Option<Uuid>,
+    model: String,
+    description: Option<String>,
+    label: Option<String>,
+    quantity: i32,
+    calibre_ids: Vec<Uuid>,
+    ownership: Ownership,
+    has_serial_number: bool,
+    serial_duplicates: Vec<Uuid>,
+    has_notes: bool,
+    has_lender: bool,
+    list_price_rappen: Option<i64>,
+    paid_price_rappen: Option<i64>,
+    purchase_date: Option<Date>,
+    vendor_id: Option<Uuid>,
+    purchase_url: Option<String>,
+    article_no: Option<String>,
+    condition: Option<Condition>,
+    round_count_start: i32,
+    history_unknown: bool,
+    prep_rate_rappen: Option<i64>,
+    status: ItemStatus,
+    disposal_kind: Option<DisposalKind>,
+    disposal_date: Option<Date>,
+    disposal_price_rappen: Option<i64>,
+    has_disposal_buyer: bool,
+    has_disposal_note: bool,
+    deleted_at: Option<OffsetDateTime>,
+    version: i32,
+    created_at: OffsetDateTime,
+    updated_at: OffsetDateTime,
+}
+
+impl From<Row> for Item {
+    fn from(row: Row) -> Self {
+        Self {
+            id: row.id,
+            category_id: row.category_id,
+            kind: row.kind,
+            subcategory_id: row.subcategory_id,
+            manufacturer_id: row.manufacturer_id,
+            model: row.model,
+            description: row.description,
+            label: row.label,
+            quantity: row.quantity,
+            calibre_ids: row.calibre_ids,
+            ownership: row.ownership,
+            has_serial_number: row.has_serial_number,
+            serial_duplicates: row.serial_duplicates,
+            has_notes: row.has_notes,
+            has_lender: row.has_lender,
+            list_price_rappen: row.list_price_rappen,
+            paid_price_rappen: row.paid_price_rappen,
+            purchase_date: row.purchase_date,
+            vendor_id: row.vendor_id,
+            purchase_url: row.purchase_url,
+            article_no: row.article_no,
+            condition: row.condition,
+            round_count_start: row.round_count_start,
+            history_unknown: row.history_unknown,
+            prep_rate_rappen: row.prep_rate_rappen,
+            status: row.status,
+            disposal: row
+                .disposal_kind
+                .zip(row.disposal_date)
+                .map(|(kind, date)| Disposal {
+                    kind,
+                    date,
+                    price_rappen: row.disposal_price_rappen,
+                    has_buyer: row.has_disposal_buyer,
+                    has_note: row.has_disposal_note,
+                }),
+            deleted_at: row.deleted_at,
+            version: row.version,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
+/// Items of the inventory as the API shows them, by manufacturer and model (the trash: the
+/// last deleted first).
+pub async fn select(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    selection: &Selection<'_>,
+) -> Result<Vec<Item>, sqlx::Error> {
+    let filter = selection.filter;
+    let q = filter
+        .and_then(|f| f.q.as_deref())
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(contains_pattern);
+    let status = match filter.map(|f| f.status.unwrap_or_default()) {
+        Some(StatusFilter::Active) => Some(ItemStatus::Active),
+        Some(StatusFilter::Disposed) => Some(ItemStatus::Disposed),
+        Some(StatusFilter::All) | None => None,
+    };
+    let rows = sqlx::query_as!(
+        Row,
+        r#"SELECT i.id, i.category_id, c.kind AS "kind!: ItemKind", i.subcategory_id,
+                  i.manufacturer_id, i.model, i.description, i.label, i.quantity,
+                  ARRAY(SELECT x.calibre_id FROM item_calibres x
+                        JOIN calibres k ON k.id = x.calibre_id
+                        WHERE x.item_id = i.id
+                        ORDER BY x.is_primary DESC, k.name_key) AS "calibre_ids!",
+                  i.ownership AS "ownership: Ownership",
+                  i.serial_number_enc IS NOT NULL AS "has_serial_number!",
+                  ARRAY(SELECT o.id FROM items o
+                        WHERE o.inventory_id = i.inventory_id AND o.serial_bidx = i.serial_bidx
+                          AND o.id <> i.id AND o.deleted_at IS NULL
+                        ORDER BY o.id) AS "serial_duplicates!",
+                  i.notes_enc IS NOT NULL AS "has_notes!",
+                  i.lender_enc IS NOT NULL AS "has_lender!",
+                  i.list_price_rappen, i.paid_price_rappen, i.purchase_date, i.vendor_id,
+                  i.purchase_url, i.article_no, i.condition AS "condition: Condition",
+                  i.round_count_start, i.history_unknown, i.prep_rate_rappen,
+                  i.status AS "status: ItemStatus",
+                  i.disposal_kind AS "disposal_kind: DisposalKind", i.disposal_date,
+                  i.disposal_price_rappen,
+                  i.disposal_buyer_enc IS NOT NULL AS "has_disposal_buyer!",
+                  i.disposal_note_enc IS NOT NULL AS "has_disposal_note!",
+                  i.deleted_at, i.version, i.created_at, i.updated_at
+           FROM items i
+           JOIN categories c ON c.id = i.category_id
+           LEFT JOIN manufacturers m ON m.id = i.manufacturer_id
+           WHERE i.inventory_id = $1
+             AND ($2::uuid IS NULL OR i.id = $2)
+             AND CASE WHEN $3 THEN i.deleted_at > now() - interval '30 days'
+                      ELSE i.deleted_at IS NULL END
+             AND ($4::text IS NULL OR m.name ILIKE $4 OR i.model ILIKE $4
+                  OR i.description ILIKE $4 OR i.label ILIKE $4)
+             AND ($5::uuid IS NULL OR i.category_id = $5)
+             AND ($6::uuid IS NULL OR i.subcategory_id = $6)
+             AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM item_calibres x
+                                              WHERE x.item_id = i.id AND x.calibre_id = $7))
+             AND ($8::text IS NULL OR c.kind = $8)
+             AND ($9::text IS NULL OR i.status = $9)
+             AND ($10::text IS NULL OR i.ownership = $10)
+           ORDER BY CASE WHEN $3 THEN i.deleted_at END DESC,
+                    lower(coalesce(m.name, '')), lower(i.model), i.id"#,
+        scope.get(),
+        selection.id,
+        selection.trash,
+        q,
+        filter.and_then(|f| f.category_id),
+        filter.and_then(|f| f.subcategory_id),
+        filter.and_then(|f| f.calibre_id),
+        filter.and_then(|f| f.kind) as Option<ItemKind>,
+        status as Option<ItemStatus>,
+        filter.and_then(|f| f.ownership) as Option<Ownership>,
+    )
+    .fetch_all(executor)
+    .await?;
+    Ok(rows.into_iter().map(Item::from).collect())
+}
+
+/// One live item (not in the trash).
+pub async fn one(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    id: Uuid,
+) -> Result<Option<Item>, sqlx::Error> {
+    let selection = Selection {
+        id: Some(id),
+        ..Selection::default()
+    };
+    Ok(select(executor, scope, &selection)
+        .await?
+        .into_iter()
+        .next())
+}
+
+/// The sealed class A values of a live item, and the hash of its serial number.
+#[derive(Default)]
+pub struct Sealed {
+    pub serial_number: Option<Vec<u8>>,
+    pub serial_bidx: Option<Vec<u8>>,
+    pub notes: Option<Vec<u8>>,
+    pub lender: Option<Vec<u8>>,
+    pub disposal_buyer: Option<Vec<u8>>,
+    pub disposal_note: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for Sealed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Sealed([redacted])")
+    }
+}
+
+/// The sealed values of a live item of the inventory. Writes read them under the
+/// inventory's lock ([`crate::db::lists::locked`]), which every write of items takes.
+pub async fn sealed(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    id: Uuid,
+) -> Result<Option<Sealed>, sqlx::Error> {
+    sqlx::query_as!(
+        Sealed,
+        "SELECT serial_number_enc AS serial_number, serial_bidx, notes_enc AS notes,
+                lender_enc AS lender, disposal_buyer_enc AS disposal_buyer,
+                disposal_note_enc AS disposal_note
+         FROM items WHERE id = $1 AND inventory_id = $2 AND deleted_at IS NULL",
+        id,
+        scope.get(),
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// Live items of the inventory whose serial number has this keyed hash.
+pub async fn with_serial_index(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    index: &[u8],
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM items
+         WHERE inventory_id = $1 AND serial_bidx = $2 AND deleted_at IS NULL ORDER BY id",
+        scope.get(),
+        index,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+/// Deletes for good what has been in the trash for more than 30 days (there is no job runner
+/// yet: it runs whenever an item goes to the trash). Returns how many went.
+pub async fn purge_trash(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query!(
+        "DELETE FROM items
+         WHERE inventory_id = $1 AND deleted_at <= now() - interval '30 days'",
+        scope.get(),
+    )
+    .execute(executor)
+    .await?
+    .rows_affected())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::contains_pattern;
+
+    #[test]
+    fn search_text_is_taken_literally() {
+        assert_eq!(contains_pattern("G19"), "%G19%");
+        assert_eq!(contains_pattern("50%_a\\b"), "%50\\%\\_a\\\\b%");
+    }
+}

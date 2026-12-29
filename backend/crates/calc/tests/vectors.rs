@@ -1,6 +1,6 @@
 //! The vectors of `testdata/calc/`, which the browser's copy runs too (`frontend/src/lib/calc/money.test.ts`).
 
-use kalibri_calc::{CalcError, box_price, cost_of_rounds, price_per_round, split};
+use kalibri_calc::{CalcError, box_price, cost_of_rounds, price_per_round, split, total};
 use serde_json::Value;
 
 fn read(name: &str) -> Vec<Value> {
@@ -73,6 +73,14 @@ fn split_follows_the_vectors() {
     for v in read("split") {
         let got = split(int(&v, "total"), &ints(&v["weights"]));
         check(&v, got, || ints(&v["shares"]));
+    }
+}
+
+#[test]
+fn total_follows_the_vectors() {
+    for v in read("total") {
+        let got = total(&ints(&v["amounts"]));
+        check(&v, got, || int(&v, "total"));
     }
 }
 

@@ -4,7 +4,7 @@
 //! and print nothing about other users, except `list-users`: the account
 //! facts the admin user list shows, never a secret or an e-mail address.
 //!
-//! The data key commands (M1.1) also read the key file as the server does
+//! The data key commands (M1.1; `rotate-data-key` M1.5) also read the key file as the server does
 //! (`DATA_KEY`, else `SECRETS_DIR/data_key`; never made here). They print no
 //! key and no code.
 
@@ -38,6 +38,7 @@ use crate::{
     error::ApiError,
     secret::Secret,
     secrets_dir::Source,
+    sensitive,
 };
 
 pub const USAGE: &str = "\
@@ -74,6 +75,13 @@ Commands
       Writes a new secrets/data_key and wraps the data key for it; the stored
       values stay as they are. Not with DATA_KEY set in the environment: put
       the new value there, then use recover-data-key.
+  rotate-data-key
+      Makes a new data key and encrypts every sensitive field again with it,
+      all in one transaction (nothing changes if anything fails). Only while
+      the app is stopped: docker compose stop app, then
+      docker compose run --rm --no-deps app admin rotate-data-key, then
+      docker compose up -d. The recovery kit opens the old data key only, so
+      it is removed: make a new one in the app (Mehr → Sicherheit).
   replace-lost-data-key --confirm
       Only when neither the key file nor the recovery code opens the data key
       any more: makes a new one. The sensitive fields stored so far stay
@@ -92,6 +100,7 @@ pub enum Command {
     KeyStatus,
     RecoverDataKey,
     RotateKeyFile,
+    RotateDataKey,
     ReplaceLostDataKey { confirmed: bool },
     Help,
 }
@@ -122,6 +131,7 @@ impl Command {
             ["key-status"] => Ok(Self::KeyStatus),
             ["recover-data-key"] => Ok(Self::RecoverDataKey),
             ["rotate-key-file"] => Ok(Self::RotateKeyFile),
+            ["rotate-data-key"] => Ok(Self::RotateDataKey),
             ["replace-lost-data-key"] => Ok(Self::ReplaceLostDataKey { confirmed: false }),
             ["replace-lost-data-key", "--confirm"] => {
                 Ok(Self::ReplaceLostDataKey { confirmed: true })
@@ -175,6 +185,11 @@ pub enum Error {
     NotConfirmed,
     #[error("key file: {0}")]
     Io(String),
+    #[error(
+        "{0} other connection(s) to the database: stop the app first (docker compose stop app), \
+         then run this with docker compose run --rm --no-deps app admin rotate-data-key"
+    )]
+    AppRunning(i64),
 }
 
 fn describe(rejected: Rejected) -> &'static str {
@@ -476,6 +491,129 @@ fn write_new_key_file(path: &Path, text: &str) -> Result<(), Error> {
         })
 }
 
+/// What `rotate-data-key` did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Rotated {
+    /// Values encrypted again under the new data key.
+    pub values: u64,
+    /// Values that did not open with the old data key either; they stay as they were
+    /// (unreadable), a serial number without its hash.
+    pub unreadable: u64,
+    /// Whether a recovery slot went (it held the old data key).
+    pub recovery_kit_removed: bool,
+}
+
+/// `rotate-data-key`: a new data key; every value of [`sensitive::DATA_KEY_COLUMNS`]
+/// encrypted again under it (in the same place), the serial numbers' hashes made again, the
+/// `file` slot wrapped for the same key file, the `recovery` slot removed (it holds the old
+/// data key), audited, all in one transaction: a failure changes nothing.
+///
+/// Offline only: the running app keeps the data key it opened and would write values the new
+/// key cannot open. Refused while any other client is connected to the database; the tables
+/// stay locked until the end, so an app starting meanwhile waits and then opens the new key.
+pub async fn rotate_data_key(
+    pool: &PgPool,
+    key_file: &[u8; SECRET_KEY_BYTES],
+) -> Result<Rotated, Error> {
+    let mut tx = pool.begin().await?;
+    let others = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM pg_stat_activity
+           WHERE datname = current_database() AND pid <> pg_backend_pid()
+             AND backend_type = 'client backend'"#
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if others > 0 {
+        return Err(Error::AppRunning(others));
+    }
+    sqlx::query!("LOCK TABLE key_slots IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    let mut tables: Vec<&str> = sensitive::DATA_KEY_COLUMNS
+        .iter()
+        .map(|column| column.table)
+        .collect();
+    tables.dedup();
+    for table in tables {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"
+        )))
+        .execute(&mut *tx)
+        .await?;
+    }
+    let wrapped = key_slots::wrapped(&mut *tx, key_slots::FILE)
+        .await?
+        .ok_or(Error::NoDataKey)?;
+    let old = field::unwrap_with_key_file(&wrapped, key_file)
+        .ok_or(Error::KeyFileDoesNotOpen)?
+        .field_keys();
+    let new_key = DataKey::generate();
+    let new = new_key.field_keys();
+    let mut rotated = Rotated::default();
+    for &column in sensitive::DATA_KEY_COLUMNS {
+        let (table, name) = (column.table, column.column);
+        let rows: Vec<(uuid::Uuid, uuid::Uuid, Vec<u8>)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT id, inventory_id, {name} FROM {table} WHERE {name} IS NOT NULL ORDER BY id"
+            )))
+            .fetch_all(&mut *tx)
+            .await?;
+        for (row, inventory, stored) in rows {
+            let place = column.place(row, inventory);
+            let opened = old.decrypt(&place, &stored);
+            let index = match (&opened, column.index) {
+                (Some(value), Some(index)) => Some((index, new.serial_index(value).map(Vec::from))),
+                (None, Some(index)) => Some((index, None)),
+                (_, None) => None,
+            };
+            if let Some(value) = &opened {
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "UPDATE {table} SET {name} = $1 WHERE id = $2"
+                )))
+                .bind(new.encrypt(&place, value))
+                .bind(row)
+                .execute(&mut *tx)
+                .await?;
+                rotated.values += 1;
+            } else {
+                rotated.unreadable += 1;
+            }
+            if let Some((index, hash)) = index {
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "UPDATE {table} SET {index} = $1 WHERE id = $2"
+                )))
+                .bind(hash)
+                .bind(row)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+    }
+    key_slots::put(
+        &mut *tx,
+        key_slots::FILE,
+        &field::wrap_with_key_file(&new_key, key_file),
+    )
+    .await?;
+    rotated.recovery_kit_removed = key_slots::delete(&mut *tx, key_slots::RECOVERY).await?;
+    db::audit::record(
+        &mut tx,
+        None,
+        Action::DataKeyRotated,
+        None,
+        None,
+        json!({
+            "via": "cli",
+            "values": rotated.values,
+            "unreadable": rotated.unreadable,
+            "recovery_kit_removed": rotated.recovery_kit_removed,
+        }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(rotated)
+}
+
 /// `replace-lost-data-key --confirm`: only when the key file does not open the
 /// data key (or there is no `file` slot): removes every slot and makes a new
 /// data key with a `file` slot, audited. Returns how many slots went.
@@ -596,18 +734,7 @@ pub async fn run(
         Command::RecoverDataKey => {
             let (key_file, _) = read_key_file()?;
             let code = read_code(input)?;
-            let _ = match recover_data_key(pool, key_file.expose(), &code).await? {
-                Recovered::Rewrapped => writeln!(
-                    out,
-                    "The recovery code opened the data key; it is wrapped for the current key file \
-                     again. The sensitive fields can be read (the app needs no restart).\n\
-                     Keep the key file with the backups."
-                ),
-                Recovered::CodeChecked => writeln!(
-                    out,
-                    "The recovery code is right. The key file opened the data key already: nothing changed."
-                ),
-            };
+            print_recovered(out, recover_data_key(pool, key_file.expose(), &code).await?);
         }
         Command::RotateKeyFile => {
             let (key_file, source) = read_key_file()?;
@@ -621,6 +748,10 @@ pub async fn run(
                  longer opens it. Replace the copy in your backups. The recovery kit stays valid.",
                 path.display()
             );
+        }
+        Command::RotateDataKey => {
+            let (key_file, _) = read_key_file()?;
+            print_rotated(out, rotate_data_key(pool, key_file.expose()).await?);
         }
         Command::ReplaceLostDataKey { confirmed } => {
             if !confirmed {
@@ -664,6 +795,46 @@ pub async fn run(
         }
     }
     Ok(())
+}
+
+fn print_recovered(out: &mut impl Write, recovered: Recovered) {
+    let _ = match recovered {
+        Recovered::Rewrapped => writeln!(
+            out,
+            "The recovery code opened the data key; it is wrapped for the current key file \
+             again. The sensitive fields can be read (the app needs no restart).\n\
+             Keep the key file with the backups."
+        ),
+        Recovered::CodeChecked => writeln!(
+            out,
+            "The recovery code is right. The key file opened the data key already: nothing changed."
+        ),
+    };
+}
+
+fn print_rotated(out: &mut impl Write, rotated: Rotated) {
+    let _ = writeln!(
+        out,
+        "Made a new data key and encrypted {} sensitive value(s) again with it; the key \
+         file stays as it is.",
+        rotated.values
+    );
+    if rotated.unreadable > 0 {
+        let _ = writeln!(
+            out,
+            "{} value(s) could not be read with the old data key either; they stay \
+             unreadable and can be typed again.",
+            rotated.unreadable
+        );
+    }
+    if rotated.recovery_kit_removed {
+        let _ = writeln!(
+            out,
+            "The recovery kit opened the old data key only and was removed: make a new one \
+             in the app (Mehr → Sicherheit) and destroy the old one."
+        );
+    }
+    let _ = writeln!(out, "Start the app again: docker compose up -d");
 }
 
 fn print_totp_reset(out: &mut impl Write, username: &str, removed: bool, sessions_ended: u64) {
@@ -856,6 +1027,11 @@ mod tests {
             Command::parse(&args(&["rotate-key-file"])),
             Ok(Command::RotateKeyFile)
         );
+        assert_eq!(
+            Command::parse(&args(&["rotate-data-key"])),
+            Ok(Command::RotateDataKey)
+        );
+        assert!(Command::parse(&args(&["rotate-data-key", "--confirm"])).is_err());
         assert_eq!(
             Command::parse(&args(&["replace-lost-data-key"])),
             Ok(Command::ReplaceLostDataKey { confirmed: false })

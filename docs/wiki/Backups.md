@@ -153,6 +153,20 @@ docker compose exec app /app/kalibri admin rotate-key-file                      
   makes a new data key. The encrypted fields stored so far stay unreadable (they can be typed again), the old kit is
   void: make a new one.
 
+A new data key, every encrypted field encrypted again with it (for example after the data key may have been seen):
+the app must be stopped, the command refuses while anything else is connected to the database.
+
+```
+docker compose stop app
+docker compose run --rm --no-deps app admin rotate-data-key
+docker compose up -d
+```
+
+- `rotate-data-key` keeps the key file, makes a new data key, encrypts every stored value again and wraps the new
+  key for the key file, all at once: if it fails, nothing has changed. Values that could not be read before stay
+  unreadable. The recovery kit opened only the old data key and is removed: make a new one and destroy the old one.
+  Backups made before still need the old kit or the old key file.
+
 ## Copy the backups elsewhere
 
 A backup on the same disk does not survive the disk. Copy `backup/` regularly to another machine or a USB disk, for

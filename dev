@@ -1027,6 +1027,10 @@ restore_check_run() { # <app image> <backup image>
     return 1
   fi
   throwaway_check upgrade-api.sh setup "$url" /state || return 1
+  # The class A values of the item (made up in upgrade-api.sh) are sealed in the database: in a
+  # plain dump of it the model is there, the serial number and the note are not.
+  out="$(docker exec "$THROWAWAY-db" pg_dump -U kalibri -d kalibri --data-only | grep -c -e 'Upgrade check rifle' -e DEMO-RC-0001 -e 'DEMO note' || true)"
+  [[ "$out" == 1 ]] && ok "the item's serial number and note are not in the database in clear" || bad "$out lines with the item (1 expected: its model)"
   # The app stops, so nothing changes between the dump and the comparison.
   docker stop --time 10 "$THROWAWAY-app" >/dev/null
   digests_before="$(table_digests "$THROWAWAY-db" 5432)" || return 1
@@ -1061,7 +1065,7 @@ restore_check_run() { # <app image> <backup image>
   echo "==> restore-check: the dump is not readable without the key"
   [[ "$(in_backup -- head -c 21 "$dump")" == age-encryption.org/v1 ]] && ok "it starts with the age header" || bad "no age header"
   # The archive's magic, SQL, and made-up values the instance holds: none of them in clear.
-  out="$(in_backup -- sh -c "grep -c -a -e PGDMP -e 'CREATE TABLE' -e 'COPY public' -e 'Upgrade check' -e upgrade-user -e 'Upgrade User' '$dump' || true")"
+  out="$(in_backup -- sh -c "grep -c -a -e PGDMP -e 'CREATE TABLE' -e 'COPY public' -e 'Upgrade check' -e upgrade-user -e 'Upgrade User' -e DEMO-RC-0001 '$dump' || true")"
   [[ "$out" == 0 ]] && ok "no PostgreSQL archive header, SQL or stored value in clear" || bad "$out lines with clear text"
   out="$(in_backup -- stat -c '%a %u:%g' "$dump" /backup)"
   [[ "$out" == $'600 70:70\n700 70:70' ]] && ok "the dump is mode 600 and the folder 700, both the backup's (70)" || bad "modes: ${out//$'\n'/, }"
@@ -1134,6 +1138,7 @@ restore_check_run() { # <app image> <backup image>
   if throwaway_app "$1" 5433; then
     ok "healthy"
     throwaway_check upgrade-api.sh verify "$url" /state || failed=1
+    throwaway_check upgrade-api.sh items-readable "$url" /state || failed=1
   else
     printf '%s\n' "  FAIL the app does not start on the restored database:" "$APP_ERROR" >&2
     failed=1

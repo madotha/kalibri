@@ -12,8 +12,20 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Items API (no pages yet): weapons, blades, tools and accessories with category, subcategory, manufacturer, model,
+  description, own label, quantity, calibres (the first is the primary one), own or borrowed, prices, purchase,
+  condition, starting round count with "history unknown" and the preparation amount. Created, read and changed with
+  a version check; a list with search, filters and totals (borrowed and disposed items are left out of every value);
+  disposal with date, price, buyer and remark, and its undo; trash with restore for 30 days.
+- The sensitive fields of an item (serial number, private notes, lender, buyer and remark of a disposal) are stored
+  encrypted and never shown in a list or detail; `GET /api/v1/items/{id}/sensitive` reveals those of one item, at
+  most 30 times a minute. Equal serial numbers are pointed out, and an item is found by its full serial number,
+  without the server reading the numbers. Without the data key they show as not decryptable and cannot be changed.
+- `kalibri admin rotate-data-key`: a new data key with every encrypted value encrypted again, offline, in one step.
+- `./dev restore-check` makes an item with a serial number: not in clear in the database or the dump, readable after
+  the restore, not decryptable without the data key and readable again with the recovery code.
 - The money calculations (not yet used by a page): the cost of rounds from a box, box price and price per round,
-  and the split of an amount by shots, in whole Rappen, the same in the server and in the browser.
+  the split of an amount by shots and the sum of amounts, in whole Rappen, the same in the server and in the browser.
 - Lists (start page → Listen): categories and subcategories for items and ammunition, calibres with other spellings,
   low-stock threshold and accepted calibres, manufacturers and vendors. Entries are renamed, hidden, merged, or deleted
   while nothing uses them. Each inventory starts with common categories and calibres in its owner's language, also

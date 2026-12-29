@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { boxPrice, CalcError, costOfRounds, pricePerRound, split } from './money.ts';
+import { boxPrice, CalcError, costOfRounds, pricePerRound, split, total } from './money.ts';
 
 // The same files as the server's tests (backend/crates/calc/tests/vectors.rs).
 type Vector = Record<string, unknown> & { name: string; error?: string };
@@ -32,6 +32,9 @@ describe('the shared vectors', () => {
 	});
 	it.each(vectors('split'))('split: $name', (v) => {
 		check(v, () => split(n(v.total), v.weights as number[]), v.shares);
+	});
+	it.each(vectors('total'))('total: $name', (v) => {
+		check(v, () => total(v.amounts as number[]), v.total);
 	});
 });
 

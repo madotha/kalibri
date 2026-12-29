@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM item_calibres WHERE calibre_id = $1 AND inventory_id = $3\n         AND item_id IN (SELECT item_id FROM item_calibres WHERE calibre_id = $2)\n         RETURNING CASE WHEN is_primary THEN item_id END",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "case",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "254a980b7c14a6e7793dacd304c901efa2eefe9f377d28afa64b56e32e547da3"
+}

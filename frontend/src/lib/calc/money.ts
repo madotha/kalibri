@@ -82,3 +82,13 @@ export function split(total: number, weights: readonly number[]): number[] {
 	for (const index of order.slice(0, result(left))) shares[index] += 1n;
 	return shares.map(result);
 }
+
+/** The sum of amounts (a value total of the inventory); every amount and the sum are 0 to `MAX_RAPPEN`. */
+export function total(amounts: readonly number[]): number {
+	let sum = 0n;
+	for (const value of amounts) {
+		sum += amount(value);
+		if (sum > BigInt(MAX_RAPPEN)) throw new CalcError('amount');
+	}
+	return result(sum);
+}

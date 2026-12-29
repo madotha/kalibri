@@ -110,6 +110,19 @@ pub fn price_per_round(price_rappen: i64, size: i64) -> Result<i64, CalcError> {
     result(round_half_up(price * 10, box_size(size)?))
 }
 
+/// The sum of amounts (a value total of the inventory). Every amount and the sum are 0 to [`MAX_RAPPEN`]; none
+/// gives 0.
+pub fn total(amounts: &[i64]) -> Result<i64, CalcError> {
+    let mut sum: i128 = 0;
+    for &value in amounts {
+        sum += amount(value)?;
+        if sum > i128::from(MAX_RAPPEN) {
+            return Err(CalcError::Amount);
+        }
+    }
+    result(sum)
+}
+
 /// Splits `total` by whole-number weights (largest remainder). The shares are in the order of the weights and add up
 /// to `total`.
 ///

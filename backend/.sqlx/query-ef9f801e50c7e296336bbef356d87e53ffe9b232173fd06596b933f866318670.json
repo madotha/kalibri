@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT serial_number_enc AS serial_number, serial_bidx, notes_enc AS notes,\n                lender_enc AS lender, disposal_buyer_enc AS disposal_buyer,\n                disposal_note_enc AS disposal_note\n         FROM items WHERE id = $1 AND inventory_id = $2 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "serial_number",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "serial_number_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "serial_bidx",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "serial_bidx"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "notes",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "notes_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "lender",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "lender_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "disposal_buyer",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "disposal_buyer_enc"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "disposal_note",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "disposal_note_enc"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "ef9f801e50c7e296336bbef356d87e53ffe9b232173fd06596b933f866318670"
+}

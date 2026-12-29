@@ -8,9 +8,10 @@
 //! in the path and in the body. Every write holds the inventory's row
 //! ([`db::lists::locked`]), so the checks of the unique keys hold.
 //!
-//! Later tables that refer to a list (items, M1.5) use a foreign key without a delete
+//! Later tables that refer to a list (items since M1.5) use a foreign key without a delete
 //! action, which makes `delete` answer `in_use` by itself, and add their `UPDATE` to
-//! [`merge`]; `tests/server/lists.rs` pins the references so that neither is forgotten.
+//! [`merge`]; `tests/server/lists.rs` pins the references so that neither is forgotten. An
+//! item whose references a merge changes gets a new `version`: an open editor of it is stale.
 
 use std::collections::HashSet;
 
@@ -1069,6 +1070,13 @@ async fn merge_categories(
     if source.scope != target.scope || source.kind != target.kind {
         return Err(ApiError::Conflict("merge_mismatch"));
     }
+    sqlx::query!(
+        "UPDATE items SET version = version + 1 WHERE category_id = $1 AND inventory_id = $2",
+        from,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
     let moving = sqlx::query!(
         "SELECT s.id, t.id AS \"twin?\" FROM subcategories s
          LEFT JOIN subcategories t ON t.category_id = $2 AND t.name_key = s.name_key
@@ -1082,10 +1090,20 @@ async fn merge_categories(
     .await?;
     for row in moving {
         match row.twin {
-            // Items (M1.5) move from this one to `_twin` here.
-            Some(_twin) => {
+            Some(twin) => {
+                sqlx::query!(
+                    "UPDATE items SET subcategory_id = $2, category_id = $3
+                     WHERE subcategory_id = $1 AND inventory_id = $4",
+                    row.id,
+                    twin,
+                    into,
+                    scope.get(),
+                )
+                .execute(&mut *tx)
+                .await?;
                 remove(&mut *tx, scope, ListName::Subcategories, row.id).await?;
             }
+            // Its items follow (ON UPDATE CASCADE of their (subcategory, category) reference).
             None => {
                 sqlx::query!(
                     "UPDATE subcategories SET category_id = $2, version = version + 1,
@@ -1101,6 +1119,60 @@ async fn merge_categories(
             }
         }
     }
+    sqlx::query!(
+        "UPDATE items SET category_id = $2 WHERE category_id = $1 AND inventory_id = $3",
+        from,
+        into,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Items with the calibre `from` get `into` instead; one that has both keeps `into`, primary
+/// when `from` was.
+async fn merge_item_calibres(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    from: Uuid,
+    into: Uuid,
+) -> Result<(), ApiError> {
+    let scope = scope.get();
+    sqlx::query!(
+        "UPDATE items SET version = version + 1 WHERE inventory_id = $2
+         AND id IN (SELECT item_id FROM item_calibres WHERE calibre_id = $1)",
+        from,
+        scope,
+    )
+    .execute(&mut *tx)
+    .await?;
+    let promoted = sqlx::query_scalar!(
+        "DELETE FROM item_calibres WHERE calibre_id = $1 AND inventory_id = $3
+         AND item_id IN (SELECT item_id FROM item_calibres WHERE calibre_id = $2)
+         RETURNING CASE WHEN is_primary THEN item_id END",
+        from,
+        into,
+        scope,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let promoted: Vec<Uuid> = promoted.into_iter().flatten().collect();
+    sqlx::query!(
+        "UPDATE item_calibres SET is_primary = true WHERE calibre_id = $1 AND item_id = ANY($2)",
+        into,
+        &promoted,
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE item_calibres SET calibre_id = $2 WHERE calibre_id = $1 AND inventory_id = $3",
+        from,
+        into,
+        scope,
+    )
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 
@@ -1167,6 +1239,7 @@ async fn merge_calibres(
     )
     .execute(&mut *tx)
     .await?;
+    merge_item_calibres(&mut *tx, scope, from, into).await?;
     remove(&mut *tx, scope, ListName::Calibres, from).await?;
     db::lists::insert_alias(&mut *tx, scope, into, &source.name).await?;
     Ok(())
@@ -1216,11 +1289,39 @@ pub async fn merge(
             if source.category_id != target.category_id {
                 return Err(ApiError::Conflict("merge_mismatch"));
             }
-            // Items (M1.5) move from `id` to `into` here.
+            sqlx::query!(
+                "UPDATE items SET subcategory_id = $2, version = version + 1
+                 WHERE subcategory_id = $1 AND inventory_id = $3",
+                id,
+                into,
+                scope.get(),
+            )
+            .execute(&mut *tx)
+            .await?;
             remove(&mut tx, scope, list, id).await?;
         }
-        // Nothing refers to them yet: items (M1.5) add their `UPDATE` here.
-        ListName::Manufacturers | ListName::Vendors => {
+        ListName::Manufacturers => {
+            sqlx::query!(
+                "UPDATE items SET manufacturer_id = $2, version = version + 1
+                 WHERE manufacturer_id = $1 AND inventory_id = $3",
+                id,
+                into,
+                scope.get(),
+            )
+            .execute(&mut *tx)
+            .await?;
+            remove(&mut tx, scope, list, id).await?;
+        }
+        ListName::Vendors => {
+            sqlx::query!(
+                "UPDATE items SET vendor_id = $2, version = version + 1
+                 WHERE vendor_id = $1 AND inventory_id = $3",
+                id,
+                into,
+                scope.get(),
+            )
+            .execute(&mut *tx)
+            .await?;
             remove(&mut tx, scope, list, id).await?;
         }
         ListName::Calibres => merge_calibres(&mut tx, scope, id, into).await?,

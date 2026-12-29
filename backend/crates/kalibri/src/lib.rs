@@ -18,6 +18,7 @@ pub mod origin;
 pub mod secret;
 pub mod secrets_dir;
 pub mod security;
+pub mod sensitive;
 pub mod static_app;
 pub mod text;
 pub mod web;
