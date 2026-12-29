@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO items (id, inventory_id, category_id, subcategory_id, manufacturer_id,\n                                model, label, quantity, serial_number_enc, serial_bidx,\n                                ownership, lender_enc, list_price_rappen, paid_price_rappen,\n                                purchase_date, vendor_id, round_count_start, history_unknown,\n                                status, disposal_kind, disposal_date, disposal_price_rappen)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,\n                     $18, $19, CASE WHEN $20::date IS NULL THEN NULL ELSE 'sold' END, $20, $21)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Bytea",
+        "Int8",
+        "Int8",
+        "Date",
+        "Uuid",
+        "Int4",
+        "Bool",
+        "Text",
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5a6e68ecf73adc7741617882eb079d29bff939440c2768bc2da5febffd4a8744"
+}

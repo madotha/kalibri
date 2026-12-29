@@ -13,7 +13,7 @@ in screenshots, not in an issue, not in a commit message.
 | Real serial numbers, the friend's Excel files or anything copied from them, real purchase data, the names of the shops and ranges he uses | Invented demo data in `testdata/`; serial numbers of the form `DEMO-0001`; invented vendors and places ("Musterwaffen AG", "Schiessanlage Beispiel") |
 | Secrets: keys, passwords, tokens, the recovery kit | `secrets/` and `.env`, both ignored |
 | Database dumps, backups, exports, import files | Ignored patterns below; real dumps are tried outside the checkout |
-| Screenshots with real data | `scripts/readme-pictures` takes them from the demo seed |
+| Screenshots with real data | `scripts/readme-pictures` takes them from the demo seed (`kalibri admin demo-seed <user>`, M1.14) |
 
 The friend's sample files are analysed outside the repository; his real file never leaves his own instance. The
 import tests use files generated from invented data by a script (`scripts/make-import-fixtures`), with the same
@@ -41,7 +41,6 @@ frontend/             SvelteKit app
   tests/              Playwright; areas.txt maps test files to areas
 testdata/
   calc/               shared test vectors (JSON) for Rust and TypeScript
-  demo/               the demo seed (invented inventory)
   import/             generated import fixtures (invented)
 deploy/
   compose.yaml        the install: init + app + db + backup; also a release asset

@@ -573,11 +573,16 @@ pub async fn stock(
     State(state): State<AppState>,
     inventory: CurrentInventory,
 ) -> Result<Json<AmmoStock>, ApiError> {
-    let scope = inventory.id();
     let mut tx = state.pool.begin().await?;
+    let stock = stock_of(&mut tx, inventory.id()).await?;
+    tx.commit().await?;
+    Ok(Json(stock))
+}
+
+/// The stock per calibre of the inventory (also for the overview).
+pub async fn stock_of(tx: &mut PgConnection, scope: InventoryId) -> Result<AmmoStock, ApiError> {
     let calibres = db::lists::calibres(&mut *tx, scope, None).await?;
     let boxes = db::ammo::stock_boxes(&mut *tx, scope).await?;
-    tx.commit().await?;
     let mut result = Vec::new();
     for calibre in calibres {
         let of: Vec<_> = boxes
@@ -620,5 +625,5 @@ pub async fn stock(
                 .is_some_and(|threshold| rounds < i64::from(threshold)),
         });
     }
-    Ok(Json(AmmoStock { calibres: result }))
+    Ok(AmmoStock { calibres: result })
 }

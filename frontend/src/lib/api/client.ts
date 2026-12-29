@@ -120,6 +120,12 @@ export type PurchaseLine = Schemas['PurchaseLine'];
 export type PurchaseInput = Schemas['PurchaseInput'];
 export type PurchaseDetail = Schemas['PurchaseDetail'];
 export type StockCountInput = Schemas['StockCountInput'];
+/** The start page's numbers (M1.14): counts, values, stock per calibre, open tasks, the trash. No class A, no names. */
+export type Overview = Schemas['Overview'];
+export type KindCount = Schemas['KindCount'];
+/** The items and boxes in the trash, the last deleted first. */
+export type Trash = Schemas['Trash'];
+export type TrashEmptied = Schemas['TrashEmptied'];
 /** Export (M1.10): what a file holds and in which format. */
 export type TableFormat = Schemas['TableFormat'];
 export type ItemsExport = Schemas['ItemsExport'];
@@ -583,6 +589,14 @@ export const api = {
 	restoreAmmoBox: (id: string) => request<BoxDetail>('POST', boxPath(id, '/restore')),
 	bookMovement: (id: string, body: MovementInput) =>
 		request<BoxDetail>('POST', boxPath(id, '/movements'), body),
+	overview: () => request<Overview>('GET', '/api/v1/overview'),
+	trash: () => request<Trash>('GET', '/api/v1/trash'),
+	/** Deleting for good needs the step-up and is audited; only what is in the trash goes. */
+	emptyTrash: () => request<TrashEmptied>('DELETE', '/api/v1/trash'),
+	deleteTrashedItem: (id: string) =>
+		request<void>('DELETE', `/api/v1/trash/items/${encodeURIComponent(id)}`),
+	deleteTrashedBox: (id: string) =>
+		request<void>('DELETE', `/api/v1/trash/boxes/${encodeURIComponent(id)}`),
 	/** Import: upload, preview, commit and undo need the step-up. `content` is the file in base64. */
 	uploadImport: (body: Schemas['UploadRequest']) =>
 		request<UploadInfo>('POST', '/api/v1/import/uploads', body),

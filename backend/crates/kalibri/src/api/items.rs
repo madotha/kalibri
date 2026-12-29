@@ -604,7 +604,7 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-fn totals(items: &[Item]) -> Result<ItemTotals, ApiError> {
+pub(crate) fn totals(items: &[Item]) -> Result<ItemTotals, ApiError> {
     let own_active: Vec<&Item> = items
         .iter()
         .filter(|item| item.ownership == Ownership::Own && item.status == ItemStatus::Active)

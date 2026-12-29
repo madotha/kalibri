@@ -468,7 +468,7 @@ No table stores files: there are no attachments.
 
 | What | How |
 |---|---|
-| An item, a box, a session, an event | Trash for 30 days, then gone for good. A box with movements from sessions cannot go to the trash; it is emptied or adjusted instead |
+| An item, a box, a session, an event | Trash for 30 days, then gone for good. A box with movements from sessions cannot go to the trash; it is emptied or adjusted instead. Deleted for good before (M1.14): one row or the whole trash, with a step-up, audited; only rows in the trash |
 | A session in the trash | Its movements are reversed at once and booked again on restore |
 | A list row in use (calibre, vendor, …) | Merge into another row or hide; not deletable |
 | An account | An admin disables it; deleting it deletes its inventory after a confirmation with step-up; the user can export first. The database refuses to delete an account whose inventory is still there, so the inventory is deleted explicitly, in the same transaction (M1.2) |

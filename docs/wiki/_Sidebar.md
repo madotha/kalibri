@@ -5,3 +5,10 @@
 - [Installation](Installation.md)
 - [Updates](Updates.md)
 - [Backups](Backups.md)
+- [Go-live checklist](Go-live-checklist.md)
+
+**Using it**
+
+- [First steps](First-steps.md)
+- [Import](Import.md)
+- [Phone](Phone.md)

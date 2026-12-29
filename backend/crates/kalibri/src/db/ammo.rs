@@ -197,6 +197,9 @@ pub struct AmmoBox {
     #[serde(with = "iso_date::option")]
     #[schema(value_type = Option<String>, format = Date)]
     pub emptied_on: Option<Date>,
+    /// Only for a box in the trash: since when (it is gone for good 30 days later).
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub deleted_at: Option<OffsetDateTime>,
     pub version: i32,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -221,6 +224,7 @@ struct BoxRow {
     note: Option<String>,
     opened_on: Option<Date>,
     emptied_on: Option<Date>,
+    deleted_at: Option<OffsetDateTime>,
     version: i32,
     created_at: OffsetDateTime,
     updated_at: OffsetDateTime,
@@ -251,6 +255,7 @@ impl From<BoxRow> for AmmoBox {
             note: row.note,
             opened_on: row.opened_on,
             emptied_on: row.emptied_on,
+            deleted_at: row.deleted_at,
             version: row.version,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -289,6 +294,28 @@ pub async fn boxes(
     id: Option<Uuid>,
     filter: &BoxFilter,
 ) -> Result<Vec<AmmoBox>, sqlx::Error> {
+    select_boxes(executor, scope, id, filter, false).await
+}
+
+/// The boxes in the trash (not older than 30 days), the last deleted first.
+pub async fn trash_boxes(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+) -> Result<Vec<AmmoBox>, sqlx::Error> {
+    let filter = BoxFilter {
+        state: Some(StockFilter::All),
+        ..BoxFilter::default()
+    };
+    select_boxes(executor, scope, None, &filter, true).await
+}
+
+async fn select_boxes(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    id: Option<Uuid>,
+    filter: &BoxFilter,
+    trash: bool,
+) -> Result<Vec<AmmoBox>, sqlx::Error> {
     let state = match (id, filter.state.unwrap_or_default()) {
         (Some(_), _) | (None, StockFilter::All) => None,
         (None, StockFilter::Stock) => Some(true),
@@ -299,19 +326,22 @@ pub async fn boxes(
         r#"SELECT b.id, b.ammo_type_id, t.calibre_id, b.box_no, b.purchase_id,
                   p.date AS purchase_date, p.vendor_id, b.rounds_initial, b.rounds_remaining,
                   b.price_rappen, b.lot_no, b.article_no, b.url, b.note, b.opened_on,
-                  b.emptied_on, b.version, b.created_at, b.updated_at
+                  b.emptied_on, b.deleted_at, b.version, b.created_at, b.updated_at
            FROM ammo_boxes b
            JOIN ammo_types t ON t.id = b.ammo_type_id
            JOIN manufacturers m ON m.id = t.manufacturer_id
            JOIN calibres c ON c.id = t.calibre_id
            JOIN purchases p ON p.id = b.purchase_id
-           WHERE b.inventory_id = $1 AND b.deleted_at IS NULL
+           WHERE b.inventory_id = $1
+             AND CASE WHEN $7 THEN b.deleted_at > now() - interval '30 days'
+                      ELSE b.deleted_at IS NULL END
              AND ($2::uuid IS NULL OR b.id = $2)
              AND ($3::uuid IS NULL OR b.ammo_type_id = $3)
              AND ($4::uuid IS NULL OR t.calibre_id = $4)
              AND ($5::uuid IS NULL OR b.purchase_id = $5)
              AND ($6::bool IS NULL OR (b.rounds_remaining > 0) = $6)
-           ORDER BY b.rounds_remaining = 0, c.name_key, m.name_key, t.name_key, t.id,
+           ORDER BY CASE WHEN $7 THEN b.deleted_at END DESC,
+                    b.rounds_remaining = 0, c.name_key, m.name_key, t.name_key, t.id,
                     b.rounds_remaining = b.rounds_initial, p.date, b.box_no, b.id"#,
         scope.get(),
         id,
@@ -319,6 +349,7 @@ pub async fn boxes(
         filter.calibre_id,
         filter.purchase_id,
         state,
+        trash,
     )
     .fetch_all(executor)
     .await?;

@@ -6022,6 +6022,219 @@
           }
         }
       }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "`GET /overview`: the start page's numbers.",
+        "operationId": "get_overview",
+        "responses": {
+          "200": {
+            "description": "Counts, values, stock per calibre, open tasks and the trash of the inventory; no class A value, no item names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash": {
+      "get": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "`GET /trash`: the items and boxes in the trash.",
+        "operationId": "get_trash",
+        "responses": {
+          "200": {
+            "description": "Items and boxes deleted in the last 30 days, the last deleted first; no class A value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trash"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "`DELETE /trash`: empties the trash; everything in it is deleted for good.",
+        "operationId": "empty_trash",
+        "responses": {
+          "200": {
+            "description": "How many items and boxes were deleted for good",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashEmptied"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/boxes/{id}": {
+      "delete": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "`DELETE /trash/boxes/{id}`: deletes one box of the trash for good, with its movements; its\nnumber stays given.",
+        "operationId": "delete_trashed_ammo_box",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Box ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted for good"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no box of this inventory in the trash",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/items/{id}": {
+      "delete": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "`DELETE /trash/items/{id}`: deletes one item of the trash for good, with its assignments.",
+        "operationId": "delete_trashed_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted for good"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no item of this inventory in the trash",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6187,6 +6400,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only for a box in the trash: since when (it is gone for good 30 days later)."
+          },
           "emptied_on": {
             "type": [
               "string",
@@ -6278,6 +6499,40 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "AmmoOverview": {
+        "type": "object",
+        "description": "The ammunition of the inventory.",
+        "required": [
+          "rounds",
+          "boxes",
+          "value_rappen",
+          "calibres"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Boxes with rounds left."
+          },
+          "calibres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibreStock"
+            },
+            "description": "As `GET /ammo/stock`: calibres with stock or a threshold."
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rounds left in all boxes."
+          },
+          "value_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The value of the rounds left, of the boxes with a price."
           }
         }
       },
@@ -8687,6 +8942,44 @@
         },
         "additionalProperties": false
       },
+      "ItemsOverview": {
+        "type": "object",
+        "description": "The items of the whole inventory.",
+        "required": [
+          "totals",
+          "kinds"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindCount"
+            },
+            "description": "Own, active items per kind of their Art, in the order of the kinds; kinds without an\nitem are left out."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ItemTotals",
+            "description": "As the totals of `GET /items?status=all`: own, active items with their paid prices;\nborrowed and disposed ones counted apart."
+          }
+        }
+      },
+      "KindCount": {
+        "type": "object",
+        "description": "How many own, active items there are of one kind.",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          }
+        }
+      },
       "LinePrice": {
         "oneOf": [
           {
@@ -9433,6 +9726,35 @@
           "password": {
             "type": "string",
             "description": "20 random characters. Hand it to the user; they must choose a new\npassword at the next sign-in."
+          }
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "items",
+          "ammo",
+          "value_rappen",
+          "tasks",
+          "trash"
+        ],
+        "properties": {
+          "ammo": {
+            "$ref": "#/components/schemas/AmmoOverview"
+          },
+          "items": {
+            "$ref": "#/components/schemas/ItemsOverview"
+          },
+          "tasks": {
+            "$ref": "#/components/schemas/Tasks"
+          },
+          "trash": {
+            "$ref": "#/components/schemas/TrashCount"
+          },
+          "value_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Paid prices of the own, active items plus the value of the ammunition."
           }
         }
       },
@@ -10651,6 +10973,37 @@
           }
         }
       },
+      "Tasks": {
+        "type": "object",
+        "description": "The open tasks of the inventory.",
+        "required": [
+          "unassigned_accessories",
+          "boxes_without_price",
+          "low_stock_calibres",
+          "data_key_available"
+        ],
+        "properties": {
+          "boxes_without_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Boxes with rounds left and without a price: not in any value."
+          },
+          "data_key_available": {
+            "type": "boolean",
+            "description": "`false`: the server's key file does not open the data key (after a restore without it);\nthe sensitive fields cannot be read or written until an admin runs `kalibri admin\nrecover-data-key`."
+          },
+          "low_stock_calibres": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Calibres with fewer rounds than their threshold."
+          },
+          "unassigned_accessories": {
+            "type": "integer",
+            "format": "int64",
+            "description": "\"Zubehör zuordnen\": active accessories on no weapon."
+          }
+        }
+      },
       "TotpCode": {
         "type": "object",
         "description": "A code from the authenticator app (6 digits) or one of the recovery codes.\nNo `Debug`: a code must not end up in a log line.",
@@ -10738,6 +11091,68 @@
           "required": {
             "type": "boolean",
             "description": "The instance requires a second factor for this account: it cannot be\nswitched off for good (switching it off leads straight to a new set-up)."
+          }
+        }
+      },
+      "Trash": {
+        "type": "object",
+        "description": "The trash of the inventory: what can still be restored, the last deleted first.",
+        "required": [
+          "items",
+          "boxes"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AmmoBox"
+            },
+            "description": "Ammunition boxes deleted in the last 30 days."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "description": "Items deleted in the last 30 days; no class A value."
+          }
+        }
+      },
+      "TrashCount": {
+        "type": "object",
+        "description": "How many rows the trash holds that can still be restored.",
+        "required": [
+          "items",
+          "boxes"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TrashEmptied": {
+        "type": "object",
+        "description": "What was deleted for good.",
+        "required": [
+          "items",
+          "boxes"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -11078,7 +11493,7 @@
     },
     {
       "name": "inventory",
-      "description": "The signed-in user's inventory, the scope of all domain data"
+      "description": "The signed-in user's inventory, the scope of all domain data, and the overview of it"
     },
     {
       "name": "items",
@@ -11095,6 +11510,10 @@
     {
       "name": "import",
       "description": "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"
+    },
+    {
+      "name": "trash",
+      "description": "Items and ammunition boxes in the trash (30 days), and deleting them for good (a step-up first; audited)"
     },
     {
       "name": "lists",

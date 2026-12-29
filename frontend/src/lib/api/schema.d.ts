@@ -1715,6 +1715,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /overview`: the start page's numbers. */
+        get: operations["get_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /trash`: the items and boxes in the trash. */
+        get: operations["get_trash"];
+        put?: never;
+        post?: never;
+        /** `DELETE /trash`: empties the trash; everything in it is deleted for good. */
+        delete: operations["empty_trash"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trash/boxes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * `DELETE /trash/boxes/{id}`: deletes one box of the trash for good, with its movements; its
+         *     number stays given.
+         */
+        delete: operations["delete_trashed_ammo_box"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trash/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** `DELETE /trash/items/{id}`: deletes one item of the trash for good, with its assignments. */
+        delete: operations["delete_trashed_item"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1791,6 +1863,11 @@ export interface components {
             calibre_id: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description Only for a box in the trash: since when (it is gone for good 30 days later).
+             */
+            deleted_at?: string | null;
             /** Format: date */
             emptied_on?: string | null;
             /** Format: uuid */
@@ -1833,6 +1910,26 @@ export interface components {
             vendor_id?: string | null;
             /** Format: int32 */
             version: number;
+        };
+        /** @description The ammunition of the inventory. */
+        AmmoOverview: {
+            /**
+             * Format: int64
+             * @description Boxes with rounds left.
+             */
+            boxes: number;
+            /** @description As `GET /ammo/stock`: calibres with stock or a threshold. */
+            calibres: components["schemas"]["CalibreStock"][];
+            /**
+             * Format: int64
+             * @description Rounds left in all boxes.
+             */
+            rounds: number;
+            /**
+             * Format: int64
+             * @description The value of the rounds left, of the boxes with a price.
+             */
+            value_rappen: number;
         };
         AmmoStock: {
             /** @description Calibres with stock or with a threshold, in the order of the list of calibres. */
@@ -2812,6 +2909,25 @@ export interface components {
              */
             sensitive?: boolean;
         };
+        /** @description The items of the whole inventory. */
+        ItemsOverview: {
+            /**
+             * @description Own, active items per kind of their Art, in the order of the kinds; kinds without an
+             *     item are left out.
+             */
+            kinds: components["schemas"]["KindCount"][];
+            /**
+             * @description As the totals of `GET /items?status=all`: own, active items with their paid prices;
+             *     borrowed and disposed ones counted apart.
+             */
+            totals: components["schemas"]["ItemTotals"];
+        };
+        /** @description How many own, active items there are of one kind. */
+        KindCount: {
+            /** Format: int64 */
+            count: number;
+            kind: components["schemas"]["ItemKind"];
+        };
         /**
          * @description The price of a line, in one of three forms; the box prices follow from it
          *     (`concept/data-model.md` 7.1). Left out or `null`: unknown.
@@ -3089,6 +3205,17 @@ export interface components {
              *     password at the next sign-in.
              */
             password: string;
+        };
+        Overview: {
+            ammo: components["schemas"]["AmmoOverview"];
+            items: components["schemas"]["ItemsOverview"];
+            tasks: components["schemas"]["Tasks"];
+            trash: components["schemas"]["TrashCount"];
+            /**
+             * Format: int64
+             * @description Paid prices of the own, active items plus the value of the ammunition.
+             */
+            value_rappen: number;
         };
         /**
          * @description `own` (default) or `borrowed` (Leihwaffe: in sessions like an own item, left out of every
@@ -3589,6 +3716,30 @@ export interface components {
             /** Format: int32 */
             box_no: number;
         };
+        /** @description The open tasks of the inventory. */
+        Tasks: {
+            /**
+             * Format: int64
+             * @description Boxes with rounds left and without a price: not in any value.
+             */
+            boxes_without_price: number;
+            /**
+             * @description `false`: the server's key file does not open the data key (after a restore without it);
+             *     the sensitive fields cannot be read or written until an admin runs `kalibri admin
+             *     recover-data-key`.
+             */
+            data_key_available: boolean;
+            /**
+             * Format: int64
+             * @description Calibres with fewer rounds than their threshold.
+             */
+            low_stock_calibres: number;
+            /**
+             * Format: int64
+             * @description "Zubehör zuordnen": active accessories on no weapon.
+             */
+            unassigned_accessories: number;
+        };
         /**
          * @description A code from the authenticator app (6 digits) or one of the recovery codes.
          *     No `Debug`: a code must not end up in a log line.
@@ -3643,6 +3794,27 @@ export interface components {
              *     switched off for good (switching it off leads straight to a new set-up).
              */
             required: boolean;
+        };
+        /** @description The trash of the inventory: what can still be restored, the last deleted first. */
+        Trash: {
+            /** @description Ammunition boxes deleted in the last 30 days. */
+            boxes: components["schemas"]["AmmoBox"][];
+            /** @description Items deleted in the last 30 days; no class A value. */
+            items: components["schemas"]["Item"][];
+        };
+        /** @description How many rows the trash holds that can still be restored. */
+        TrashCount: {
+            /** Format: int64 */
+            boxes: number;
+            /** Format: int64 */
+            items: number;
+        };
+        /** @description What was deleted for good. */
+        TrashEmptied: {
+            /** Format: int64 */
+            boxes: number;
+            /** Format: int64 */
+            items: number;
         };
         /** @description The whole calibre: the aliases and accepted calibres named here replace the old ones. */
         UpdateCalibre: {
@@ -8659,6 +8831,198 @@ export interface operations {
             };
             /** @description `totp_already_enabled`: switch it off first */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts, values, stock per calibre, open tasks and the trash of the inventory; no class A value, no item names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Items and boxes deleted in the last 30 days, the last deleted first; no class A value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trash"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    empty_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many items and boxes were deleted for good */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashEmptied"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_trashed_ammo_box: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Box ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no box of this inventory in the trash */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_trashed_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no item of this inventory in the trash */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

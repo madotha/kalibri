@@ -2,6 +2,7 @@
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import {
 		api,
 		failureOf,
@@ -44,8 +45,8 @@
 	let status = $state<'active' | 'all' | 'disposed'>('active');
 	let sort = $state<Sort>('name');
 
-	/** The open task "Zubehör zuordnen": only the accessories on no weapon. */
-	let unassigned = $state(false);
+	/** The open task "Zubehör zuordnen": only the accessories on no weapon (also from the overview's link). */
+	let unassigned = $state(page.url.searchParams.get('unassigned') === 'true');
 
 	/** The serial search: typed in memory only; its result narrows the list to these items. */
 	let serial = $state('');

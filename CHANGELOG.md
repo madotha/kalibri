@@ -12,6 +12,23 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Overview on the start page: the open tasks (accessories on no weapon, calibres low on stock, boxes without a price,
+  the data key closed; for admins also a recovery kit not made or not confirmed and the backup key still on the
+  server), the stock per calibre with its value and low-stock mark, the own, active items per kind with borrowed and
+  archived ones apart, and the values of the items, the ammunition and both together. Discreet mode hides the counts
+  and the money; pulling down loads it again. The task "Zubehör zuordnen" leads to the free accessories.
+- Trash page (start page → Papierkorb): the items and ammunition boxes deleted in the last 30 days, the last deleted
+  first, each to restore or to delete for good, and "Empty the trash". Deleting for good asks first, then for the
+  sign-in when the last one is older than 10 minutes, takes only what is in the trash, and is recorded in the audit
+  log with counts only.
+- Demo data: `kalibri admin demo-seed <user>` fills an empty inventory with an invented one (weapons with
+  accessories, a borrowed and a sold one, ammunition in numbered boxes with bookings, one product without a price);
+  every serial number starts with `DEMO-`. It refuses an inventory that holds anything, also in the trash.
+- Wiki pages: first steps (the first sign-in, the recovery kit, removing the backup key from the server, demo data),
+  import (the steps of the wizard, what is kept, undo), the phone (plain HTTP at a private address or HTTPS,
+  installing it, discreet mode, a lost phone) and the go-live checklist (disk encryption, recovery kit, backup key,
+  copies elsewhere, a restore tried once); the page on backups explains what `before-restore/` holds and how to try a
+  restore once.
 - Import pages (start page → Import): choose the file, say what each sheet is, map the columns, decide for every
   new maker, vendor, calibre and category, resolve box numbers that appear twice within a product, see a preview of
   every row and import; every earlier import can be undone from the same page. The column mapping is remembered on
@@ -106,6 +123,8 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Changed
 
+- The start page is the overview, with the links to every part below it (the trash among them).
+- Ammunition boxes in the API carry `deleted_at` (set only for a box in the trash, as for items).
 - The wiki, `.env.example` and the hints in the log (first run, closed data key) call the admin commands as
   `docker compose exec app /app/kalibri admin ...`: the image has no `kalibri` on its path.
 

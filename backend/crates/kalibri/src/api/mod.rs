@@ -32,8 +32,10 @@ pub mod lists;
 pub mod me;
 pub mod mounts;
 mod oidc;
+pub mod overview;
 pub mod recovery_kit;
 pub mod totp;
+pub mod trash;
 mod users;
 
 /// JSON bodies are small; anything bigger is refused.
@@ -61,11 +63,12 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "instance", description = "Public information about this instance"),
         (name = "auth", description = "Sign-in (password, its second step, single sign-on) and sign-out"),
         (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
-        (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data"),
+        (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data, and the overview of it"),
         (name = "items", description = "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"),
         (name = "ammo", description = "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"),
         (name = "export", description = "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"),
         (name = "import", description = "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"),
+        (name = "trash", description = "Items and ammunition boxes in the trash (30 days), and deleting them for good (a step-up first; audited)"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
@@ -118,6 +121,10 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(me::revoke_session))
         .routes(routes!(inventories::current))
         .routes(routes!(inventories::get))
+        .routes(routes!(overview::get))
+        .routes(routes!(trash::list, trash::empty))
+        .routes(routes!(trash::delete_item))
+        .routes(routes!(trash::delete_box))
         .routes(routes!(lists::all))
         .routes(routes!(lists::create_category))
         .routes(routes!(lists::update_category))

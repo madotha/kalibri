@@ -86,6 +86,12 @@ Commands
       Only when neither the key file nor the recovery code opens the data key
       any more: makes a new one. The sensitive fields stored so far stay
       unreadable for good; the recovery kit is void (make a new one).
+  demo-seed <user>
+      Fills the inventory of <user> with invented demo data (items with
+      accessories, a borrowed and a sold weapon, ammunition with numbered
+      boxes and movements; every serial number starts with DEMO-), to try the
+      app or take screenshots. Refuses an inventory that holds anything
+      already (items, ammunition, purchases or an import, also in the trash).
   help
       Shows this text.
 
@@ -102,6 +108,7 @@ pub enum Command {
     RotateKeyFile,
     RotateDataKey,
     ReplaceLostDataKey { confirmed: bool },
+    DemoSeed { user: String },
     Help,
 }
 
@@ -136,6 +143,9 @@ impl Command {
             ["replace-lost-data-key", "--confirm"] => {
                 Ok(Self::ReplaceLostDataKey { confirmed: true })
             }
+            ["demo-seed", user] if !user.starts_with('-') => Ok(Self::DemoSeed {
+                user: (*user).to_owned(),
+            }),
             [] | ["help" | "-h" | "--help"] => Ok(Self::Help),
             _ => Err(USAGE.to_owned()),
         }
@@ -185,6 +195,8 @@ pub enum Error {
     NotConfirmed,
     #[error("key file: {0}")]
     Io(String),
+    #[error("{0}")]
+    Demo(#[from] crate::demo::Error),
     #[error(
         "{0} other connection(s) to the database: stop the app first (docker compose stop app), \
          then run this with docker compose run --rm --no-deps app admin rotate-data-key"
@@ -652,6 +664,22 @@ pub async fn replace_lost_data_key(
     Ok(removed)
 }
 
+/// `demo-seed`: opens the data key with the key file (the serial numbers and the lender are
+/// sealed as the app does) and fills the user's empty inventory ([`crate::demo::seed`]).
+pub async fn demo_seed(
+    pool: &PgPool,
+    key_file: &[u8; SECRET_KEY_BYTES],
+    typed_user: &str,
+) -> Result<crate::demo::Seeded, Error> {
+    let wrapped = key_slots::wrapped(pool, key_slots::FILE)
+        .await?
+        .ok_or(Error::NoDataKey)?;
+    let keys = field::unwrap_with_key_file(&wrapped, key_file)
+        .ok_or(Error::KeyFileDoesNotOpen)?
+        .field_keys();
+    Ok(crate::demo::seed(pool, &keys, typed_user).await?)
+}
+
 /// `list-users`: one line per account, in username order. Reads only what the
 /// admin user list reads, so no hash, token, address or e-mail can get in.
 pub async fn list_users(pool: &PgPool, out: &mut impl Write) -> Result<(), Error> {
@@ -766,6 +794,10 @@ pub async fn run(
                  one in the app (Mehr → Sicherheit)."
             );
         }
+        Command::DemoSeed { user } => {
+            let (key_file, _) = read_key_file()?;
+            print_seeded(out, user, demo_seed(pool, key_file.expose(), user).await?);
+        }
         Command::ResetPassword { user, from_stdin } => {
             let new = if *from_stdin {
                 Some(read_password(input)?)
@@ -795,6 +827,19 @@ pub async fn run(
         }
     }
     Ok(())
+}
+
+fn print_seeded(out: &mut impl Write, user: &str, seeded: crate::demo::Seeded) {
+    let _ = writeln!(
+        out,
+        "Filled the inventory of {user:?} with demo data: {} item(s), {} product(s), {} box(es), \
+         {} movement(s). Every value is invented; serial numbers start with {}.",
+        seeded.items,
+        seeded.products,
+        seeded.boxes,
+        seeded.movements,
+        crate::demo::SERIAL_PREFIX,
+    );
 }
 
 fn print_recovered(out: &mut impl Write, recovered: Recovered) {
@@ -1041,6 +1086,14 @@ mod tests {
             Ok(Command::ReplaceLostDataKey { confirmed: true })
         );
         assert!(Command::parse(&args(&["replace-lost-data-key", "--yes"])).is_err());
+        assert_eq!(
+            Command::parse(&args(&["demo-seed", "alice"])),
+            Ok(Command::DemoSeed {
+                user: "alice".into()
+            })
+        );
+        assert!(Command::parse(&args(&["demo-seed"])).is_err());
+        assert!(Command::parse(&args(&["demo-seed", "--all"])).is_err());
     }
 
     #[test]

@@ -185,7 +185,11 @@ Built in M1.6: search, filters (Art, Unterklasse once an Art is chosen, Kaliber,
 Nur Archiv) and sorting by name, purchase date and price; last used and round count join with M2.5, the count of
 accessories came with M1.7. The search and filters are not kept (memory only). Totals: "Eigene, aktive Gegenstände" with
 the sum paid, those without a paid price, and "Nicht mitgezählt: Leihwaffen N, Archiv N". "Löschen" on an item's page
-asks first, moves it to the trash and offers "Rückgängig" on the list; the trash page comes with M1.14.
+asks first, moves it to the trash and offers "Rückgängig" on the list.
+
+Built in M1.14, the trash page (start page → Papierkorb): the items and ammunition boxes deleted in the last 30 days,
+the last deleted first, each with "Wiederherstellen" and "Endgültig löschen", and "Papierkorb leeren". Deleting for
+good asks once more on the page, then for the step-up when the last full sign-in is older than 10 minutes.
 
 ### 5.3 Accessories on a weapon (R-05)
 
@@ -196,8 +200,8 @@ of the history comes later.
 
 Built in M1.7: assigning, moving and removing ask for the day (today unless changed), assigning also for an optional
 remark. "+ Neues Zubehör" opens the form with the Art "Zubehör" and the weapon chosen, and returns to the weapon.
-The overview comes with M1.14; until then the open task "Zubehör zuordnen (N)" stands above the inventory list and
-narrows it to the free accessories (without the number in discreet mode). A weapon's row says "Zubehör: N".
+The open task "Zubehör zuordnen (N)" stands on the overview (M1.14) and above the inventory list, and narrows the
+list to the free accessories (without the number in discreet mode; the overview's link opens the list so). A weapon's row says "Zubehör: N".
 
 ### 5.4 Disposing of an item (R-41)
 
@@ -393,6 +397,6 @@ with events in M3.4):
 | Users (Verwaltung) | Admin: «Verwaltung» → «Benutzer»: every account with role, sign-in methods and last activity. Per account: «Deaktivieren» (confirm; all its sessions end) / «Aktivieren», «Zum Admin machen» / «Adminrechte entfernen», «Passwort zurücksetzen» (confirm; a one-time password shown once, to hand over safely) and «Zwei-Faktor-Anmeldung zurücksetzen» (confirm). Each asks for the step-up. The last admin cannot be disabled or demoted; another admin's password or second factor is reset only after taking the role. Built in M0.13 |
 | Step-up (Anmeldung bestätigen) | An action that needs a fresh sign-in opens a dialog: password, and a code when a second factor is set up → the action runs again; the confirmation lasts 10 minutes |
 | Update | `docker compose pull && docker compose up -d`; the app migrates the database itself; the wiki says to take a backup first |
-| Overview (Übersicht) | Big button "Schiessen erfassen"; stock per calibre with low-stock marks; open tasks (unallocated rounds, items "zu ergänzen", accessories to assign, open settlements, boxes without price); last sessions; counts and values (hidden in discreet mode) |
+| Overview (Übersicht) | Big button "Schiessen erfassen"; stock per calibre with low-stock marks; open tasks (unallocated rounds, items "zu ergänzen", accessories to assign, open settlements, boxes without price); last sessions; counts and values (hidden in discreet mode). Built in M1.14 as the start page, without what needs sessions and events: open tasks (accessories to assign, calibres low on stock, boxes without price, a closed data key; for an admin a recovery kit not made or not confirmed and the backup key still on the server), stock per calibre with rounds, boxes, value and low mark, own active items per kind with Leihwaffen and Archiv apart, the values (items paid, ammunition left, total), the trash counted; the links to every part below. Discreet mode hides counts and money; pull to refresh |
 | Discreet mode | A switch in the top bar: masks values and totals, shows weapons by label or model only; stays on until switched off |
 | Lists (Mehr → Listen, until then the button "Listen" on the start page) | One list at a time: Art (items, ammunition) with their Unterklassen below, calibres with aliases, threshold and accepted calibres, manufacturers, vendors; places and facilities with M2.1. A tap on an entry opens it in place: rename, edit, "Ausblenden", "Zusammenführen mit" (picks the entry that stays, then asks) and "Löschen" (refused while in use). "Neuer Eintrag" and "Neue Unterklasse" add one; a typed form is kept as a draft. Accepted calibres are picked with the picker, which also makes a new calibre |

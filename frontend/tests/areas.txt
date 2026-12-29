@@ -14,8 +14,10 @@ test import    -
 test items     -
 test lists     -
 test mounts    -
+test overview  -
 test pages     -
 test pwa       core
+test trash     core
 
 # when <changed files, * also matches /> : <test files, or none>
 #   The first line that matches a changed file counts. A file that no line matches (the API client,
@@ -31,12 +33,12 @@ when frontend/static/* frontend/scripts/* : none
 # The drafts: every form that keeps one.
 when frontend/src/lib/draft* : first-run pages lists items mounts ammo import
 # The items: their pages, the masked values, discreet mode and their routes.
-when frontend/src/routes/items/* frontend/src/lib/items/* frontend/src/lib/discreet* frontend/src/lib/ui/DiscreetSwitch.svelte : items mounts
+when frontend/src/routes/items/* frontend/src/lib/items/* frontend/src/lib/discreet* frontend/src/lib/ui/DiscreetSwitch.svelte : items mounts overview
 when backend/crates/kalibri/src/api/items.rs backend/crates/kalibri/src/db/items.rs : items mounts
 when backend/crates/kalibri/src/api/mounts.rs backend/crates/kalibri/src/db/mounts.rs : mounts
 # Ammunition: its pages and routes.
 when frontend/src/routes/ammo/* frontend/src/lib/ammo/* frontend/src/lib/ui/Stepper.svelte : ammo
-when backend/crates/kalibri/src/api/ammo*.rs backend/crates/kalibri/src/db/ammo.rs : ammo
+when backend/crates/kalibri/src/api/ammo*.rs backend/crates/kalibri/src/db/ammo.rs : ammo overview trash
 # The lists: their page, the picker and their routes.
 when frontend/src/routes/lists/* frontend/src/lib/lists/* frontend/src/lib/ui/Picker.svelte : lists items mounts ammo
 when backend/crates/kalibri/src/lists/* backend/crates/kalibri/src/api/lists.rs backend/crates/kalibri/src/db/lists.rs : lists items
@@ -44,9 +46,12 @@ when backend/crates/kalibri/src/lists/* backend/crates/kalibri/src/api/lists.rs 
 when frontend/src/routes/export/* backend/crates/kalibri/src/api/export.rs backend/crates/kalibri/src/db/export.rs backend/crates/kalibri/src/export/* : export
 # The import: its pages, the fixtures it uploads and its routes.
 when frontend/src/routes/import/* frontend/src/lib/import/* testdata/import/* backend/crates/kalibri/src/import/* backend/crates/kalibri/src/api/import.rs backend/crates/kalibri/src/db/import.rs : import
+# The overview (start page) and the trash: their pages and routes.
+when frontend/src/routes/+page.svelte backend/crates/kalibri/src/api/overview.rs : overview
+when frontend/src/routes/trash/* backend/crates/kalibri/src/api/trash.rs backend/crates/kalibri/src/db/trash.rs : trash
 # The app's pages, their texts and their headers.
-when frontend/src/* frontend/messages/* backend/crates/kalibri/src/security.rs : pages lists items mounts ammo export import
+when frontend/src/* frontend/messages/* backend/crates/kalibri/src/security.rs : pages lists items mounts ammo export import overview trash
 # The rest of the server: the first run covers it here.
 when backend/* : first-run
 
-else first-run pages lists items mounts ammo export import
+else first-run pages lists items mounts ammo export import overview trash

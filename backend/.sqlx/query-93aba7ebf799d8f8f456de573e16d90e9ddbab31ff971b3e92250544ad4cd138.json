@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vendors (inventory_id, name, name_key, kind) VALUES ($1, $2, $3, $4)\n             ON CONFLICT (inventory_id, name_key) DO UPDATE SET name_key = EXCLUDED.name_key\n             RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "vendors",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "93aba7ebf799d8f8f456de573e16d90e9ddbab31ff971b3e92250544ad4cd138"
+}

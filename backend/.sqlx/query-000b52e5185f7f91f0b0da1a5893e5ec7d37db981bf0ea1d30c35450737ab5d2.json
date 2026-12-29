@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id!\" FROM calibres WHERE inventory_id = $1 AND name_key = $2\n               UNION ALL\n               SELECT calibre_id FROM calibre_aliases WHERE inventory_id = $1 AND alias_key = $2\n               LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "000b52e5185f7f91f0b0da1a5893e5ec7d37db981bf0ea1d30c35450737ab5d2"
+}

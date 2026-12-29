@@ -8,6 +8,7 @@ pub mod client_ip;
 pub mod config;
 pub mod csrf;
 pub mod db;
+pub mod demo;
 pub mod error;
 pub mod export;
 pub mod first_run;

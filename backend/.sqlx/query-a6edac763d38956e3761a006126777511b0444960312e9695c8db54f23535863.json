@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calibres SET low_stock_rounds = $3, version = version + 1, updated_at = now()\n         WHERE id = $1 AND inventory_id = $2 AND low_stock_rounds IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a6edac763d38956e3761a006126777511b0444960312e9695c8db54f23535863"
+}

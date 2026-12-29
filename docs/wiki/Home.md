@@ -1,7 +1,7 @@
 # Kalibri
 
 Kalibri is a self-hosted, phone-first web app for one private person's weapons, tools, ammunition and shooting
-sessions. These pages explain how to install and run it.
+sessions. These pages explain how to install, run and use it.
 
 They describe the newest release. If something here does not match your install, see [Updates](Updates.md) first.
 
@@ -9,7 +9,14 @@ They describe the newest release. If something here does not match your install,
 
 - [Installation](Installation.md): install it with one file, then reach it from other devices behind a reverse proxy
 - [Updates](Updates.md): how to update, and how to go back
-- [Backups](Backups.md): the nightly encrypted dumps, the key, and how to restore one
+- [Backups](Backups.md): the nightly encrypted dumps, the key, how to restore one, and trying a restore once
+- [Go-live checklist](Go-live-checklist.md): what to tick before real data goes in
+
+## Using Kalibri
+
+- [First steps](First-steps.md): the first sign-in, the recovery kit, the backup key, demo data to try it
+- [Import](Import.md): the inventory and the ammunition from a spreadsheet, and how to undo an import
+- [Phone](Phone.md): reaching it from the phone, installing it, discreet mode
 
 ## The project
 

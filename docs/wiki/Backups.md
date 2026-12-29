@@ -225,6 +225,22 @@ still on the server, give it with `sudo cat secrets/backup_identity | docker com
 
 Sign in afterwards and look around; delete the file in `before-restore/` once you are sure.
 
+### What `before-restore/` holds
+
+Each restore with `--replace` that found data writes one file, `backup/before-restore/kalibri-YYYY-MM-DDTHHMMSSZ.dump.age`
+(the time in UTC): the whole database as it was a moment before, encrypted to the same key as the nightly dumps. It is
+the way back from a restore of the wrong dump:
+
+```
+docker compose stop app
+docker compose run --rm -T backup restore --replace before-restore/kalibri-YYYY-MM-DDTHHMMSSZ.dump.age < kalibri-backup-key.txt
+docker compose up -d
+```
+
+These files are not part of the 30 daily and 12 monthly dumps and are never deleted by the backup: remove them by hand
+(`sudo rm backup/before-restore/...`) once the restored state is right. A restore that fails leaves the database
+empty and says which file in `before-restore/` holds the state from before.
+
 ### On a new machine
 
 1. Follow [Installation](Installation.md) up to `docker compose up -d`, but do not run it yet.
@@ -246,7 +262,40 @@ encrypted fields stay closed until `recover-data-key` with the recovery kit (see
 *Why only into an empty database: an older dump does not know the tables of a newer version; left standing, they would
 stop the app from updating the restored database.*
 
+## Try a restore once
+
+A backup is only known to work once it was restored. Do it once before real data goes in, and again after you change
+how the backups are kept: on another machine with Docker (a laptop will do), with nothing but what you would have
+after losing the server.
+
+1. On the other machine, in an empty folder, put the `compose.yaml` of your release, your `.env` without `PUBLIC_URL`
+   and `KALIBRI_BIND` (if you have one), and **one** dump copied from your copies of `backup/` (not from the server)
+   into `backup/daily/`. Also copy `secrets/secret_key` from where you keep it into `secrets/`, so that the second
+   factor works: `sudo mkdir -p secrets && sudo cp secret_key secrets/`.
+2. Start only the database and restore with the **recovery kit** as the key:
+
+   ```
+   docker compose up -d db
+   docker compose run --rm -T backup restore daily/kalibri-YYYY-MM-DD.dump.age < recovery-kit-kalibri-YYYY-MM-DD.txt
+   docker compose up -d
+   ```
+
+3. The new install has a new key file of its own, which does not open the data key of the dump. Open it with the kit,
+   as after losing `secrets/data_key`:
+
+   ```
+   docker compose exec -T app /app/kalibri admin recover-data-key < recovery-kit-kalibri-YYYY-MM-DD.txt
+   ```
+
+4. Open <http://localhost:8080>, sign in with your usual name, password and code, and reveal a serial number: when it
+   shows, both keys of the kit work.
+5. Remove the trial: `docker compose down`, then delete the folder (`sudo rm -rf` it: it holds a copy of the
+   inventory).
+
+Both instances use the same network ranges; run the trial on another machine, or stop the real one meanwhile.
+`./dev restore-check` of the repository does the same with invented data on every release.
+
 ## The export in the app is not a backup
 
-"Export" in the app (coming with 0.2.0) gives one user a copy of what they can see. It holds no accounts, no settings
-and nothing of other people.
+"Export" in the app gives one user a copy of what they can see (start page → Export). It holds no accounts, no
+settings and nothing of other people.

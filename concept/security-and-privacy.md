@@ -136,7 +136,7 @@ Decided in M1.1 (new; nothing like it in Gefuel):
 | Single sign-on | OIDC optional (off unless configured); accounts through it only with an invitation; the provider proves identity, the app decides access | Optional for whoever has a provider |
 | Break-glass | With OIDC on, an admin can limit the password form to admins; they keep password + TOTP, everyone else signs in through the provider | The provider may be down |
 | Sessions | Random token in a `__Host-` cookie, stored hashed; ends after 7 days without use and after 30 days in any case; list of sessions with sign-out; all sessions end on password or second-factor change | Shorter than Gefuel on purpose |
-| Step-up | A fresh sign-in (password + second factor, or the provider with `max_age=0`) not older than 10 minutes for: export, import, revealing all serial numbers, recovery kit, sign-in settings, deleting an inventory or account, admin actions on users | Limits what a stolen session can do (T4) |
+| Step-up | A fresh sign-in (password + second factor, or the provider with `max_age=0`) not older than 10 minutes for: export, import, revealing all serial numbers, recovery kit, sign-in settings, deleting an inventory or account, deleting rows of the trash for good (M1.14), admin actions on users | Limits what a stolen session can do (T4) |
 | Throttling | Sign-in pauses per account and per address, rate limits per route group, enumeration-safe answers | As in Gefuel |
 | CSRF | `SameSite=Strict`, an `Origin` check on every changing request, JSON bodies only | As in Gefuel |
 | API tokens | None | Every token is one more secret to lose |
@@ -705,7 +705,7 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 | Sign-ins and failed sign-ins, sign-outs, session ends, step-ups | Passwords, codes, tokens |
 | Changes of sign-in methods, admin actions on accounts, instance settings | |
 | Exports, imports and their undo, "show all serial numbers", recovery kit made and confirmed, data key made, recovered or replaced, key file rotated (M1.1: `data_key_created`, `recovery_kit_created`, `recovery_kit_confirmed`, `data_key_recovered`, `key_file_rotated`, `data_key_replaced`; M1.10: `data_exported` with what, format and whether with sensitive fields; M1.11: `import_uploaded`, `data_imported`, `import_undone` with counts only) | File contents, field values, keys and codes |
-| Disposal of an item and its undo, emptying the trash, deleting an inventory (M1.5: `item_disposed` with the kind and whether it changed a disposal, `item_disposal_undone`) | Ordinary edits (the stock ledger is the history of the stock), the buyer and remark of a disposal |
+| Disposal of an item and its undo, emptying the trash, deleting an inventory (M1.5: `item_disposed` with the kind and whether it changed a disposal, `item_disposal_undone`; M1.14: `trash_emptied` for one row or the whole trash deleted for good, with the counts of items and boxes and whether it was all) | Ordinary edits (the stock ledger is the history of the stock), the buyer and remark of a disposal |
 | Data key rotated (M1.5: `data_key_rotated`, with counts), `/sensitive` refused for its rate limit (`sensitive_rate_limited`, at most once a minute and user) | Single reveals of one item |
 
 Each user sees their own entries (Mehr → Sicherheit), an admin the account and instance entries of everyone, never

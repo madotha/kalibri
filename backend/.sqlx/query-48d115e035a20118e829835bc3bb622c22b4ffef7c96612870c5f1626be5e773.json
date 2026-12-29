@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             (SELECT count(*) FROM items WHERE inventory_id = $1\n                AND deleted_at > now() - interval '30 days') AS \"items!\",\n             (SELECT count(*) FROM ammo_boxes WHERE inventory_id = $1\n                AND deleted_at > now() - interval '30 days') AS \"boxes!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "items!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "boxes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "48d115e035a20118e829835bc3bb622c22b4ffef7c96612870c5f1626be5e773"
+}

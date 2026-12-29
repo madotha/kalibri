@@ -95,7 +95,7 @@ fn key_error(error: KeyError) -> ApiError {
 }
 
 /// Whether the data key opens; a database error is an error.
-async fn data_key_available(state: &AppState) -> Result<bool, ApiError> {
+pub(crate) async fn data_key_available(state: &AppState) -> Result<bool, ApiError> {
     match state.keys.unlocked(&state.pool).await {
         Ok(_) => Ok(true),
         Err(KeyError::Unavailable) => Ok(false),
