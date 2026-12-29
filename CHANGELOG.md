@@ -8,6 +8,16 @@ The version in `backend/Cargo.toml`, `frontend/package.json` and the top section
 (`scripts/repo-check.sh` checks it). While a release is in preparation the version ends in `-dev` and the top
 section is `[Unreleased]`; a release replaces `-dev` and renames that section to `[X.Y.Z] - date`.
 
+## [0.1.2] - 2026-12-29
+
+### Fixed
+
+- `kalibri-backup check` and `kalibri-backup restore` refused every dump bigger than about 64 KiB unpacked with
+  "the key does not open it, or the file is damaged", although the dump and the key were fine: `pg_restore` stops
+  reading before the end of the archive, and the decryption in front of it then failed. Both now read the whole
+  file, which also lets the decryption check all of it. Dumps made by earlier versions are not affected and can be
+  restored with this version.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed

@@ -1125,6 +1125,26 @@ restore_check_run() { # <app image> <backup image>
     bad "restore --replace failed:"
     hide_values <<<"$out" >&2
   fi
+
+  echo "==> restore-check: a dump bigger than a pipe's buffer"
+  # pg_restore stops reading before the end of an archive; a dump of a few MB catches a pipe
+  # that fails then (the run's own dump is too small to). Made-up rows in a database of its own.
+  big=daily/kalibri-2099-02-01.dump.age
+  if docker exec "$THROWAWAY-db" psql -X -q -v ON_ERROR_STOP=1 -U kalibri -d postgres -c 'CREATE DATABASE bigdump' >/dev/null \
+    && docker exec "$THROWAWAY-db" psql -X -q -v ON_ERROR_STOP=1 -U kalibri -d bigdump \
+      -c 'CREATE TABLE t AS SELECT g, md5(g::text) AS h FROM generate_series(1, 200000) g' >/dev/null \
+    && in_backup -- sh -c "set -o pipefail; pg_dump -Fc -d bigdump | age -r \"\$KALIBRI_BACKUP_RECIPIENTS\" -o $big"; then
+    out="$(with_key "$identity" "$THROWAWAY-backup" kalibri-backup check "$big" 2>&1)" \
+      && ok "check reads it: $(tail -n 1 <<<"$out" | sed 's/^backup: //')" || bad "check cannot read it: $(tail -n 1 <<<"$out")"
+    if out="$(restore_into_2 "$identity" --replace "$big" 2>&1)"; then
+      rows="$(docker exec "$THROWAWAY-db2" psql -X -q -A -t -U kalibri -d kalibri -p 5433 -c 'SELECT count(*) FROM t')"
+      [[ "$rows" == 200000 ]] && ok "restore --replace restores it whole (200000 rows)" || bad "restored $rows rows of 200000"
+    else
+      bad "restore --replace of it failed: $(tail -n 2 <<<"$out" | hide_values)"
+    fi
+  else
+    bad "could not make the big dump"
+  fi
   return "$failed"
 }
 

@@ -256,9 +256,20 @@ read_identity() {
 
 decrypt() { printf '%s\n' "$IDENTITY" | age -d -i - -- "$1"; }
 
+# Reads the rest of standard input after <command> ends, and exits with its status. pg_restore
+# can stop before the end of the archive (--list stops after the table of contents): without
+# this, age would be killed by SIGPIPE, which pipefail turns into a failure for any dump bigger
+# than a pipe's buffer; and reading to the end lets age check the whole file.
+drain_after() {
+  status=0
+  "$@" || status=$?
+  cat >/dev/null
+  return "$status"
+}
+
 # How many entries (tables, data, indexes ...) the archive lists; fails when it cannot be read.
 entries() {
-  list="$(decrypt "$1" | pg_restore --list)" || return 1
+  list="$(decrypt "$1" | drain_after pg_restore --list)" || return 1
   printf '%s\n' "$list" | grep -c -v -e '^;' -e '^$'
 }
 
@@ -321,7 +332,7 @@ restore() {
   fi
 
   # 4. All or nothing.
-  if ! decrypt "$FILE" | pg_restore --dbname="$PGDATABASE" --single-transaction --exit-on-error --no-owner --no-privileges; then
+  if ! decrypt "$FILE" | drain_after pg_restore --dbname="$PGDATABASE" --single-transaction --exit-on-error --no-owner --no-privileges; then
     echo "backup: the restore of $name FAILED; the database is empty again (all or nothing)." >&2
     [ -z "${keep:-}" ] || echo "backup: the state from before is in ${keep#"$DIR"/}: restore that one with --replace" >&2
     exit 1
