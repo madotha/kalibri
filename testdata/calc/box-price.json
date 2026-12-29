@@ -5,6 +5,7 @@
 	{"name": "three rounds at 0.333", "perRound": 333, "size": 3, "price": 100},
 	{"name": "one round at a whole Rappen", "perRound": 120, "size": 1, "price": 12},
 	{"name": "a price of 0", "perRound": 0, "size": 50, "price": 0},
+	{"name": "an imported price per piece of 0.45 without a total, 10 rounds", "perRound": 450, "size": 10, "price": 450},
 	{"name": "a large box", "perRound": 1, "size": 2147483647, "price": 214748365},
 	{"name": "the largest price per round, 10 rounds", "perRound": 9007199254740991, "size": 10, "price": 9007199254740991},
 	{"name": "a result above the largest amount", "perRound": 9007199254740991, "size": 11, "error": "amount"},

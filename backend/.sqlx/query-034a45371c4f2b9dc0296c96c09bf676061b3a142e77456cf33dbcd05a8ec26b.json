@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.manufacturer_id, t.calibre_id, t.name, t.name_key, t.next_box_no,\n                  coalesce(array_agg(n.box_no) FILTER (WHERE n.box_no IS NOT NULL), '{}')\n                    AS \"numbers!\"\n           FROM ammo_types t LEFT JOIN ammo_box_numbers n ON n.ammo_type_id = t.id\n           WHERE t.inventory_id = $1\n           GROUP BY t.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "manufacturer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "manufacturer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "calibre_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "calibre_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "name_key"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "next_box_no",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "next_box_no"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "numbers!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "034a45371c4f2b9dc0296c96c09bf676061b3a142e77456cf33dbcd05a8ec26b"
+}

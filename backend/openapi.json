@@ -2909,7 +2909,7 @@
             }
           },
           "422": {
-            "description": "As for the preview; `rows`: `errors` (a row to import has an error: see the preview), `nothing_to_import`",
+            "description": "As for the preview; `products`: `duplicate_numbers` (a number is a duplicate within a product: resolve it with `boxes`, or leave a row out); `rows`: `errors` (a row to import has an error: see the preview), `nothing_to_import`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3002,7 +3002,7 @@
             }
           },
           "422": {
-            "description": "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category)",
+            "description": "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6594,6 +6594,40 @@
           }
         }
       },
+      "BoxChoice": {
+        "type": "object",
+        "description": "A choice for one box (one row of a sheet of kind `ammo`). A duplicate number within a\nproduct (`products[].duplicates` in the preview) is resolved by one of: `renumber` on all\nbut one of its rows, a `description` that puts the box into another product, or leaving the\nrow out (`exclude_rows`).",
+        "required": [
+          "sheet",
+          "row"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The box belongs to the product of this description (same brand and calibre) instead of\nthe one in the file: a product of its own when no other box or product has it."
+          },
+          "renumber": {
+            "type": "boolean",
+            "description": "The box gets the next number of its product (after its highest one) instead of the\nnumber in the file."
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The row, from 1 as in the spreadsheet program.",
+            "minimum": 0
+          },
+          "sheet": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The sheet's position in the upload, from 0.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "BoxDetail": {
         "type": "object",
         "description": "A box with its ledger.",
@@ -6948,6 +6982,29 @@
         "type": "object",
         "description": "Rows a batch created, per table.",
         "properties": {
+          "ammo_boxes": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "ammo_movements": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The `opening` movements of the boxes (their Verschleiss).",
+            "default": 0
+          },
+          "ammo_types": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Products (Munitionssorten).",
+            "default": 0
+          },
+          "calibre_aliases": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spellings recorded as aliases of calibres that were there.",
+            "default": 0
+          },
           "calibres": {
             "type": "integer",
             "format": "int64",
@@ -6964,6 +7021,11 @@
             "default": 0
           },
           "manufacturers": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "purchases": {
             "type": "integer",
             "format": "int64",
             "default": 0
@@ -7105,6 +7167,32 @@
           "lost",
           "stolen"
         ]
+      },
+      "Duplicate": {
+        "type": "object",
+        "description": "A number that more than one box of a product would carry: the commit is refused until it\nis resolved.",
+        "required": [
+          "box_no",
+          "rows",
+          "given_before"
+        ],
+        "properties": {
+          "box_no": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "given_before": {
+            "type": "boolean",
+            "description": "The product gave it before (to a box of the inventory, also to one deleted since)."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowRef"
+            },
+            "description": "The rows of the file that carry it."
+          }
+        }
       },
       "EndedSessions": {
         "type": "object",
@@ -7719,7 +7807,7 @@
       },
       "Field": {
         "type": "string",
-        "description": "A field a column can be mapped to. A column mapped to nothing is skipped.",
+        "description": "A field a column can be mapped to. A column mapped to nothing is skipped. The same field\nmeans the same thing in every kind: for a box, `manufacturer` is its brand (Marke),\n`description` its product (Beschreibung), `paid_price` the price of the box (Preis Total)\nand `remark` goes into its note.",
         "enum": [
           "category",
           "subcategory",
@@ -7736,7 +7824,13 @@
           "purchase_date",
           "vendor",
           "url",
-          "article_no"
+          "article_no",
+          "box_no",
+          "rounds",
+          "rounds_used",
+          "rounds_remaining",
+          "price_per_round",
+          "lot_no"
         ]
       },
       "FieldError": {
@@ -7824,7 +7918,8 @@
           "subcategory",
           "manufacturer",
           "vendor",
-          "calibre"
+          "calibre",
+          "ammo_category"
         ]
       },
       "InstanceSettings": {
@@ -8680,7 +8775,9 @@
         "type": "string",
         "enum": [
           "use_existing",
-          "create"
+          "create",
+          "alias",
+          "move"
         ]
       },
       "ListChoice": {
@@ -8691,6 +8788,13 @@
           "key"
         ],
         "properties": {
+          "alias": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For a calibre that becomes an existing calibre under another spelling (a proposal or\n`use_id`): record the spelling as an alias of it, so that it is found next time. Default\n`true`."
+          },
           "category_kind": {
             "oneOf": [
               {
@@ -8715,6 +8819,13 @@
               "null"
             ],
             "description": "For a subcategory: the `parent_key` from the preview (its category)."
+          },
+          "take_proposal": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false`: decline the proposal of the preview (`alias` or `move`); the value is created\n(a subcategory: under its own Art). Default `true`."
           },
           "use_id": {
             "type": [
@@ -8779,6 +8890,17 @@
         "properties": {
           "action": {
             "$ref": "#/components/schemas/ListAction"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListEntry",
+                "description": "For `move`: the accessory category the rows go to."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "category_kind": {
             "oneOf": [
@@ -9337,6 +9459,13 @@
           "sheets"
         ],
         "properties": {
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoxChoice"
+            },
+            "description": "Choices for single boxes of an ammunition sheet: how a number that is a duplicate within\nits product is resolved, or another product for the box."
+          },
           "lists": {
             "type": "array",
             "items": {
@@ -9360,6 +9489,7 @@
         "required": [
           "sheets",
           "lists",
+          "products",
           "counts",
           "ready"
         ],
@@ -9372,6 +9502,13 @@
             "items": {
               "$ref": "#/components/schemas/ListValue"
             }
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPreview"
+            },
+            "description": "The products of the boxes to import, with their numbers."
           },
           "ready": {
             "type": "boolean",
@@ -9452,6 +9589,95 @@
           "type": {
             "type": "string",
             "description": "Always `about:blank`."
+          }
+        }
+      },
+      "ProductPreview": {
+        "type": "object",
+        "description": "What the preview shows of a product.",
+        "required": [
+          "brand",
+          "brand_key",
+          "calibre",
+          "calibre_key",
+          "name",
+          "spellings",
+          "action",
+          "boxes",
+          "kept_numbers",
+          "new_numbers",
+          "next_box_no",
+          "duplicates"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ListAction",
+            "description": "`use_existing`: a product of the inventory; `create`: a new one."
+          },
+          "boxes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Boxes to import.",
+            "minimum": 0
+          },
+          "brand": {
+            "type": "string",
+            "description": "The brand as written in the file (a value of the list `manufacturer`)."
+          },
+          "brand_key": {
+            "type": "string"
+          },
+          "calibre": {
+            "type": "string",
+            "description": "The calibre as written in the file (a value of the list `calibre`)."
+          },
+          "calibre_key": {
+            "type": "string"
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Duplicate"
+            },
+            "description": "Numbers that more than one box would carry: each blocks the commit until resolved."
+          },
+          "existing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kept_numbers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of them, boxes that keep the number of the file.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The description as written in its first row (for a product that exists: its name)."
+          },
+          "new_numbers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of them, boxes that get the next numbers (no number in the file, or renumbered).",
+            "minimum": 0
+          },
+          "next_box_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number the next box of this product gets after the commit."
+          },
+          "spellings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other spellings of the description in the file that are taken as this product (they\ndiffer only in case, spaces or punctuation). To keep one apart, give its boxes another\ndescription (`boxes[].description`)."
           }
         }
       },
@@ -9811,11 +10037,28 @@
           "problems"
         ],
         "properties": {
+          "box_no": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A box: the number it gets (the file's, or the next of its product)."
+          },
           "problems": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Problem"
             }
+          },
+          "product": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A box: its product, the position in `products`.",
+            "minimum": 0
           },
           "row": {
             "type": "integer",
@@ -9842,6 +10085,26 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "RowRef": {
+        "type": "object",
+        "description": "Where a row is: the sheet (from 0) and the row (from 1).",
+        "required": [
+          "sheet",
+          "row"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sheet": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -10041,9 +10304,10 @@
       },
       "SheetKind": {
         "type": "string",
-        "description": "What a sheet holds. M1.11 imports items; the other sheets of the old file (Munition,\nSchiessdaten, Abrechnung) are recognised by name and skipped until their step.",
+        "description": "What a sheet holds: items (M1.11) and ammunition boxes (M1.12). The other sheets of the old\nfile (Schiessdaten: M2.7, Abrechnung: never) are recognised by name and skipped.",
         "enum": [
-          "items"
+          "items",
+          "ammo"
         ]
       },
       "SheetPreview": {

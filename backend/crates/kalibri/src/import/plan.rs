@@ -6,20 +6,32 @@
 //!    excluded, or one that a batch imported before ([`super::fingerprint`]; unless the user
 //!    asks to import it again), is shown but not imported and has no problems.
 //! 3. The list values of the rows to import are resolved: an entry with the same name key
-//!    (calibres: also an alias), an entry the user chose instead (`use_id`), else a new entry
-//!    with the first spelling in the file.
-//! 4. The kind's `check` adds the rules across rows and against the inventory.
-//! 5. A row with an error blocks the commit (`ready` is false) until it is fixed in the file or
-//!    excluded. Warnings do not block.
+//!    (calibres: also an alias), an entry the user chose instead (`use_id`), else a proposal
+//!    (M1.12; the user may decline it with `take_proposal: false`), else a new entry with the
+//!    first spelling in the file. Proposals: a calibre spelled like one of the inventory
+//!    ([`super::similar`]) is that calibre, its spelling recorded as an alias (`alias`); a
+//!    subcategory of an accessory category named under another Art (a suppressor under
+//!    "Schusswaffe") is that subcategory, its rows go to the accessory category (`move`).
+//! 4. The kind's `check` adds the rules across rows and against the inventory; for boxes the
+//!    products and their numbers ([`super::ammo`]), with the user's choices per box
+//!    ([`BoxChoice`]).
+//! 5. A row with an error blocks the commit (`ready` is false) until it is fixed in the file,
+//!    resolved by a choice or excluded. Warnings do not block.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kalibri_crypto::FieldKeys;
 use serde::{Deserialize, Serialize};
+use time::Date;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{Field, SheetKind, fingerprint, items, store::Upload};
+use super::{
+    Field, SheetKind,
+    ammo::{self, ExistingProduct, ProductPreview, RowRef},
+    fingerprint, items, similar,
+    store::Upload,
+};
 use crate::{
     db::lists::{ItemKind, VendorKind},
     error::{ApiError, FieldError},
@@ -34,6 +46,30 @@ pub struct PlanRequest {
     /// Choices for list values; a value without one takes the proposal of the preview.
     #[serde(default)]
     pub lists: Vec<ListChoice>,
+    /// Choices for single boxes of an ammunition sheet: how a number that is a duplicate within
+    /// its product is resolved, or another product for the box.
+    #[serde(default)]
+    pub boxes: Vec<BoxChoice>,
+}
+
+/// A choice for one box (one row of a sheet of kind `ammo`). A duplicate number within a
+/// product (`products[].duplicates` in the preview) is resolved by one of: `renumber` on all
+/// but one of its rows, a `description` that puts the box into another product, or leaving the
+/// row out (`exclude_rows`).
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BoxChoice {
+    /// The sheet's position in the upload, from 0.
+    pub sheet: u32,
+    /// The row, from 1 as in the spreadsheet program.
+    pub row: u32,
+    /// The box gets the next number of its product (after its highest one) instead of the
+    /// number in the file.
+    #[serde(default)]
+    pub renumber: bool,
+    /// The box belongs to the product of this description (same brand and calibre) instead of
+    /// the one in the file: a product of its own when no other box or product has it.
+    pub description: Option<String>,
 }
 
 /// One sheet to import.
@@ -75,6 +111,8 @@ pub enum ImportList {
     Manufacturer,
     Vendor,
     Calibre,
+    /// The Art of a box: a category of scope `ammo`.
+    AmmoCategory,
 }
 
 /// What to do with one value of a list.
@@ -94,6 +132,13 @@ pub struct ListChoice {
     pub category_kind: Option<ItemKind>,
     /// For a new vendor: its kind (else `shop`).
     pub vendor_kind: Option<VendorKind>,
+    /// `false`: decline the proposal of the preview (`alias` or `move`); the value is created
+    /// (a subcategory: under its own Art). Default `true`.
+    pub take_proposal: Option<bool>,
+    /// For a calibre that becomes an existing calibre under another spelling (a proposal or
+    /// `use_id`): record the spelling as an alias of it, so that it is found next time. Default
+    /// `true`.
+    pub alias: Option<bool>,
 }
 
 /// The cells of one row that are mapped, with their field and header.
@@ -138,8 +183,13 @@ pub enum Severity {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Problem {
     pub field: Option<Field>,
-    /// `required`, `too_long`, `invalid`, `taken` (an own label of another item),
-    /// `twice_in_file`, `not_for_kind` (a calibre for an Art that has none).
+    /// Errors: `required`, `too_long`, `invalid`, `taken` (an own label of another item),
+    /// `twice_in_file`, `not_for_kind` (a calibre for an Art that has none); for boxes
+    /// `duplicate_number` (two boxes of one product carry the number), `number_given` (the
+    /// product gave it before), `more_than_box` (Verschleiss or Noch verfügbar above Stück),
+    /// `mismatch` (Stück is not Verschleiss plus Noch verfügbar). Warnings: `future_date`,
+    /// `serial_twice` (another row of the file has the serial number), `serial_exists` (an
+    /// item of the inventory has it).
     #[schema(value_type = String)]
     pub code: &'static str,
     pub severity: Severity,
@@ -187,6 +237,19 @@ pub struct Context {
     /// Every entry by its list and ID (for `use_id`): the entry, the category of a
     /// subcategory, the kind of a category.
     pub by_id: HashMap<(ImportList, Uuid), Known>,
+    /// Ammunition categories by name key, with whether their rounds are used again.
+    pub ammo_categories: HashMap<String, (ListEntry, bool)>,
+    /// Subcategories of accessory categories by name key, with their category; only keys that
+    /// one accessory category has.
+    pub accessory_subcategories: HashMap<String, (ListEntry, ListEntry)>,
+    /// Every name and alias of the calibres, with its calibre's ID (for proposals).
+    pub calibre_spellings: Vec<(String, Uuid)>,
+    /// Products by (brand, calibre, name key).
+    pub products: HashMap<(Uuid, Uuid, String), ExistingProduct>,
+    /// `serial_bidx` of the items.
+    pub serials: HashSet<[u8; 32]>,
+    /// Today, for dates in the future; `None`: not checked.
+    pub today: Option<Date>,
     /// Own labels of the items, lower case.
     pub labels: HashSet<String>,
     /// Rows imported before by batches not undone: how many with a fingerprint, and the
@@ -195,7 +258,7 @@ pub struct Context {
 }
 
 /// How a list value is resolved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Resolved {
     Existing(Uuid),
     /// The n-th entry of [`Plan::new_entries`].
@@ -210,10 +273,18 @@ pub struct NewEntry {
     pub vendor_kind: Option<VendorKind>,
 }
 
+/// A spelling the commit records as an alias of a calibre.
+#[derive(Debug, Clone)]
+pub struct NewAlias {
+    pub calibre: Uuid,
+    pub alias: String,
+}
+
 /// The row's typed values, by kind.
 #[derive(Debug)]
 pub enum RowData {
     Item(items::ItemRow),
+    Box(ammo::BoxRow),
 }
 
 /// A row the commit writes.
@@ -249,6 +320,10 @@ pub struct RowPreview {
     /// Class A fields that have a value (only that they have one).
     pub sensitive: Vec<Field>,
     pub problems: Vec<Problem>,
+    /// A box: the number it gets (the file's, or the next of its product).
+    pub box_no: Option<i32>,
+    /// A box: its product, the position in `products`.
+    pub product: Option<u32>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -301,6 +376,12 @@ pub enum ListAction {
     UseExisting,
     /// A new entry is created with the value's name.
     Create,
+    /// Proposed for a calibre spelled like one of the inventory: that calibre is used and the
+    /// spelling recorded as its alias.
+    Alias,
+    /// Proposed for a subcategory of an accessory category under another Art: that
+    /// subcategory is used and its rows go to the accessory category (`category`).
+    Move,
 }
 
 /// A value of a list named by rows to import, and what the commit does with it.
@@ -322,6 +403,8 @@ pub struct ListValue {
     pub category_kind: Option<ItemKind>,
     /// For a new vendor: the kind it gets.
     pub vendor_kind: Option<VendorKind>,
+    /// For `move`: the accessory category the rows go to.
+    pub category: Option<ListEntry>,
 }
 
 /// What a commit would do; nothing is written for it.
@@ -329,6 +412,8 @@ pub struct ListValue {
 pub struct Preview {
     pub sheets: Vec<SheetPreview>,
     pub lists: Vec<ListValue>,
+    /// The products of the boxes to import, with their numbers.
+    pub products: Vec<ProductPreview>,
     pub counts: RowCounts,
     /// Whether the commit would run: no row to import has an error, and there is one to import.
     pub ready: bool,
@@ -340,6 +425,12 @@ pub struct Plan {
     pub preview: Preview,
     pub new_entries: Vec<NewEntry>,
     pub resolved: HashMap<ListKey, Resolved>,
+    /// Spellings recorded as aliases of existing calibres.
+    pub aliases: Vec<NewAlias>,
+    /// Subcategories whose rows go to an accessory category: that category.
+    pub moved: HashMap<ListKey, Uuid>,
+    /// The products of the boxes.
+    pub products: Vec<ammo::Product>,
     /// The rows to write, in the order of the file.
     pub rows: Vec<PlannedRow>,
 }
@@ -352,6 +443,25 @@ impl Plan {
             .copied()
             .ok_or_else(|| ApiError::Internal("a list value without its resolution".into()))
     }
+
+    /// The accessory category the rows of a subcategory go to.
+    #[must_use]
+    pub fn moved_to(&self, subcategory: &ListRef) -> Option<Uuid> {
+        self.moved.get(&key_of(subcategory)).copied()
+    }
+
+    /// Whether a number is a duplicate within a product still.
+    #[must_use]
+    pub fn duplicates(&self) -> bool {
+        self.products.iter().any(|p| !p.duplicates.is_empty())
+    }
+}
+
+/// A [`BoxChoice`], checked.
+#[derive(Debug, Default, Clone)]
+struct Chosen {
+    renumber: bool,
+    description: Option<String>,
 }
 
 /// A sheet request, checked.
@@ -364,7 +474,9 @@ struct Spec {
     again: HashSet<u32>,
 }
 
-fn specs(upload: &Upload, request: &PlanRequest) -> Result<Vec<Spec>, ApiError> {
+type Choices = HashMap<(usize, u32), Chosen>;
+
+fn specs(upload: &Upload, request: &PlanRequest) -> Result<(Vec<Spec>, Choices), ApiError> {
     let mut errors = Vec::new();
     if request.sheets.is_empty() {
         errors.push(FieldError::new("sheets", "required"));
@@ -418,8 +530,42 @@ fn specs(upload: &Upload, request: &PlanRequest) -> Result<Vec<Spec>, ApiError> 
             again: sheet.import_again_rows.iter().copied().collect(),
         });
     }
+    let mut chosen: Choices = HashMap::new();
+    for (n, choice) in request.boxes.iter().enumerate() {
+        let at = |what: &str| format!("boxes[{n}]{what}");
+        let index = usize::try_from(choice.sheet).unwrap_or(usize::MAX);
+        let sheet = specs
+            .iter()
+            .find(|spec| spec.index == index && spec.kind == SheetKind::Ammo);
+        let row = usize::try_from(choice.row).unwrap_or(usize::MAX);
+        let fits = sheet.is_some_and(|spec| {
+            row > spec.header_row + 1 && row <= upload.workbook.sheets[spec.index].rows.len()
+        });
+        if !fits {
+            errors.push(FieldError::new(&at(""), "invalid"));
+            continue;
+        }
+        let description = match choice.description.as_deref().map(ammo::checked_name) {
+            None => None,
+            Some(Ok(name)) => Some(name),
+            Some(Err(code)) => {
+                errors.push(FieldError::new(&at(".description"), code));
+                None
+            }
+        };
+        let earlier = chosen.insert(
+            (index, choice.row),
+            Chosen {
+                renumber: choice.renumber,
+                description,
+            },
+        );
+        if earlier.is_some() {
+            errors.push(FieldError::new(&at(""), "twice"));
+        }
+    }
     if errors.is_empty() {
-        Ok(specs)
+        Ok((specs, chosen))
     } else {
         Err(ApiError::Validation(errors))
     }
@@ -464,7 +610,7 @@ pub fn plan(
     context: &Context,
     keys: &FieldKeys,
 ) -> Result<Plan, ApiError> {
-    let specs = specs(upload, request)?;
+    let (specs, chosen) = specs(upload, request)?;
     let mut work: Vec<Work> = Vec::new();
     let mut in_file: HashMap<(SheetKind, [u8; 32]), i64> = HashMap::new();
     for spec in &specs {
@@ -499,7 +645,27 @@ pub fn plan(
             let (data, mut problems) = match spec.kind {
                 SheetKind::Items => {
                     let (row, problems) = items::parse(&cells);
+                    let row = row.map(|mut row| {
+                        row.serial_index = row
+                            .serial_number
+                            .as_ref()
+                            .and_then(|serial| keys.serial_index(serial));
+                        row
+                    });
                     (row.map(RowData::Item), problems)
+                }
+                SheetKind::Ammo => {
+                    let (row, problems) = ammo::parse(&cells);
+                    let row = row.map(|mut row| {
+                        if let Some(name) = chosen
+                            .get(&(spec.index, number))
+                            .and_then(|c| c.description.clone())
+                        {
+                            row.product_name = name;
+                        }
+                        row
+                    });
+                    (row.map(RowData::Box), problems)
                 }
             };
             if !to_import {
@@ -538,6 +704,8 @@ pub fn plan(
                     values,
                     sensitive,
                     problems,
+                    box_no: None,
+                    product: None,
                 },
                 data,
                 to_import,
@@ -554,10 +722,21 @@ pub fn plan(
                     values.add(value, item.calibre.is_some());
                 }
             }
+            Some(RowData::Box(row)) => {
+                for value in row.list_refs() {
+                    values.add(value, false);
+                }
+            }
             None => {}
         }
     }
-    let (resolved, new_entries, lists) = resolve(&values, &request.lists, context)?;
+    let Resolution {
+        resolved,
+        new_entries,
+        lists,
+        aliases,
+        moved,
+    } = resolve(&values, &request.lists, context)?;
 
     // Rules across rows and against the inventory.
     {
@@ -565,17 +744,55 @@ pub fn plan(
             context,
             resolved: &resolved,
             new_entries: &new_entries,
+            moved: &moved,
         };
         let mut rows: Vec<(&items::ItemRow, &mut Vec<Problem>)> = work
             .iter_mut()
             .filter(|row| row.to_import)
             .filter_map(|row| match &row.data {
                 Some(RowData::Item(item)) => Some((item, &mut row.preview.problems)),
-                None => None,
+                _ => None,
             })
             .collect();
-        items::check(&mut rows, &kinds, &context.labels);
+        items::check(
+            &mut rows,
+            &kinds,
+            &items::Inventory {
+                labels: &context.labels,
+                serials: &context.serials,
+                today: context.today,
+            },
+        );
     }
+    let products = {
+        let lookup = Lookup {
+            context,
+            resolved: &resolved,
+        };
+        let mut rows: Vec<ammo::Numbering<'_>> = work
+            .iter_mut()
+            .filter(|row| row.to_import)
+            .filter_map(|row| {
+                let at = RowRef {
+                    sheet: u32::try_from(row.sheet).unwrap_or(u32::MAX),
+                    row: row.preview.row,
+                };
+                let renumber = chosen
+                    .get(&(row.sheet, row.preview.row))
+                    .is_some_and(|c| c.renumber);
+                match &mut row.data {
+                    Some(RowData::Box(data)) => Some(ammo::Numbering {
+                        at,
+                        data,
+                        renumber,
+                        problems: &mut row.preview.problems,
+                    }),
+                    _ => None,
+                }
+            })
+            .collect();
+        ammo::check(&mut rows, &lookup, context.today)
+    };
 
     // Statuses, occurrences, counts.
     let mut next: HashMap<(SheetKind, [u8; 32]), i32> = HashMap::new();
@@ -591,6 +808,12 @@ pub fn plan(
         })
         .collect();
     for mut row in work {
+        if let Some(RowData::Box(data)) = &row.data
+            && row.to_import
+        {
+            row.preview.box_no = data.box_no;
+            row.preview.product = data.product.and_then(|p| u32::try_from(p).ok());
+        }
         if row.to_import
             && (row.data.is_none()
                 || row
@@ -634,12 +857,32 @@ pub fn plan(
             ready: counts.errors == 0 && counts.new > 0,
             sheets,
             lists,
+            products: products.iter().map(ammo::Product::preview).collect(),
             counts,
         },
         new_entries,
         resolved,
+        aliases,
+        moved,
+        products,
         rows: planned,
     })
+}
+
+/// The resolved lists and the inventory's products, for [`ammo::check`].
+struct Lookup<'a> {
+    context: &'a Context,
+    resolved: &'a HashMap<ListKey, Resolved>,
+}
+
+impl ammo::Lookup for Lookup<'_> {
+    fn resolved(&self, value: &ListRef) -> Option<Resolved> {
+        self.resolved.get(&key_of(value)).copied()
+    }
+
+    fn existing(&self, brand: Uuid, calibre: Uuid, key: &str) -> Option<&ExistingProduct> {
+        self.context.products.get(&(brand, calibre, key.to_owned()))
+    }
 }
 
 /// The kind of a row's category, existing or new.
@@ -647,11 +890,19 @@ struct KindsOf<'a> {
     context: &'a Context,
     resolved: &'a HashMap<ListKey, Resolved>,
     new_entries: &'a [NewEntry],
+    moved: &'a HashMap<ListKey, Uuid>,
 }
 
 impl items::Kinds for KindsOf<'_> {
-    fn category_kind(&self, category: &ListRef) -> Option<ItemKind> {
-        match self.resolved.get(&key_of(category))? {
+    fn category_kind(&self, row: &items::ItemRow) -> Option<ItemKind> {
+        if row
+            .subcategory
+            .as_ref()
+            .is_some_and(|s| self.moved.contains_key(&key_of(s)))
+        {
+            return Some(ItemKind::Accessory);
+        }
+        match self.resolved.get(&key_of(&row.category))? {
             Resolved::Existing(id) => self
                 .context
                 .by_id
@@ -662,7 +913,20 @@ impl items::Kinds for KindsOf<'_> {
     }
 }
 
-type Resolution = (HashMap<ListKey, Resolved>, Vec<NewEntry>, Vec<ListValue>);
+/// The lists resolved.
+struct Resolution {
+    resolved: HashMap<ListKey, Resolved>,
+    new_entries: Vec<NewEntry>,
+    lists: Vec<ListValue>,
+    aliases: Vec<NewAlias>,
+    moved: HashMap<ListKey, Uuid>,
+}
+
+/// What a value becomes beyond an entry: an alias recorded, rows moved to a category.
+enum Proposal {
+    Alias,
+    Move(ListEntry),
+}
 
 /// Resolves every value: categories first, so that a subcategory knows its category.
 #[allow(clippy::too_many_lines)] // the lists in the order they depend on each other
@@ -676,6 +940,8 @@ fn resolve(
     let mut resolved: HashMap<ListKey, Resolved> = HashMap::new();
     let mut new_entries: Vec<NewEntry> = Vec::new();
     let mut lists = Vec::new();
+    let mut aliases = Vec::new();
+    let mut moved = HashMap::new();
     for key in order {
         let (value, rows, with_calibre) = &values.found[&key];
         let choice = choices.iter().find(|choice| {
@@ -683,6 +949,7 @@ fn resolve(
                 && choice.key == value.key
                 && choice.parent_key == value.parent
         });
+        let proposals = choice.and_then(|c| c.take_proposal).unwrap_or(true);
         let chosen = |list: ImportList| -> Result<Option<Known>, ApiError> {
             match choice.and_then(|choice| choice.use_id) {
                 None => Ok(None),
@@ -694,6 +961,7 @@ fn resolve(
                     .ok_or(ApiError::NotFound),
             }
         };
+        let mut proposal = None;
         let existing: Option<ListEntry> = match value.list {
             ImportList::Category => match chosen(ImportList::Category)? {
                 Some((entry, _, _)) => Some(entry),
@@ -705,7 +973,7 @@ fn resolve(
             ImportList::Subcategory => {
                 let parent = value.parent.clone().unwrap_or_default();
                 let category = resolved.get(&(ImportList::Category, None, parent)).copied();
-                match (category, chosen(ImportList::Subcategory)?) {
+                let found = match (category, chosen(ImportList::Subcategory)?) {
                     (Some(Resolved::Existing(category)), Some((entry, Some(of), _)))
                         if of == category =>
                     {
@@ -717,6 +985,19 @@ fn resolve(
                         .get(&(category, value.key.clone()))
                         .cloned(),
                     (_, None) => None,
+                };
+                // A subcategory of an accessory category under another Art (R-19).
+                match (found, context.accessory_subcategories.get(&value.key)) {
+                    (Some(entry), _) => Some(entry),
+                    (None, Some((accessories, entry)))
+                        if proposals
+                            && choice.and_then(|c| c.use_id).is_none()
+                            && category != Some(Resolved::Existing(accessories.id)) =>
+                    {
+                        proposal = Some(Proposal::Move(accessories.clone()));
+                        Some(entry.clone())
+                    }
+                    (None, _) => None,
                 }
             }
             ImportList::Manufacturer => match chosen(ImportList::Manufacturer)? {
@@ -727,9 +1008,41 @@ fn resolve(
                 Some((entry, _, _)) => Some(entry),
                 None => context.vendors.get(&value.key).cloned(),
             },
-            ImportList::Calibre => match chosen(ImportList::Calibre)? {
+            ImportList::Calibre => {
+                let by_key = context.calibres.get(&value.key).cloned();
+                let found = match chosen(ImportList::Calibre)? {
+                    Some((entry, _, _)) => Some(entry),
+                    None => by_key.clone().or_else(|| {
+                        proposals
+                            .then(|| {
+                                similar::calibre(
+                                    &value.name,
+                                    context
+                                        .calibre_spellings
+                                        .iter()
+                                        .map(|(name, id)| (name.as_str(), *id)),
+                                )
+                            })
+                            .flatten()
+                            .and_then(|id| context.by_id.get(&(ImportList::Calibre, id)))
+                            .map(|(entry, _, _)| entry.clone())
+                    }),
+                };
+                // A spelling that is no name or alias yet is recorded as an alias (R-22).
+                if found.is_some()
+                    && by_key.is_none()
+                    && choice.and_then(|c| c.alias).unwrap_or(true)
+                {
+                    proposal = Some(Proposal::Alias);
+                }
+                found
+            }
+            ImportList::AmmoCategory => match chosen(ImportList::AmmoCategory)? {
                 Some((entry, _, _)) => Some(entry),
-                None => context.calibres.get(&value.key).cloned(),
+                None => context
+                    .ammo_categories
+                    .get(&value.key)
+                    .map(|(entry, _)| entry.clone()),
             },
         };
         let mut preview = ListValue {
@@ -742,9 +1055,25 @@ fn resolve(
             existing: None,
             category_kind: None,
             vendor_kind: None,
+            category: None,
         };
         if let Some(entry) = existing {
             resolved.insert(key.clone(), Resolved::Existing(entry.id));
+            match proposal {
+                Some(Proposal::Alias) => {
+                    preview.action = ListAction::Alias;
+                    aliases.push(NewAlias {
+                        calibre: entry.id,
+                        alias: value.name.clone(),
+                    });
+                }
+                Some(Proposal::Move(category)) => {
+                    preview.action = ListAction::Move;
+                    moved.insert(key.clone(), category.id);
+                    preview.category = Some(category);
+                }
+                None => {}
+            }
             preview.existing = Some(entry);
         } else {
             let category_kind = (value.list == ImportList::Category).then(|| {
@@ -773,7 +1102,13 @@ fn resolve(
         }
         lists.push(preview);
     }
-    Ok((resolved, new_entries, lists))
+    Ok(Resolution {
+        resolved,
+        new_entries,
+        lists,
+        aliases,
+        moved,
+    })
 }
 
 #[cfg(test)]
@@ -824,6 +1159,7 @@ mod tests {
                 import_again_rows: vec![],
             }],
             lists: vec![],
+            boxes: vec![],
         }
     }
 
@@ -1026,7 +1362,8 @@ mod tests {
         assert_eq!(
             codes(&PlanRequest {
                 sheets: vec![],
-                lists: vec![]
+                lists: vec![],
+                boxes: vec![],
             }),
             ["sheets:required"]
         );
@@ -1039,6 +1376,8 @@ mod tests {
             use_id: Some(Uuid::now_v7()),
             category_kind: None,
             vendor_kind: None,
+            take_proposal: None,
+            alias: None,
         });
         assert_eq!(codes(&foreign), ["not_found"]);
     }

@@ -12,6 +12,16 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Import of the ammunition sheet and the remaining rules of the inventory sheet (API only; the pages follow): one
+  box per row, its product found from brand, calibre and description (spellings that differ only in case, spaces
+  or punctuation are one product); the box numbers of the old file are kept, also where they were counted per brand
+  and calibre, rows without a number get the next ones, and each product continues after its highest number; a
+  number twice within a product is listed and blocks the import until one box is renumbered, moved to another
+  product or left out; the rounds used become an opening booking, a price "-" is unknown and a price per round
+  without a total gives the box price. Calibre spellings like "7.5x55" are proposed as aliases of the known
+  calibre, a suppressor filed under "Schusswaffe" is proposed for "Zubehör"; a purchase date in the future and a
+  serial number seen twice are warnings, not errors. Undo also removes the boxes, products and bookings of the
+  import; the numbers it gave in a product that was there before stay given.
 - Import engine (API only; the pages follow): upload an XLSX or CSV file after confirming the sign-in, see its
   sheets with the proposed header row and fields, choose for every new maker, vendor, calibre, category and
   subcategory whether it is created or an existing entry is used, preview every row without writing anything, and

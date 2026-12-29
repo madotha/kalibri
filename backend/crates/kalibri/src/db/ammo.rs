@@ -133,6 +133,18 @@ pub async fn one_type(
     Ok(types(executor, scope, Some(id)).await?.into_iter().next())
 }
 
+/// Holds every product row of the inventory (in the order of their IDs, like [`lock_types`])
+/// until the transaction ends: an import gives numbers in many products at once.
+pub async fn lock_all_types(tx: &mut PgConnection, scope: InventoryId) -> Result<(), sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM ammo_types WHERE inventory_id = $1 ORDER BY id FOR UPDATE",
+        scope.get(),
+    )
+    .fetch_all(tx)
+    .await?;
+    Ok(())
+}
+
 /// Holds the products' rows (in the order of their IDs, so that two writers never wait for
 /// each other in a circle) until the transaction ends: numbers are given one purchase after
 /// the other. Returns the IDs found in the inventory.
@@ -366,6 +378,9 @@ pub struct Booking<'a> {
     pub rounds: i32,
     pub date: Date,
     pub note: Option<&'a str>,
+    /// The import batch that books it (the `opening` movement of an imported box), so that
+    /// undo knows its own movements from later ones.
+    pub import_batch_id: Option<Uuid>,
 }
 
 /// Why a booking was refused.
@@ -406,14 +421,16 @@ pub async fn book(
         return Err(BookingError::OutOfBox);
     }
     let inserted = sqlx::query!(
-        "INSERT INTO ammo_movements (inventory_id, box_id, rounds, reason, date, note)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO ammo_movements (inventory_id, box_id, rounds, reason, date, note,
+                                     import_batch_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
         scope.get(),
         booking.box_id,
         booking.rounds,
         booking.reason as MovementReason,
         booking.date,
         booking.note,
+        booking.import_batch_id,
     )
     .execute(&mut *tx)
     .await;

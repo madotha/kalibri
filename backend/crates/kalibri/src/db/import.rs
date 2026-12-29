@@ -1,5 +1,7 @@
-//! Import batches (M1.11): what the plan needs of the inventory, writing a batch, listing and
-//! undoing batches. Every query takes the [`InventoryId`] of the session.
+//! Import batches (M1.11, M1.12): what the plan needs of the inventory, writing a batch, listing
+//! and undoing batches. Every query takes the [`InventoryId`] of the session.
+
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -16,6 +18,7 @@ use crate::{
     error::ApiError,
     import::{
         FileType, SheetKind,
+        ammo::ExistingProduct,
         plan::{Context, ImportList, ListEntry, NewEntry, Plan, Resolved, RowCounts},
     },
     lists::name_key,
@@ -23,8 +26,15 @@ use crate::{
 
 /// The tables whose rows a batch creates, in the order undo deletes them. A table that gets
 /// `import_batch_id` must be here and in [`undo`] (a test compares this list with the schema).
+/// The box numbers (`ammo_box_numbers`) are not: they go with the products the batch created,
+/// and stay given in a product that was there before (M1.8: never given twice).
 pub const BATCH_TABLES: &[&str] = &[
+    "ammo_movements",
+    "ammo_boxes",
+    "purchases",
+    "ammo_types",
     "items",
+    "calibre_aliases",
     "subcategories",
     "categories",
     "manufacturers",
@@ -42,6 +52,14 @@ pub struct Created {
     pub manufacturers: i64,
     pub vendors: i64,
     pub calibres: i64,
+    /// Spellings recorded as aliases of calibres that were there.
+    pub calibre_aliases: i64,
+    /// Products (Munitionssorten).
+    pub ammo_types: i64,
+    pub purchases: i64,
+    pub ammo_boxes: i64,
+    /// The `opening` movements of the boxes (their Verschleiss).
+    pub ammo_movements: i64,
 }
 
 /// One sheet of a batch.
@@ -78,22 +96,54 @@ pub struct Batch {
 /// The inventory as the plan needs it.
 pub async fn context(conn: &mut PgConnection, scope: InventoryId) -> Result<Context, ApiError> {
     let mut context = Context::default();
+    categories(conn, scope, &mut context).await?;
+    other_lists(conn, scope, &mut context).await?;
+    ammo_context(conn, scope, &mut context).await?;
+    context.today = Some(OffsetDateTime::now_utc().date());
+    imported_before(conn, scope, &mut context).await?;
+    Ok(context)
+}
+
+/// The item and ammunition categories and the subcategories; see [`context`].
+async fn categories(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    context: &mut Context,
+) -> Result<(), ApiError> {
+    let mut accessories: Vec<(Uuid, ListEntry)> = Vec::new();
     for category in db::lists::categories(&mut *conn, scope, None).await? {
-        let (CategoryScope::Item, Some(kind)) = (category.scope, category.kind) else {
-            continue;
-        };
         let entry = ListEntry {
             id: category.id,
             name: category.name,
         };
-        context.by_id.insert(
-            (ImportList::Category, entry.id),
-            (entry.clone(), None, Some(kind)),
-        );
-        context
-            .categories
-            .insert(name_key(&entry.name), (entry, kind));
+        match (category.scope, category.kind) {
+            (CategoryScope::Item, Some(kind)) => {
+                context.by_id.insert(
+                    (ImportList::Category, entry.id),
+                    (entry.clone(), None, Some(kind)),
+                );
+                if kind == ItemKind::Accessory {
+                    accessories.push((entry.id, entry.clone()));
+                }
+                context
+                    .categories
+                    .insert(name_key(&entry.name), (entry, kind));
+            }
+            (CategoryScope::Ammo, _) => {
+                context.by_id.insert(
+                    (ImportList::AmmoCategory, entry.id),
+                    (entry.clone(), None, None),
+                );
+                context.ammo_categories.insert(
+                    name_key(&entry.name),
+                    (entry, category.reusable.unwrap_or(false)),
+                );
+            }
+            (CategoryScope::Item, None) => {}
+        }
     }
+    // Keys that more than one accessory category has are left out: no proposal for them.
+    let mut accessory_keys: HashMap<String, Vec<(ListEntry, ListEntry)>> = HashMap::new();
     let item_categories: Vec<Uuid> = context.categories.values().map(|(e, _)| e.id).collect();
     for subcategory in db::lists::subcategories(&mut *conn, scope, None).await? {
         if !item_categories.contains(&subcategory.category_id) {
@@ -107,10 +157,35 @@ pub async fn context(conn: &mut PgConnection, scope: InventoryId) -> Result<Cont
             (ImportList::Subcategory, entry.id),
             (entry.clone(), Some(subcategory.category_id), None),
         );
+        if let Some((_, category)) = accessories
+            .iter()
+            .find(|(id, _)| *id == subcategory.category_id)
+        {
+            accessory_keys
+                .entry(name_key(&entry.name))
+                .or_default()
+                .push((category.clone(), entry.clone()));
+        }
         context
             .subcategories
             .insert((subcategory.category_id, name_key(&entry.name)), entry);
     }
+    for (key, mut found) in accessory_keys {
+        if found.len() == 1
+            && let Some(one) = found.pop()
+        {
+            context.accessory_subcategories.insert(key, one);
+        }
+    }
+    Ok(())
+}
+
+/// The other lists of the context; see [`context`].
+async fn other_lists(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    context: &mut Context,
+) -> Result<(), ApiError> {
     for manufacturer in db::lists::manufacturers(&mut *conn, scope, None).await? {
         let entry = ListEntry {
             id: manufacturer.id,
@@ -142,9 +217,70 @@ pub async fn context(conn: &mut PgConnection, scope: InventoryId) -> Result<Cont
             .insert((ImportList::Calibre, entry.id), (entry.clone(), None, None));
         for alias in &calibre.aliases {
             context.calibres.insert(name_key(alias), entry.clone());
+            context.calibre_spellings.push((alias.clone(), entry.id));
         }
+        context
+            .calibre_spellings
+            .push((entry.name.clone(), entry.id));
         context.calibres.insert(name_key(&entry.name), entry);
     }
+    Ok(())
+}
+
+/// The products with the numbers they gave, and the serial numbers of the items.
+async fn ammo_context(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    context: &mut Context,
+) -> Result<(), ApiError> {
+    let products = sqlx::query!(
+        r#"SELECT t.id, t.manufacturer_id, t.calibre_id, t.name, t.name_key, t.next_box_no,
+                  coalesce(array_agg(n.box_no) FILTER (WHERE n.box_no IS NOT NULL), '{}')
+                    AS "numbers!"
+           FROM ammo_types t LEFT JOIN ammo_box_numbers n ON n.ammo_type_id = t.id
+           WHERE t.inventory_id = $1
+           GROUP BY t.id"#,
+        scope.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for product in products {
+        context.products.insert(
+            (
+                product.manufacturer_id,
+                product.calibre_id,
+                product.name_key,
+            ),
+            ExistingProduct {
+                entry: ListEntry {
+                    id: product.id,
+                    name: product.name,
+                },
+                next_box_no: product.next_box_no,
+                numbers: product.numbers.into_iter().collect(),
+            },
+        );
+    }
+    context.serials = sqlx::query_scalar!(
+        r#"SELECT serial_bidx AS "serial_bidx!" FROM items
+           WHERE inventory_id = $1 AND serial_bidx IS NOT NULL"#,
+        scope.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .filter_map(|index| <[u8; 32]>::try_from(index.as_slice()).ok())
+    .collect();
+    Ok(())
+}
+
+/// The own labels of the items, and the fingerprints of the rows that batches not undone
+/// imported.
+async fn imported_before(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    context: &mut Context,
+) -> Result<(), ApiError> {
     context.labels = sqlx::query_scalar!(
         r#"SELECT lower(label) AS "label!" FROM items
            WHERE inventory_id = $1 AND label IS NOT NULL"#,
@@ -166,6 +302,7 @@ pub async fn context(conn: &mut PgConnection, scope: InventoryId) -> Result<Cont
     for row in imported {
         let kind = match row.sheet_kind.as_str() {
             "items" => SheetKind::Items,
+            "ammo" => SheetKind::Ammo,
             _ => continue,
         };
         let Ok(print) = <[u8; 32]>::try_from(row.fingerprint.as_slice()) else {
@@ -173,7 +310,7 @@ pub async fn context(conn: &mut PgConnection, scope: InventoryId) -> Result<Cont
         };
         context.imported.insert((kind, print), (row.count, row.max));
     }
-    Ok(context)
+    Ok(())
 }
 
 /// Writes the batch row; its summary follows with [`finish`].
@@ -195,7 +332,9 @@ pub async fn insert_batch(
 }
 
 /// Creates the new list entries of a plan, in its order (categories before their
-/// subcategories), each marked with the batch. Their IDs, in the same order.
+/// subcategories), each marked with the batch, and the aliases it records. The IDs of the new
+/// entries, in their order.
+#[allow(clippy::too_many_lines)] // one insert per list
 pub async fn create_entries(
     conn: &mut PgConnection,
     scope: InventoryId,
@@ -293,10 +432,56 @@ pub async fn create_entries(
                 .fetch_one(&mut *conn)
                 .await?
             }
+            ImportList::AmmoCategory => {
+                sqlx::query_scalar!(
+                    "INSERT INTO categories (inventory_id, scope, name, name_key, reusable, sort,
+                                             import_batch_id)
+                     VALUES ($1, 'ammo', $2, $3, false, (SELECT coalesce(max(sort) + 1, 0)
+                             FROM categories WHERE inventory_id = $1 AND scope = 'ammo'), $4)
+                     RETURNING id",
+                    scope.get(),
+                    name,
+                    key,
+                    batch,
+                )
+                .fetch_one(&mut *conn)
+                .await?
+            }
         };
         ids.push(id);
     }
+    for alias in &plan.aliases {
+        sqlx::query!(
+            "INSERT INTO calibre_aliases (inventory_id, calibre_id, alias, alias_key,
+                                          import_batch_id)
+             VALUES ($1, $2, $3, $4, $5)",
+            scope.get(),
+            alias.calibre,
+            alias.alias,
+            name_key(&alias.alias),
+            batch,
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(ids)
+}
+
+/// Whether the rounds of the ammunition categories are used again, by ID (new ones: no).
+pub async fn reusable_categories(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+) -> Result<HashMap<Uuid, bool>, ApiError> {
+    Ok(sqlx::query!(
+        r#"SELECT id, reusable AS "reusable!" FROM categories
+           WHERE inventory_id = $1 AND scope = 'ammo'"#,
+        scope.get(),
+    )
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .map(|row| (row.id, row.reusable))
+    .collect())
 }
 
 /// Remembers a file row the batch imported.
@@ -332,6 +517,16 @@ pub async fn created(
         r#"SELECT
              (SELECT count(*) FROM items WHERE inventory_id = $1 AND import_batch_id = $2)
                AS "items!",
+             (SELECT count(*) FROM calibre_aliases WHERE inventory_id = $1
+                AND import_batch_id = $2) AS "calibre_aliases!",
+             (SELECT count(*) FROM ammo_types WHERE inventory_id = $1 AND import_batch_id = $2)
+               AS "ammo_types!",
+             (SELECT count(*) FROM purchases WHERE inventory_id = $1 AND import_batch_id = $2)
+               AS "purchases!",
+             (SELECT count(*) FROM ammo_boxes WHERE inventory_id = $1 AND import_batch_id = $2)
+               AS "ammo_boxes!",
+             (SELECT count(*) FROM ammo_movements WHERE inventory_id = $1
+                AND import_batch_id = $2) AS "ammo_movements!",
              (SELECT count(*) FROM categories WHERE inventory_id = $1 AND import_batch_id = $2)
                AS "categories!",
              (SELECT count(*) FROM subcategories WHERE inventory_id = $1 AND import_batch_id = $2)
@@ -354,6 +549,15 @@ pub async fn created(
                 AND version <> 1)
              + (SELECT count(*) FROM calibres WHERE inventory_id = $1 AND import_batch_id = $2
                 AND version <> 1)
+             + (SELECT count(*) FROM ammo_types WHERE inventory_id = $1
+                AND import_batch_id = $2 AND version <> 1)
+             + (SELECT count(*) FROM purchases WHERE inventory_id = $1
+                AND import_batch_id = $2 AND version <> 1)
+             + (SELECT count(*) FROM ammo_boxes WHERE inventory_id = $1
+                AND import_batch_id = $2 AND (version <> 1 OR deleted_at IS NOT NULL))
+             + (SELECT count(*) FROM ammo_movements m JOIN ammo_boxes b ON b.id = m.box_id
+                WHERE b.inventory_id = $1 AND b.import_batch_id = $2
+                  AND m.import_batch_id IS DISTINCT FROM $2)
                AS "changed!""#,
         scope.get(),
         batch,
@@ -368,6 +572,11 @@ pub async fn created(
             manufacturers: row.manufacturers,
             vendors: row.vendors,
             calibres: row.calibres,
+            calibre_aliases: row.calibre_aliases,
+            ammo_types: row.ammo_types,
+            purchases: row.purchases,
+            ammo_boxes: row.ammo_boxes,
+            ammo_movements: row.ammo_movements,
         },
         row.changed,
     ))
@@ -439,9 +648,15 @@ pub async fn batches(
 
 /// Undoes a batch in the caller's transaction: deletes exactly the rows it created and its
 /// fingerprints, and marks it undone. Refused with `409 batch_changed`, nothing deleted, when a
-/// row of it was changed (its `version`), is gone (deleted, merged away), or is used by a row
-/// outside the batch (an item assigned to it, an item of another batch or typed by hand in one
-/// of its list entries); `409 already_undone` the second time.
+/// row of it was changed (its `version`; a box also in the trash or with a movement booked
+/// since), is gone (deleted, merged away), or is used by a row outside the batch (an item
+/// assigned to it, an item, box or purchase line of another batch or typed by hand in one of
+/// its list entries or products); `409 already_undone` the second time.
+///
+/// Box numbers: the products the batch created go with every number they gave; a box it added
+/// to a product that was there before leaves its number given in that product (`next_box_no`
+/// stays past it), so a later import or purchase never gives it again (M1.8).
+#[allow(clippy::too_many_lines)] // one delete per table, in their order
 pub async fn undo(
     conn: &mut PgConnection,
     scope: InventoryId,
@@ -470,8 +685,50 @@ pub async fn undo(
         }
         _ => ApiError::from(error),
     };
+    // The boxes' movements first (each recomputes its box), then the boxes, their purchases
+    // and products (with the numbers of those products).
+    sqlx::query!(
+        "DELETE FROM ammo_movements WHERE inventory_id = $1 AND import_batch_id = $2",
+        scope.get(),
+        batch,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(in_use)?;
+    sqlx::query!(
+        "DELETE FROM ammo_boxes WHERE inventory_id = $1 AND import_batch_id = $2",
+        scope.get(),
+        batch,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(in_use)?;
+    sqlx::query!(
+        "DELETE FROM purchases WHERE inventory_id = $1 AND import_batch_id = $2",
+        scope.get(),
+        batch,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(in_use)?;
+    sqlx::query!(
+        "DELETE FROM ammo_types WHERE inventory_id = $1 AND import_batch_id = $2",
+        scope.get(),
+        batch,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(in_use)?;
     sqlx::query!(
         "DELETE FROM items WHERE inventory_id = $1 AND import_batch_id = $2",
+        scope.get(),
+        batch,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(in_use)?;
+    sqlx::query!(
+        "DELETE FROM calibre_aliases WHERE inventory_id = $1 AND import_batch_id = $2",
         scope.get(),
         batch,
     )
@@ -554,6 +811,10 @@ impl crate::import::items::Ids for EntryIds<'_> {
                 .copied()
                 .ok_or_else(|| ApiError::Internal("a new list entry not created".into())),
         }
+    }
+
+    fn moved_to(&self, subcategory: &crate::import::plan::ListRef) -> Option<Uuid> {
+        self.plan.moved_to(subcategory)
     }
 }
 

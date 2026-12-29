@@ -560,6 +560,19 @@ Decided in M1.11 (import engine):
 - Audit `import_uploaded` (file type, number of sheets), `data_imported` (file type, kinds of sheets, counts of
   rows and of new entries per list) and `import_undone` (the counts); never the file name, a cell or a value.
 
+Decided in M1.12 (import of items and ammunition):
+
+- No new route and no new class A field. New columns, all **C**: `import_batch_id` on `calibre_aliases`,
+  `ammo_types`, `purchases`, `ammo_boxes` and `ammo_movements`; the value `ammo` of `import_rows.sheet_kind`. The
+  summary of a batch (**B**) also counts the aliases, products, purchases, boxes and movements it created. Imported
+  boxes, products and aliases take the classes of their columns as typed ones (data-model.md 4; a Bemerkung goes
+  into the box's note).
+- The preview names a serial number twice in the file (`serial_twice`) or as an item of the inventory has it
+  (`serial_exists`) by comparing the keyed hashes (`serial_bidx`); it never shows the number or which item has it.
+- The new choices of the plan (`boxes[]` with `renumber` and `description`, `take_proposal`, `alias`) are checked
+  like the others; a `description` like a product name (100 characters, no hidden characters). The audit entry
+  `data_imported` lists `ammo` among the kinds and the new counts; no value.
+
 ### 4.4 Instance settings
 
 The account system comes from Gefuel and stays as it is (one user is the normal case; more accounts are not

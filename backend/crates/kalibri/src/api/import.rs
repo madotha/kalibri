@@ -38,7 +38,7 @@ use crate::{
     },
     error::{ApiError, ProblemDoc},
     import::{
-        Field, FileType, LIMITS, SheetKind, detect, items,
+        Field, FileType, LIMITS, SheetKind, ammo, detect, items,
         plan::{self, PlanRequest, Preview, RowData},
         read,
         store::{self, Upload},
@@ -316,7 +316,7 @@ fn upload_of(
         (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 409, description = "`data_key_unavailable`", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 422, description = "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category)", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn preview(
@@ -350,7 +350,7 @@ pub async fn preview(
         (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: as for the preview", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 409, description = "`data_key_unavailable`", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 422, description = "As for the preview; `rows`: `errors` (a row to import has an error: see the preview), `nothing_to_import`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "As for the preview; `products`: `duplicate_numbers` (a number is a duplicate within a product: resolve it with `boxes`, or leave a row out); `rows`: `errors` (a row to import has an error: see the preview), `nothing_to_import`", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn commit(
@@ -366,8 +366,13 @@ pub async fn commit(
     let scope = inventory.id();
     db::lists::ensure_seeded(&state.pool, scope).await?;
     let mut tx = db::lists::locked(&state.pool, scope).await?;
+    // Numbers are given one writer after the other, per product (as a purchase does).
+    db::ammo::lock_all_types(&mut tx, scope).await?;
     let context = db::import::context(&mut tx, scope).await?;
     let plan = plan::plan(&upload, &request, &context, &keys.fields)?;
+    if plan.duplicates() {
+        return Err(ApiError::field("products", "duplicate_numbers"));
+    }
     if plan.preview.counts.errors > 0 {
         return Err(ApiError::field("rows", "errors"));
     }
@@ -382,11 +387,13 @@ pub async fn commit(
         plan: &plan,
         created: &created,
     };
+    let mut boxes = Vec::new();
     for row in &plan.rows {
         match &row.data {
             RowData::Item(item) => {
                 items::write(&mut tx, scope, &keys.fields, batch, item, &ids).await?;
             }
+            RowData::Box(data) => boxes.push(data),
         }
         db::import::insert_row(
             &mut tx,
@@ -395,6 +402,19 @@ pub async fn commit(
             row.kind,
             &row.fingerprint,
             row.occurrence,
+        )
+        .await?;
+    }
+    if !boxes.is_empty() {
+        let reusable = db::import::reusable_categories(&mut tx, scope).await?;
+        ammo::write(
+            &mut tx,
+            scope,
+            batch,
+            &plan.products,
+            &boxes,
+            &ids,
+            &|category| reusable.get(&category).copied().unwrap_or(false),
         )
         .await?;
     }

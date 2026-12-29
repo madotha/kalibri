@@ -7,17 +7,17 @@ use crate::lists::name_key;
 /// Rows looked at for the headers (a title and empty rows may come first).
 pub const HEADER_SEARCH_ROWS: usize = 20;
 
-/// Sheet names known from the old file, by name key, and what they are. `None`: a sheet of a
-/// later step (Munition: M1.12, Schiessdaten: M2.7) or one that is never imported
-/// (Abrechnung); skipped for now.
+/// Sheet names known from the old file and the export, by name key, and what they are. `None`:
+/// a sheet of a later step (Schiessdaten: M2.7) or one that is never imported (Abrechnung);
+/// skipped for now.
 pub const KNOWN_SHEETS: &[(&str, Option<SheetKind>)] = &[
     ("weaponstools", Some(SheetKind::Items)),
     ("inventar", Some(SheetKind::Items)),
     ("inventory", Some(SheetKind::Items)),
     ("items", Some(SheetKind::Items)),
-    ("amunation", None),
-    ("munition", None),
-    ("ammunition", None),
+    ("amunation", Some(SheetKind::Ammo)),
+    ("munition", Some(SheetKind::Ammo)),
+    ("ammunition", Some(SheetKind::Ammo)),
     ("waffenverbrauch", None),
     ("schiessdaten", None),
     ("abrechnung", None),
@@ -33,7 +33,7 @@ pub const HEADERS: &[(Field, &[&str])] = &[
     ),
     (
         Field::Manufacturer,
-        &["hersteller", "manufacturer", "brand"],
+        &["hersteller", "manufacturer", "brand", "marke"],
     ),
     (Field::Model, &["modell", "model", "typ"]),
     (
@@ -69,7 +69,15 @@ pub const HEADERS: &[(Field, &[&str])] = &[
     (Field::ListPrice, &["katalogpreis", "listprice", "neupreis"]),
     (
         Field::PaidPrice,
-        &["preis", "bezahlterpreis", "kaufpreis", "price", "paidprice"],
+        &[
+            "preis",
+            "bezahlterpreis",
+            "kaufpreis",
+            "price",
+            "paidprice",
+            "preistotal",
+            "priceofthebox",
+        ],
     ),
     (
         Field::PurchaseDate,
@@ -81,24 +89,31 @@ pub const HEADERS: &[(Field, &[&str])] = &[
         Field::ArticleNo,
         &["artikelnummer", "artnr", "articlenumber", "articleno"],
     ),
+    (
+        Field::BoxNo,
+        &[
+            "invnr",
+            "inventarnummer",
+            "boxnumber",
+            "boxno",
+            "schachtelnr",
+        ],
+    ),
+    (Field::Rounds, &["stück", "stk", "rounds", "schuss"]),
+    (Field::RoundsUsed, &["verschleiss", "verbraucht", "used"]),
+    (
+        Field::RoundsRemaining,
+        &["nochverfügbar", "verfügbar", "stillavailable", "remaining"],
+    ),
+    (
+        Field::PricePerRound,
+        &["preisprostück", "preisprostk", "priceperround"],
+    ),
+    (Field::LotNo, &["losnummer", "los", "lotnumber", "lotno"]),
 ];
 
 /// Headers of the sheets of later steps: they count for finding the header row only.
-const OTHER_HEADERS: &[&str] = &[
-    "marke",
-    "invnr",
-    "stück",
-    "verschleiss",
-    "nochverfügbar",
-    "preistotal",
-    "preisprostück",
-    "grösse",
-    "datum",
-    "verbrauch",
-    "ort",
-    "anlage",
-    "losnummer",
-];
+const OTHER_HEADERS: &[&str] = &["grösse", "datum", "verbrauch", "ort", "anlage"];
 
 /// The field a header names, if any.
 #[must_use]
@@ -148,14 +163,16 @@ pub fn kind(name: &str, headers: &[String]) -> Option<SheetKind> {
         return *kind;
     }
     let found: Vec<Field> = headers.iter().filter_map(|h| field_of(h)).collect();
-    [SheetKind::Items].into_iter().find(|kind| {
-        kind.required().iter().all(|field| found.contains(field))
-            && found
-                .iter()
-                .filter(|field| kind.fields().contains(field))
-                .count()
-                > kind.required().len()
-    })
+    [SheetKind::Items, SheetKind::Ammo]
+        .into_iter()
+        .find(|kind| {
+            kind.required().iter().all(|field| found.contains(field))
+                && found
+                    .iter()
+                    .filter(|field| kind.fields().contains(field))
+                    .count()
+                    > kind.required().len()
+        })
 }
 
 /// The columns of the header row with the field each names, for `kind`: the first column of a
@@ -285,8 +302,35 @@ mod tests {
         assert_eq!(kind("Weapons & Tools", &[]), Some(SheetKind::Items));
         // The usage sheet has Hersteller, Modell and Seriennummer, but is not items.
         assert_eq!(kind("Waffen Verbrauch", &headers), None);
-        assert_eq!(kind("Amunation", &headers), None);
+        assert_eq!(kind("Amunation", &headers), Some(SheetKind::Ammo));
         assert_eq!(kind("Tabelle1", &headers), Some(SheetKind::Items));
+        // The boxes of the old sheet and of the export, by their headers.
+        let boxes: Vec<String> = [
+            "Art",
+            "Kaliber",
+            "Marke",
+            "Beschreibung",
+            "InvNr",
+            "Stück",
+            "Verschleiss",
+            "Kaufdatum",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(kind("Tabelle1", &boxes), Some(SheetKind::Ammo));
+        assert_eq!(
+            columns(&boxes, Some(SheetKind::Ammo)),
+            [
+                Some(Field::Category),
+                Some(Field::Calibre),
+                Some(Field::Manufacturer),
+                Some(Field::Description),
+                Some(Field::BoxNo),
+                Some(Field::Rounds),
+                Some(Field::RoundsUsed),
+                Some(Field::PurchaseDate),
+            ]
+        );
         // Without a model it is not items.
         let no_model: Vec<String> = ["Art", "Kaliber", "Marke", "InvNr", "Stück"]
             .map(String::from)

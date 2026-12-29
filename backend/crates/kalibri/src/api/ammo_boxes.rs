@@ -682,6 +682,7 @@ pub async fn book(
         rounds: input.rounds,
         date: input.date.unwrap_or_else(today),
         note: note.as_deref(),
+        import_batch_id: None,
     };
     db::ammo::book(&mut tx, scope, &booking)
         .await
@@ -755,6 +756,7 @@ pub async fn stock_count(
                 rounds,
                 date,
                 note: note.as_deref(),
+                import_batch_id: None,
             };
             db::ammo::book(&mut tx, scope, &booking)
                 .await

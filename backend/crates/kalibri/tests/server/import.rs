@@ -22,7 +22,7 @@ use crate::{
     items::{Lists, call, create, field_errors, id, list_entry},
 };
 
-fn fixture(name: &str) -> Vec<u8> {
+pub(crate) fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(format!(
         "{}/../../../testdata/import/{name}",
         env!("CARGO_MANIFEST_DIR")
@@ -30,7 +30,7 @@ fn fixture(name: &str) -> Vec<u8> {
     .unwrap_or_else(|_| panic!("testdata/import/{name}: run scripts/make-import-fixtures"))
 }
 
-async fn upload(app: &Router, user: &SignedIn, name: &str, bytes: &[u8]) -> Reply {
+pub(crate) async fn upload(app: &Router, user: &SignedIn, name: &str, bytes: &[u8]) -> Reply {
     request(Method::POST, "/api/v1/import/uploads")
         .token(&user.token)
         .json(&json!({
@@ -41,13 +41,19 @@ async fn upload(app: &Router, user: &SignedIn, name: &str, bytes: &[u8]) -> Repl
         .await
 }
 
-async fn uploaded(app: &Router, user: &SignedIn, name: &str, bytes: &[u8]) -> Value {
+pub(crate) async fn uploaded(app: &Router, user: &SignedIn, name: &str, bytes: &[u8]) -> Value {
     let reply = upload(app, user, name, bytes).await;
     reply.assert(StatusCode::CREATED);
     reply.json
 }
 
-async fn step(app: &Router, user: &SignedIn, upload: &Value, what: &str, plan: &Value) -> Reply {
+pub(crate) async fn step(
+    app: &Router,
+    user: &SignedIn,
+    upload: &Value,
+    what: &str,
+    plan: &Value,
+) -> Reply {
     request(
         Method::POST,
         &format!("/api/v1/import/uploads/{}/{what}", id(upload)),
@@ -58,7 +64,7 @@ async fn step(app: &Router, user: &SignedIn, upload: &Value, what: &str, plan: &
     .await
 }
 
-async fn undo(app: &Router, user: &SignedIn, batch: &str) -> Reply {
+pub(crate) async fn undo(app: &Router, user: &SignedIn, batch: &str) -> Reply {
     request(
         Method::POST,
         &format!("/api/v1/import/batches/{batch}/undo"),
@@ -70,7 +76,7 @@ async fn undo(app: &Router, user: &SignedIn, batch: &str) -> Reply {
 
 /// The plan the wizard proposes for one sheet of an upload: its header row and the fields of
 /// its headers.
-fn proposal(upload: &Value, sheet: usize) -> Value {
+pub(crate) fn proposal(upload: &Value, sheet: usize) -> Value {
     let info = &upload["sheets"][sheet];
     let columns: Vec<Value> = info["headers"]
         .as_array()
@@ -91,7 +97,7 @@ fn proposal(upload: &Value, sheet: usize) -> Value {
 
 /// A fingerprint of every table but the sessions (a request moves `last_seen_at`) and those
 /// named: equal digests are equal contents.
-async fn digest(pool: &PgPool, except: &[&str]) -> Vec<(String, String)> {
+pub(crate) async fn digest(pool: &PgPool, except: &[&str]) -> Vec<(String, String)> {
     let tables: Vec<String> = sqlx::query_scalar(
         "SELECT table_name::text FROM information_schema.tables
          WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
@@ -118,17 +124,17 @@ async fn digest(pool: &PgPool, except: &[&str]) -> Vec<(String, String)> {
     found
 }
 
-async fn count(pool: &PgPool, sql: &'static str) -> i64 {
+pub(crate) async fn count(pool: &PgPool, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
 }
 
-fn csv(lines: &[&str]) -> Vec<u8> {
+pub(crate) fn csv(lines: &[&str]) -> Vec<u8> {
     let mut text = lines.join("\r\n");
     text.push_str("\r\n");
     text.into_bytes()
 }
 
-const ITEMS_HEADER: &str = "Art;Unterklasse;Hersteller;Modell;Kaliber;Seriennummer;Beschreibung;Kaufdatum;Preis;Kaufort;Link";
+pub(crate) const ITEMS_HEADER: &str = "Art;Unterklasse;Hersteller;Modell;Kaliber;Seriennummer;Beschreibung;Kaufdatum;Preis;Kaufort;Link";
 
 #[test]
 fn the_committed_fixtures_are_current() {
@@ -198,8 +204,8 @@ async fn an_upload_lists_its_sheets_with_the_proposals(pool: PgPool) {
         sheets,
         [
             ("Weapons & Tools", &json!("items"), &json!(3), &json!(43)),
+            ("Amunation", &json!("ammo"), &json!(1), &json!(271)),
             // Sheets of later steps are recognised and skipped.
-            ("Amunation", &Value::Null, &json!(1), &json!(271)),
             ("Waffen Verbrauch", &Value::Null, &json!(1), &json!(121)),
             ("Abrechnung", &Value::Null, &json!(1), &json!(3)),
         ]
@@ -258,7 +264,17 @@ async fn the_preview_writes_nothing(pool: PgPool) {
         .collect();
     assert!(created.contains(&("manufacturer", "Muster Arms")));
     assert!(!created.contains(&("manufacturer", "MUSTER ARMS")));
-    assert!(created.contains(&("subcategory", "Schalldämpfer")));
+    // A suppressor under "Schusswaffe" is proposed for the accessory category (R-19).
+    let suppressor = preview["lists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["list"] == "subcategory" && v["key"] == "schalldämpfer")
+        .unwrap();
+    assert_eq!(suppressor["action"], "move");
+    assert_eq!(suppressor["parent_key"], "schusswaffe");
+    assert_eq!(suppressor["category"]["name"], "Zubehör");
+    assert_eq!(suppressor["existing"]["name"], "Schalldämpfer");
     assert!(created.contains(&("calibre", "6.5x55 SE")));
     // "9mm Para" is an alias of the starting calibre "9mm Luger".
     let para = preview["lists"]

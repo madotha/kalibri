@@ -266,8 +266,8 @@ Built in M1.11 (the engine; the rules of Munition come in M1.12, the pages in M1
   every row with its status (new, schon importiert, left out, error), its values (serial numbers only as "has a
   value") and its problems, and every list value with what the commit does with it. A row with an error blocks the
   commit until it is left out.
-- The sheet kind of M1.11 is Inventar, with the checks of a typed item; Munition, Schiessdaten and the settlement
-  sheets are recognised by name and proposed as "überspringen". Columns without a field are skipped; Bemerkung and
+- The sheet kind of M1.11 is Inventar, with the checks of a typed item; Munition (M1.12: a kind of its own),
+  Schiessdaten and the settlement sheets are recognised by name and proposed as "überspringen". Columns without a field are skipped; Bemerkung and
   unknown columns mapped to the remark are added to the description as "Header: value".
 - Lists: a value is matched by its key (a calibre also by its aliases, a subcategory within its category); every
   value without a match is proposed as new, spelled as in its first row. The lists of a new inventory are seeded at
@@ -279,6 +279,43 @@ Built in M1.11 (the engine; the rules of Munition come in M1.12, the pages in M1
   gone, or is used by a row outside the batch (an item typed by hand with an imported maker, or a later batch). A
   later batch that uses entries of an earlier one is undone first.
 - Limits: [security-and-privacy.md](security-and-privacy.md) 4.3, "Decided in M1.11".
+
+Built in M1.12 (the rules of both sheets; API only, the pages come in M1.13):
+
+- Munition ("Amunation", "Munition", "Ammunition") is a sheet kind of its own, recognised by its name or its
+  headers (those of the old sheet and of the export). Required: Art (a category of ammunition), Kaliber, Marke,
+  Beschreibung, Stück, Kaufdatum.
+- Products: brand, calibre and the name key of the description, after the lists are resolved ("9mm Para/Luger"
+  and "9mm Luger" are one calibre, "FMJ 124gr" and "FMJ 124 GR" one product, named as in its first row). A product
+  of the inventory with the same three is used; a new one gets the Art of its first row and the values of its
+  latest box for the next purchase. The preview lists the products with their other spellings, boxes, kept and
+  new numbers, the number the next box gets, and the duplicates.
+- Numbers: kept as in the file. A number two boxes of one product carry (`duplicate_number`), or that the product
+  has given before (`number_given`), is an error of each of those rows; the commit answers `422 products:
+  duplicate_numbers` until it is resolved in the plan by `boxes[]`: `renumber` (the box gets the next number of its
+  product) or `description` (the box goes to the product of that description, of the same brand and calibre), or
+  by leaving the row out. Rows without a number and renumbered ones get the numbers after the product's highest
+  one, in the order of purchase date, then sheet and row; gaps are not filled. The database records each number
+  when the box is written (M1.8).
+- Verschleiss is one `opening` movement on the purchase date; Noch verfügbar is checked against Stück and
+  Verschleiss (`mismatch`) or gives the Verschleiss when that is empty; more than Stück is `more_than_box`. Boxes of
+  the same purchase date and Kaufort are one purchase. Bemerkung goes into the box's note.
+- Prices: "Preis Total" is the box price; empty or a dash (`-`, `–`, `—`) is unknown, also for items. A price per
+  piece (to the thousandth) without a total gives the box price through `calc::box_price`; next to a total it is
+  not read.
+- Lists: the Art of a box is resolved among the ammunition categories. Proposals, taken unless declined in the plan
+  (`take_proposal: false`): a calibre spelling that is no name or alias but means exactly one calibre ("9mm
+  Luger/Para", "7.5x55", "12/70 Trap") is that calibre, and the spelling is recorded as its alias (`alias: false`:
+  not); an Unterklasse of the accessory category named under another Art (`Schalldämpfer` under `Schusswaffe`)
+  is used with its rows moved to the accessory category, where they show as "Zubehör zuordnen".
+- Inventar: a purchase date in the future is the warning `future_date`; a serial number on more than one row is
+  the hint `serial_twice`, one an item of the inventory has `serial_exists` (R-18); both import.
+- Undo also deletes the batch's products (with their numbers), purchases, boxes, their `opening` movements and the
+  aliases it recorded; it is refused when a box was changed, moved to the trash or had a movement booked since, or
+  when a product or purchase of the batch is used outside it. A box the batch added to a product that was there
+  before leaves its number given (`next_box_no` stays past it): never given again.
+- Not in M1.12: more than one calibre in one cell of the Inventar (stays one value); bullet weight and kind of a
+  product (the export's columns are skipped).
 
 ## 7. Export (R-40)
 

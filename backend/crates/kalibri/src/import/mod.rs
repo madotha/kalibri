@@ -13,10 +13,16 @@
 //!   lists (an existing entry by its name key, else a new one), checks every row and marks the
 //!   rows imported before ([`fingerprint`]). The preview writes nothing; the commit runs the
 //!   same plan again inside its transaction and writes all of it or nothing.
-//! - [`items`]: the first kind of sheet, the items ("Weapons & Tools"), without the rules of
-//!   M1.12 (future dates, accessories, products and box numbers).
+//! - [`items`]: the items ("Weapons & Tools"): one item per row, a date in the future as a
+//!   warning, a serial number twice as a hint, accessory rows proposed for the accessory
+//!   category (M1.12).
+//! - [`ammo`]: the boxes ("Amunation", M1.12): one box per row, its product from brand,
+//!   calibre and description, the old numbers kept, duplicates within a product resolved by the
+//!   user, the Verschleiss as an `opening` movement.
+//! - [`similar`]: the calibre a spelling probably means ("9mm Para/Luger", "7.5x55"), proposed
+//!   as an alias.
 //!
-//! # Adding a kind of sheet (M1.12: ammunition; M2.7: Schiessdaten)
+//! # Adding a kind of sheet (M2.7: Schiessdaten)
 //!
 //! 1. A variant of [`SheetKind`] (and of `import_rows.sheet_kind` in a migration), its known
 //!    sheet names in [`detect::KNOWN_SHEETS`], its fields in [`Field`] with their headers in
@@ -31,11 +37,13 @@
 //! 4. Choices of the user beyond columns and lists (products, renumbering) are new optional
 //!    members of [`plan::SheetRequest`] or [`plan::PlanRequest`].
 
+pub mod ammo;
 pub mod detect;
 pub mod fingerprint;
 pub mod items;
 pub mod plan;
 pub mod read;
+pub mod similar;
 pub mod store;
 pub mod value;
 
@@ -99,8 +107,8 @@ impl FileType {
     }
 }
 
-/// What a sheet holds. M1.11 imports items; the other sheets of the old file (Munition,
-/// Schiessdaten, Abrechnung) are recognised by name and skipped until their step.
+/// What a sheet holds: items (M1.11) and ammunition boxes (M1.12). The other sheets of the old
+/// file (Schiessdaten: M2.7, Abrechnung: never) are recognised by name and skipped.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
@@ -108,6 +116,8 @@ impl FileType {
 pub enum SheetKind {
     /// One item per row ("Weapons & Tools", "Inventar").
     Items,
+    /// One ammunition box per row ("Amunation", "Munition").
+    Ammo,
 }
 
 impl SheetKind {
@@ -116,6 +126,7 @@ impl SheetKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Items => "items",
+            Self::Ammo => "ammo",
         }
     }
 
@@ -124,6 +135,7 @@ impl SheetKind {
     pub fn fields(self) -> &'static [Field] {
         match self {
             Self::Items => items::FIELDS,
+            Self::Ammo => ammo::FIELDS,
         }
     }
 
@@ -132,11 +144,15 @@ impl SheetKind {
     pub fn required(self) -> &'static [Field] {
         match self {
             Self::Items => items::REQUIRED,
+            Self::Ammo => ammo::REQUIRED,
         }
     }
 }
 
-/// A field a column can be mapped to. A column mapped to nothing is skipped.
+/// A field a column can be mapped to. A column mapped to nothing is skipped. The same field
+/// means the same thing in every kind: for a box, `manufacturer` is its brand (Marke),
+/// `description` its product (Beschreibung), `paid_price` the price of the box (Preis Total)
+/// and `remark` goes into its note.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
@@ -168,6 +184,18 @@ pub enum Field {
     Vendor,
     Url,
     ArticleNo,
+    /// `InvNr`: the number on the box, kept as it is.
+    BoxNo,
+    /// Stück: rounds of a new box.
+    Rounds,
+    /// Verschleiss: rounds used before the import (an `opening` movement).
+    RoundsUsed,
+    /// Noch verfügbar: checked against Stück and Verschleiss, or gives the Verschleiss.
+    RoundsRemaining,
+    /// Preis pro Stück: makes the box price with Stück when there is no total.
+    PricePerRound,
+    /// Losnummer.
+    LotNo,
 }
 
 impl Field {
@@ -190,6 +218,12 @@ impl Field {
             Self::Vendor => "vendor",
             Self::Url => "url",
             Self::ArticleNo => "article_no",
+            Self::BoxNo => "box_no",
+            Self::Rounds => "rounds",
+            Self::RoundsUsed => "rounds_used",
+            Self::RoundsRemaining => "rounds_remaining",
+            Self::PricePerRound => "price_per_round",
+            Self::LotNo => "lot_no",
         }
     }
 

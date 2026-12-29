@@ -1971,6 +1971,34 @@ export interface components {
             created: components["schemas"]["Created"];
             sheets: components["schemas"]["SheetSummary"][];
         };
+        /**
+         * @description A choice for one box (one row of a sheet of kind `ammo`). A duplicate number within a
+         *     product (`products[].duplicates` in the preview) is resolved by one of: `renumber` on all
+         *     but one of its rows, a `description` that puts the box into another product, or leaving the
+         *     row out (`exclude_rows`).
+         */
+        BoxChoice: {
+            /**
+             * @description The box belongs to the product of this description (same brand and calibre) instead of
+             *     the one in the file: a product of its own when no other box or product has it.
+             */
+            description?: string | null;
+            /**
+             * @description The box gets the next number of its product (after its highest one) instead of the
+             *     number in the file.
+             */
+            renumber?: boolean;
+            /**
+             * Format: int32
+             * @description The row, from 1 as in the spreadsheet program.
+             */
+            row: number;
+            /**
+             * Format: int32
+             * @description The sheet's position in the upload, from 0.
+             */
+            sheet: number;
+        };
         /** @description A box with its ledger. */
         BoxDetail: {
             box: components["schemas"]["AmmoBox"];
@@ -2127,6 +2155,29 @@ export interface components {
              * Format: int64
              * @default 0
              */
+            ammo_boxes: number;
+            /**
+             * Format: int64
+             * @description The `opening` movements of the boxes (their Verschleiss).
+             * @default 0
+             */
+            ammo_movements: number;
+            /**
+             * Format: int64
+             * @description Products (Munitionssorten).
+             * @default 0
+             */
+            ammo_types: number;
+            /**
+             * Format: int64
+             * @description Spellings recorded as aliases of calibres that were there.
+             * @default 0
+             */
+            calibre_aliases: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
             calibres: number;
             /**
              * Format: int64
@@ -2143,6 +2194,11 @@ export interface components {
              * @default 0
              */
             manufacturers: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            purchases: number;
             /**
              * Format: int64
              * @default 0
@@ -2204,6 +2260,18 @@ export interface components {
          * @enum {string}
          */
         DisposalKind: "sold" | "given" | "returned" | "handed_in" | "destroyed" | "lost" | "stolen";
+        /**
+         * @description A number that more than one box of a product would carry: the commit is refused until it
+         *     is resolved.
+         */
+        Duplicate: {
+            /** Format: int32 */
+            box_no: number;
+            /** @description The product gave it before (to a box of the inventory, also to one deleted since). */
+            given_before: boolean;
+            /** @description The rows of the file that carry it. */
+            rows: components["schemas"]["RowRef"][];
+        };
         /** @description How many sessions "sign out everywhere else" ended. */
         EndedSessions: {
             /** Format: int64 */
@@ -2400,10 +2468,13 @@ export interface components {
             vendor_id?: string | null;
         };
         /**
-         * @description A field a column can be mapped to. A column mapped to nothing is skipped.
+         * @description A field a column can be mapped to. A column mapped to nothing is skipped. The same field
+         *     means the same thing in every kind: for a box, `manufacturer` is its brand (Marke),
+         *     `description` its product (Beschreibung), `paid_price` the price of the box (Preis Total)
+         *     and `remark` goes into its note.
          * @enum {string}
          */
-        Field: "category" | "subcategory" | "manufacturer" | "model" | "calibre" | "serial_number" | "description" | "remark" | "label" | "quantity" | "list_price" | "paid_price" | "purchase_date" | "vendor" | "url" | "article_no";
+        Field: "category" | "subcategory" | "manufacturer" | "model" | "calibre" | "serial_number" | "description" | "remark" | "label" | "quantity" | "list_price" | "paid_price" | "purchase_date" | "vendor" | "url" | "article_no" | "box_no" | "rounds" | "rounds_used" | "rounds_remaining" | "price_per_round" | "lot_no";
         /** @description A rejected field in a validation error. */
         FieldError: {
             code: string;
@@ -2437,7 +2508,7 @@ export interface components {
          * @description A list an import resolves values in.
          * @enum {string}
          */
-        ImportList: "category" | "subcategory" | "manufacturer" | "vendor" | "calibre";
+        ImportList: "category" | "subcategory" | "manufacturer" | "vendor" | "calibre" | "ammo_category";
         /** @description The instance settings (admins only). */
         InstanceSettings: {
             /** @description Language for people who have not picked one (`de` or `en`). */
@@ -2783,15 +2854,26 @@ export interface components {
             linked_at: string;
         };
         /** @enum {string} */
-        ListAction: "use_existing" | "create";
+        ListAction: "use_existing" | "create" | "alias" | "move";
         /** @description What to do with one value of a list. */
         ListChoice: {
+            /**
+             * @description For a calibre that becomes an existing calibre under another spelling (a proposal or
+             *     `use_id`): record the spelling as an alias of it, so that it is found next time. Default
+             *     `true`.
+             */
+            alias?: boolean | null;
             category_kind?: components["schemas"]["ItemKind"] | null;
             /** @description The value's `key` from the preview. */
             key: string;
             list: components["schemas"]["ImportList"];
             /** @description For a subcategory: the `parent_key` from the preview (its category). */
             parent_key?: string | null;
+            /**
+             * @description `false`: decline the proposal of the preview (`alias` or `move`); the value is created
+             *     (a subcategory: under its own Art). Default `true`.
+             */
+            take_proposal?: boolean | null;
             /**
              * Format: uuid
              * @description Use this entry of the list instead (of this inventory; for a subcategory one of its
@@ -2814,6 +2896,7 @@ export interface components {
         /** @description A value of a list named by rows to import, and what the commit does with it. */
         ListValue: {
             action: components["schemas"]["ListAction"];
+            category?: components["schemas"]["ListEntry"] | null;
             category_kind?: components["schemas"]["ItemKind"] | null;
             existing?: components["schemas"]["ListEntry"] | null;
             /** @description The name key (lower case, letters and digits): "GLOCK" and "Glock" are one value. */
@@ -3020,6 +3103,11 @@ export interface components {
         PasswordLoginMode: "all" | "break_glass";
         /** @description The choices of the wizard, the same for the preview and the commit. */
         PlanRequest: {
+            /**
+             * @description Choices for single boxes of an ammunition sheet: how a number that is a duplicate within
+             *     its product is resolved, or another product for the box.
+             */
+            boxes?: components["schemas"]["BoxChoice"][];
             /** @description Choices for list values; a value without one takes the proposal of the preview. */
             lists?: components["schemas"]["ListChoice"][];
             /** @description The sheets to import; the others are skipped. */
@@ -3029,6 +3117,8 @@ export interface components {
         Preview: {
             counts: components["schemas"]["RowCounts"];
             lists: components["schemas"]["ListValue"][];
+            /** @description The products of the boxes to import, with their numbers. */
+            products: components["schemas"]["ProductPreview"][];
             /** @description Whether the commit would run: no row to import has an error, and there is one to import. */
             ready: boolean;
             sheets: components["schemas"]["SheetPreview"][];
@@ -3062,6 +3152,48 @@ export interface components {
             title: string;
             /** @description Always `about:blank`. */
             type: string;
+        };
+        /** @description What the preview shows of a product. */
+        ProductPreview: {
+            /** @description `use_existing`: a product of the inventory; `create`: a new one. */
+            action: components["schemas"]["ListAction"];
+            /**
+             * Format: int32
+             * @description Boxes to import.
+             */
+            boxes: number;
+            /** @description The brand as written in the file (a value of the list `manufacturer`). */
+            brand: string;
+            brand_key: string;
+            /** @description The calibre as written in the file (a value of the list `calibre`). */
+            calibre: string;
+            calibre_key: string;
+            /** @description Numbers that more than one box would carry: each blocks the commit until resolved. */
+            duplicates: components["schemas"]["Duplicate"][];
+            existing?: components["schemas"]["ListEntry"] | null;
+            /**
+             * Format: int32
+             * @description Of them, boxes that keep the number of the file.
+             */
+            kept_numbers: number;
+            /** @description The description as written in its first row (for a product that exists: its name). */
+            name: string;
+            /**
+             * Format: int32
+             * @description Of them, boxes that get the next numbers (no number in the file, or renumbered).
+             */
+            new_numbers: number;
+            /**
+             * Format: int32
+             * @description The number the next box of this product gets after the commit.
+             */
+            next_box_no: number;
+            /**
+             * @description Other spellings of the description in the file that are taken as this product (they
+             *     differ only in case, spaces or punctuation). To keep one apart, give its boxes another
+             *     description (`boxes[].description`).
+             */
+            spellings: string[];
         };
         /** @description A purchase as its result screen shows it. */
         Purchase: {
@@ -3208,7 +3340,17 @@ export interface components {
         };
         /** @description One row of the preview. */
         RowPreview: {
+            /**
+             * Format: int32
+             * @description A box: the number it gets (the file's, or the next of its product).
+             */
+            box_no?: number | null;
             problems: components["schemas"]["Problem"][];
+            /**
+             * Format: int32
+             * @description A box: its product, the position in `products`.
+             */
+            product?: number | null;
             /**
              * Format: int32
              * @description From 1, as in the spreadsheet program.
@@ -3221,6 +3363,13 @@ export interface components {
             values: {
                 [key: string]: string;
             };
+        };
+        /** @description Where a row is: the sheet (from 0) and the row (from 1). */
+        RowRef: {
+            /** Format: int32 */
+            row: number;
+            /** Format: int32 */
+            sheet: number;
         };
         /** @enum {string} */
         RowStatus: "new" | "imported_before" | "excluded" | "error";
@@ -3290,11 +3439,11 @@ export interface components {
             sheet: number;
         };
         /**
-         * @description What a sheet holds. M1.11 imports items; the other sheets of the old file (Munition,
-         *     Schiessdaten, Abrechnung) are recognised by name and skipped until their step.
+         * @description What a sheet holds: items (M1.11) and ammunition boxes (M1.12). The other sheets of the old
+         *     file (Schiessdaten: M2.7, Abrechnung: never) are recognised by name and skipped.
          * @enum {string}
          */
-        SheetKind: "items";
+        SheetKind: "items" | "ammo";
         SheetPreview: {
             counts: components["schemas"]["RowCounts"];
             kind: components["schemas"]["SheetKind"];
@@ -5971,7 +6120,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description As for the preview; `rows`: `errors` (a row to import has an error: see the preview), `nothing_to_import` */
+            /** @description As for the preview; `products`: `duplicate_numbers` (a number is a duplicate within a product: resolve it with `boxes`, or leave a row out); `rows`: `errors` (a row to import has an error: see the preview), `nothing_to_import` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6043,7 +6192,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category) */
+            /** @description `sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;

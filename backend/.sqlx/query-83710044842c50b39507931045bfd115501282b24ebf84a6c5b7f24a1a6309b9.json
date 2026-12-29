@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO calibre_aliases (inventory_id, calibre_id, alias, alias_key,\n                                          import_batch_id)\n             VALUES ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "83710044842c50b39507931045bfd115501282b24ebf84a6c5b7f24a1a6309b9"
+}

@@ -193,6 +193,10 @@ One sequence per product.
 - Imported boxes keep the number of the sheet, although those numbers were counted per brand and calibre: a
   product can therefore start with gaps (one load has #1, another #3). After the import each product continues
   after its own highest number.
+- Import (M1.12, [flows.md](flows.md) 6): boxes without a number, and those the user renumbers to resolve a
+  duplicate, get the numbers after the product's highest one, by purchase date; gaps are not filled. Undo of an
+  import removes the products it created with their numbers; a number it gave in a product that was there before
+  stays given.
 - Two products can be merged (same product spelled twice) only when their box numbers do not collide; a collision
   is resolved first by renumbering one box.
 - Shown as "Brand · calibre · product · #64".
@@ -283,6 +287,13 @@ Tables `ammo_types`, `ammo_box_numbers`, `purchases`, `ammo_boxes`, `ammo_moveme
   per calibre in `GET /ammo/stock` (rounds, boxes, value with `calc::cost_of_rounds` from 0, boxes without price,
   low stock).
 - `items.purchase_id` exists (a foreign key to `purchases`); the items API does not set it yet.
+
+### 4.7 Built in M1.12
+
+The import of the box sheet writes `ammo_types`, `purchases`, `ammo_boxes` and `ammo_movements` (reason `opening`)
+through the same rules: each box is inserted with its number, so the trigger of M1.8 records it and moves
+`next_box_no`; the `opening` movement is booked through `db::ammo::book` with the batch's ID. The four tables and
+`calibre_aliases` have `import_batch_id`; `import_rows.sheet_kind` takes `ammo`.
 
 ## 5. Sessions
 
@@ -444,7 +455,7 @@ which largest remainder avoids.
 
 | Table | Fields | Notes |
 |---|---|---|
-| `import_batches` | `file_name`, `file_type` (`xlsx`, `csv`), `summary jsonb` (per sheet its name, kind and counts; the entries created per list), `created_at`, `undone_at` | Every row the import creates (`items`, `categories`, `subcategories`, `manufacturers`, `vendors`, `calibres`; M1.12 adds its tables) carries `import_batch_id` (with `inventory_id` in the foreign key), so a batch can be undone; undo deletes them and keeps the batch with `undone_at` |
+| `import_batches` | `file_name`, `file_type` (`xlsx`, `csv`), `summary jsonb` (per sheet its name, kind and counts; the entries created per list), `created_at`, `undone_at` | Every row the import creates (`items`, `categories`, `subcategories`, `manufacturers`, `vendors`, `calibres`; from M1.12 also `calibre_aliases`, `ammo_types`, `purchases`, `ammo_boxes`, `ammo_movements`) carries `import_batch_id` (with `inventory_id` in the foreign key), so a batch can be undone; undo deletes them and keeps the batch with `undone_at` |
 | `import_rows` | `batch_id`, `sheet_kind`, `fingerprint` (32 bytes, HMAC with the `index-v1` key), `occurrence` | One per imported row, for "schon importiert"; the key is (inventory, kind, fingerprint, occurrence), so a row that appears twice is recorded twice. Deleted with the undo of its batch |
 | `audit_log` | `at`, `user_id`, `action`, `target` (text, `kind:id`), `ip`, `details jsonb` | Sign-ins, failed sign-ins, settings, exports, imports, revealing all serial numbers, key events. Never field contents. `ip`: the full client address for 30 days, then its /24 or /48 ([security-and-privacy.md](security-and-privacy.md) 9) |
 | `login_failures` | `username_hash` (SHA-256 of the typed name), `client_network` (IPv4 address or IPv6 /64), `at` | Failed sign-ins for the pauses, kept one day; a row is reserved before the password is checked |

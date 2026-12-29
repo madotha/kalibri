@@ -16,21 +16,32 @@
 //! - "Amunation", 270 boxes: box numbers counted per brand and calibre (two loads of one brand
 //!   and calibre share the numbers); runs of equal rows that differ only in `InvNr`; box sizes 2,
 //!   3, 4, 5, 10, 25, 50; crossbow bolts of the size "20 Zoll" (2 of 3 used); "9mm Para/Luger";
-//!   a price "-"; a price per piece without a total; three rows without a number; one number
-//!   twice within one product; "Noch verfügbar" and "Preis pro Stück" as formulas with their
-//!   saved values.
+//!   a calibre spelled "7.5x55" (an alias of "7.5x55 Swiss"); one description spelled "FMJ 124
+//!   GR" next to "FMJ 124gr"; a price "-"; a price per piece without a total; three rows without
+//!   a number; one number twice within one product; "Noch verfügbar" and "Preis pro Stück" as
+//!   formulas with their saved values.
 //! - "Waffen Verbrauch", 120 usage rows: several rows per date and place; three weapons that
 //!   are not in the items; a remark that the count is not exact.
 //! - "Abrechnung": a settlement sheet (never imported).
 //!
 //! `inventar-beispiel.csv`: the items of the workbook as Excel in Switzerland saves "CSV":
 //! Windows-1252, `;`, CRLF, dates `dd.mm.yyyy`, prices with `'`.
+//!
+//! `munition-pro-marke.csv`: the boxes of the workbook in the same CSV form, numbered per brand
+//! and calibre as the old file does, every row with its number and none twice within a
+//! product: it imports with every number unchanged.
+//!
+//! `munition-doppelte-nummer.csv`: five boxes of two products of one brand and calibre, one
+//! number twice within a product (and once in the other product, which is no duplicate), one
+//! box without a number.
 
 use rust_xlsxwriter::{ExcelDateTime, Format, Formula, Workbook, Worksheet};
 
 /// File names in `testdata/import/`.
 pub const WORKBOOK: &str = "kalibri-beispiel.xlsx";
 pub const ITEMS_CSV: &str = "inventar-beispiel.csv";
+pub const BOXES_CSV: &str = "munition-pro-marke.csv";
+pub const DUPLICATE_CSV: &str = "munition-doppelte-nummer.csv";
 
 /// A small, fixed pseudo-random sequence (the files must not change between runs).
 struct Dice(u64);
@@ -361,23 +372,23 @@ pub fn items() -> Vec<ItemRow> {
 }
 
 /// A box row of "Amunation".
-struct BoxRow {
-    art: &'static str,
-    kaliber: &'static str,
-    marke: &'static str,
-    beschreibung: &'static str,
-    number: Option<u32>,
-    rounds: u32,
-    used: u32,
+pub struct BoxRow {
+    pub art: &'static str,
+    pub kaliber: &'static str,
+    pub marke: &'static str,
+    pub beschreibung: &'static str,
+    pub number: Option<u32>,
+    pub rounds: u32,
+    pub used: u32,
     /// Rappen of the box; `None`: empty; the price "-" and the price per piece alone are
     /// marked below.
-    total: Option<i64>,
-    total_dash: bool,
-    per_piece_only: Option<&'static str>,
-    date: (u16, u8, u8),
-    kaufort: &'static str,
-    article: &'static str,
-    remark: &'static str,
+    pub total: Option<i64>,
+    pub total_dash: bool,
+    pub per_piece_only: Option<&'static str>,
+    pub date: (u16, u8, u8),
+    pub kaufort: &'static str,
+    pub article: &'static str,
+    pub remark: &'static str,
 }
 
 /// The products: Art, Kaliber, Marke, Beschreibung, box size, price of a box (Rappen),
@@ -482,9 +493,29 @@ const LOADS: &[(&str, &str, &str, &str, u32, i64, &str)] = &[
         4_800,
         "",
     ),
+    (
+        "Gewehrpatrone",
+        "7.5x55",
+        "Demo Cartridges",
+        "GP 11 FMJ",
+        20,
+        4_200,
+        "",
+    ),
 ];
 
-fn boxes() -> Vec<BoxRow> {
+/// Which file the boxes are for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Boxes {
+    /// The workbook: every oddity.
+    Workbook,
+    /// `munition-pro-marke.csv`: every row numbered, no number twice within a product.
+    PerBrand,
+}
+
+/// The rows of "Amunation" (`Boxes::Workbook`), or of the CSV numbered per brand and calibre.
+#[must_use]
+pub fn boxes(which: Boxes) -> Vec<BoxRow> {
     let mut dice = Dice(4_711);
     let shops = [
         "Musterwaffen AG",
@@ -549,17 +580,23 @@ fn boxes() -> Vec<BoxRow> {
     rows[42].total = None;
     rows[42].per_piece_only = Some("0.45");
     rows[42].remark = "Preis aus Abrechnung";
-    for n in [60, 61, 62] {
-        rows[n].number = None;
-    }
-    // A number twice within one product: the box after row 100 of the same product.
-    let (marke, beschreibung) = (rows[100].marke, rows[100].beschreibung);
-    if let Some(twin) =
-        (101..rows.len()).find(|n| rows[*n].marke == marke && rows[*n].beschreibung == beschreibung)
-    {
+    if which == Boxes::Workbook {
+        for n in [60, 61, 62] {
+            rows[n].number = None;
+        }
+        // A number twice within one product: the box after row 100 of the same product.
+        let (marke, beschreibung) = (rows[100].marke, rows[100].beschreibung);
+        let twin = (101..rows.len())
+            .find(|n| rows[*n].marke == marke && rows[*n].beschreibung == beschreibung)
+            .expect("a second box of the product");
         rows[twin].number = rows[100].number;
         rows[twin].remark = "Nummer doppelt vergeben";
     }
+    // One description spelled another way: one product all the same.
+    let spelled = (200..rows.len())
+        .find(|n| rows[*n].beschreibung == "FMJ 124gr")
+        .expect("a box of FMJ 124gr");
+    rows[spelled].beschreibung = "FMJ 124 GR";
     rows[150].kaufort = "Schützenverein Beispiel";
     rows[150].remark = "am Stand gekauft";
     for n in 0..4_u32 {
@@ -584,6 +621,50 @@ fn boxes() -> Vec<BoxRow> {
     rows
 }
 
+/// The five boxes of `munition-doppelte-nummer.csv`: rows 2 to 6 of the file; #2 twice in
+/// "FMJ 124gr" (rows 3 and 5), #3 in "JHP 115gr" (no duplicate: another product), row 6
+/// without a number.
+#[must_use]
+pub fn duplicate_boxes() -> Vec<BoxRow> {
+    let fmj = |number: Option<u32>, used: u32, total: i64, date, kaufort, remark| BoxRow {
+        art: "Pistolenpatrone",
+        kaliber: "9mm Luger",
+        marke: "Muster Munition",
+        beschreibung: "FMJ 124gr",
+        number,
+        rounds: 50,
+        used,
+        total: Some(total),
+        total_dash: false,
+        per_piece_only: None,
+        date,
+        kaufort,
+        article: "MM-9-124",
+        remark,
+    };
+    let shop = "Musterwaffen AG";
+    let other = "Waffen Muster GmbH";
+    vec![
+        fmj(Some(1), 50, 2_450, (2020, 3, 12), shop, ""),
+        fmj(Some(2), 0, 2_450, (2020, 3, 12), shop, ""),
+        BoxRow {
+            beschreibung: "JHP 115gr",
+            number: Some(3),
+            article: "MM-9-115",
+            ..fmj(Some(3), 0, 3_290, (2020, 3, 12), shop, "")
+        },
+        fmj(
+            Some(2),
+            10,
+            2_500,
+            (2021, 9, 4),
+            other,
+            "Nummer doppelt vergeben",
+        ),
+        fmj(None, 0, 2_500, (2021, 9, 4), other, ""),
+    ]
+}
+
 /// "9mm Luger" and "9mm Para/Luger" are one calibre to the old numbering.
 fn name_group(kaliber: &str) -> &str {
     if kaliber.starts_with("9mm") {
@@ -593,7 +674,7 @@ fn name_group(kaliber: &str) -> &str {
     }
 }
 
-const BOX_HEADERS: [&str; 15] = [
+pub const BOX_HEADERS: [&str; 15] = [
     "Art",
     "Kaliber",
     "Marke",
@@ -706,7 +787,7 @@ pub fn workbook() -> Vec<u8> {
             .write_string_with_format(0, column, header, &bold)
             .unwrap();
     }
-    for (row, item) in (1..).zip(boxes()) {
+    for (row, item) in (1..).zip(boxes(Boxes::Workbook)) {
         let line = row + 1;
         write_text(sheet, row, 0, item.art);
         write_text(sheet, row, 1, item.kaliber);
@@ -912,8 +993,52 @@ pub fn items_csv() -> Vec<u8> {
     bytes.into_owned()
 }
 
+/// Boxes as CSV the way Excel in Switzerland saves "Amunation": the formulas as their values.
+#[must_use]
+pub fn boxes_csv(rows: &[BoxRow]) -> Vec<u8> {
+    let mut text = BOX_HEADERS.join(";");
+    text.push_str("\r\n");
+    for row in rows {
+        let (total, per_round) = if row.total_dash {
+            ("-".to_owned(), String::new())
+        } else if let Some(total) = row.total {
+            (francs(total), per_piece(total, row.rounds))
+        } else {
+            (String::new(), row.per_piece_only.unwrap_or("").to_owned())
+        };
+        let (y, m, d) = row.date;
+        let fields = [
+            row.art.to_owned(),
+            row.kaliber.to_owned(),
+            row.marke.to_owned(),
+            row.beschreibung.to_owned(),
+            row.number.map_or_default(|n| n.to_string()),
+            row.rounds.to_string(),
+            row.used.to_string(),
+            (row.rounds - row.used).to_string(),
+            total,
+            per_round,
+            format!("{d:02}.{m:02}.{y}"),
+            row.kaufort.to_owned(),
+            row.article.to_owned(),
+            String::new(),
+            row.remark.to_owned(),
+        ];
+        text.push_str(&fields.join(";"));
+        text.push_str("\r\n");
+    }
+    let (bytes, _, unmappable) = encoding_rs::WINDOWS_1252.encode(&text);
+    assert!(!unmappable, "every character fits Windows-1252");
+    bytes.into_owned()
+}
+
 /// Every fixture: file name and content.
 #[must_use]
 pub fn all() -> Vec<(&'static str, Vec<u8>)> {
-    vec![(WORKBOOK, workbook()), (ITEMS_CSV, items_csv())]
+    vec![
+        (WORKBOOK, workbook()),
+        (ITEMS_CSV, items_csv()),
+        (BOXES_CSV, boxes_csv(&boxes(Boxes::PerBrand))),
+        (DUPLICATE_CSV, boxes_csv(&duplicate_boxes())),
+    ]
 }

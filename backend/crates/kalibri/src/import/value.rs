@@ -1,11 +1,88 @@
 //! Cell texts as values. Parsing only, nothing is calculated: an amount with more than two
-//! decimals is refused, not rounded.
+//! decimals (a price per round: more than three) is refused, not rounded.
 
 use time::{Date, Month};
 
 /// A cell text that is not a value of its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Invalid;
+
+/// A price that may be unknown (R-24): empty, or a dash (`-`, `–`, `—`) as the old sheets
+/// write it, is `Ok(None)`; else an [`amount`].
+pub fn price(text: &str) -> Result<Option<i64>, Invalid> {
+    if is_dash(text) {
+        Ok(None)
+    } else {
+        amount(text)
+    }
+}
+
+fn is_dash(text: &str) -> bool {
+    matches!(text.trim(), "-" | "–" | "—")
+}
+
+/// A price per round in thousandths of a franc (as `calc` takes it): `0.45` is 450,
+/// `0.449` is 449, `CHF 1.2` is 1200. Empty or a dash is `Ok(None)`; more than three decimals,
+/// a negative or a too large amount is `Err(Invalid)`.
+pub fn per_round(text: &str) -> Result<Option<i64>, Invalid> {
+    if is_dash(text) {
+        return Ok(None);
+    }
+    let mut text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    for prefix in ["CHF", "SFr.", "Fr.", "chf", "Fr", "sFr."] {
+        if let Some(rest) = text.strip_prefix(prefix) {
+            text = rest.trim_start();
+            break;
+        }
+    }
+    for suffix in ["CHF", "Fr."] {
+        if let Some(rest) = text.strip_suffix(suffix) {
+            text = rest.trim_end();
+            break;
+        }
+    }
+    let digits: String = text
+        .chars()
+        .filter(|c| !matches!(c, '\'' | '’' | ' ' | '\u{a0}' | '\u{202f}'))
+        .collect();
+    let (whole, fraction) = match digits.find(['.', ',']) {
+        Some(at) => (&digits[..at], &digits[at + 1..]),
+        None => (digits.as_str(), ""),
+    };
+    let all_digits = |part: &str| part.chars().all(|c| c.is_ascii_digit());
+    if whole.is_empty() || !all_digits(whole) || !all_digits(fraction) || fraction.len() > 3 {
+        return Err(Invalid);
+    }
+    let francs: i64 = whole.parse().map_err(|_| Invalid)?;
+    let thousandths: i64 = format!("{fraction:0<3}").parse().map_err(|_| Invalid)?;
+    let total = francs
+        .checked_mul(1000)
+        .and_then(|value| value.checked_add(thousandths))
+        .ok_or(Invalid)?;
+    if total > kalibri_calc::MAX_RAPPEN {
+        return Err(Invalid);
+    }
+    Ok(Some(total))
+}
+
+/// A box number as written on the box: `64`, `#64`, `Nr. 64`. Empty is `Ok(None)`; else a whole
+/// number from 1 to `max`.
+pub fn box_no(text: &str, max: i32) -> Result<Option<i32>, Invalid> {
+    let mut text = text.trim();
+    for prefix in ["#", "Nr.", "Nr", "nr.", "nr", "No.", "no."] {
+        if let Some(rest) = text.strip_prefix(prefix) {
+            text = rest.trim_start();
+            if text.is_empty() {
+                return Err(Invalid);
+            }
+            break;
+        }
+    }
+    count(text, 1, max)
+}
 
 /// An amount in whole Rappen: `1250`, `1250.5`, `1'250.50`, `1 250,50`, `CHF 12.-`,
 /// `Fr. 12.50`. Empty is `Ok(None)`; anything else, a negative amount, more than two decimals
@@ -162,6 +239,48 @@ mod tests {
             "99999999999999999999",
         ] {
             assert_eq!(amount(text), Err(Invalid), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_dash_or_nothing_is_an_unknown_price() {
+        for text in ["", " ", "-", " - ", "–", "—"] {
+            assert_eq!(price(text), Ok(None), "{text:?}");
+            assert_eq!(per_round(text), Ok(None), "{text:?}");
+        }
+        assert_eq!(price("24.50"), Ok(Some(2450)));
+        assert_eq!(price("CHF 12.-"), Ok(Some(1200)));
+        for text in ["--", "-5", "n/a", "12.345"] {
+            assert_eq!(price(text), Err(Invalid), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_price_per_round_is_read_to_the_thousandth() {
+        for (text, thousandths) in [
+            ("0.45", 450),
+            ("0.449", 449),
+            ("0,5", 500),
+            ("1", 1000),
+            ("CHF 1.2", 1200),
+            ("0.000", 0),
+            ("1'000.125", 1_000_125),
+        ] {
+            assert_eq!(per_round(text), Ok(Some(thousandths)), "{text}");
+        }
+        for text in ["0.4495", "-0.45", "abc", ".45", "9007199254740.992"] {
+            assert_eq!(per_round(text), Err(Invalid), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_box_number_may_carry_its_sign() {
+        for (text, number) in [("64", 64), ("#64", 64), ("# 7", 7), ("Nr. 12", 12)] {
+            assert_eq!(box_no(text, 999_999), Ok(Some(number)), "{text}");
+        }
+        assert_eq!(box_no("", 999_999), Ok(None));
+        for text in ["0", "1000000", "12a", "1.5", "#"] {
+            assert_eq!(box_no(text, 999_999), Err(Invalid), "{text}");
         }
     }
 

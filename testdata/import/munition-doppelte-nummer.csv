@@ -1,0 +1,6 @@
+Art;Kaliber;Marke;Beschreibung;InvNr;Stück;Verschleiss;Noch verfügbar;Preis Total;Preis pro Stück;Kaufdatum;Kaufort;Art. Nr.;Link;Bemerkung
+Pistolenpatrone;9mm Luger;Muster Munition;FMJ 124gr;1;50;50;0;24.50;0.490;12.03.2020;Musterwaffen AG;MM-9-124;;
+Pistolenpatrone;9mm Luger;Muster Munition;FMJ 124gr;2;50;0;50;24.50;0.490;12.03.2020;Musterwaffen AG;MM-9-124;;
+Pistolenpatrone;9mm Luger;Muster Munition;JHP 115gr;3;50;0;50;32.90;0.658;12.03.2020;Musterwaffen AG;MM-9-115;;
+Pistolenpatrone;9mm Luger;Muster Munition;FMJ 124gr;2;50;10;40;25.00;0.500;04.09.2021;Waffen Muster GmbH;MM-9-124;;Nummer doppelt vergeben
+Pistolenpatrone;9mm Luger;Muster Munition;FMJ 124gr;;50;0;50;25.00;0.500;04.09.2021;Waffen Muster GmbH;MM-9-124;;
