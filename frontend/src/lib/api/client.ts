@@ -84,6 +84,34 @@ export type NewCalibre = Schemas['NewCalibre'];
 export type UpdateCalibre = Schemas['UpdateCalibre'];
 export type ListEntry = Category | Subcategory | Manufacturer | Vendor | Calibre;
 
+/** An item as lists and details show it: never a class A value, only whether one is stored (`has_…`). */
+export type Item = Schemas['Item'];
+/** A new item, or the whole item with `version`. Class A fields: left out they stay, null or blank clears them. */
+export type ItemInput = Schemas['ItemInput'];
+export type ItemList = Schemas['ItemList'];
+export type ItemTotals = Schemas['ItemTotals'];
+export type ItemStatus = Schemas['ItemStatus'];
+export type Ownership = Schemas['Ownership'];
+export type Condition = Schemas['Condition'];
+export type DisposalKind = Schemas['DisposalKind'];
+/** Class A values (buyer, remark) are never kept in a draft. */
+export type DisposalInput = Schemas['DisposalInput'];
+/** The class A values of one item: kept in memory only, for 30 seconds at most (src/lib/items/reveal.ts). */
+export type ItemSensitive = Schemas['ItemSensitive'];
+export type Revealed = Schemas['Revealed'];
+export type SerialMatches = Schemas['SerialMatches'];
+
+/** The filter of the items list (all optional; `status` is `active` when not named). */
+export interface ItemFilter {
+	q?: string;
+	category_id?: string;
+	subcategory_id?: string;
+	calibre_id?: string;
+	kind?: ItemKind;
+	status?: 'active' | 'disposed' | 'all';
+	ownership?: Ownership;
+}
+
 export type Failure =
 	/** No (valid) session: go to the sign-in page. */
 	| { kind: 'unauthorized'; code: string }
@@ -255,6 +283,8 @@ const listPath = (list: ListName, id: string) =>
 	`/api/v1/lists/${list}/${encodeURIComponent(id)}` as const;
 const entryPath = (list: ListName, id: string) =>
 	`/api/v1/lists/entries/${list}/${encodeURIComponent(id)}` as const;
+const itemPath = (id: string, rest = '') =>
+	`/api/v1/items/${encodeURIComponent(id)}${rest}` as const;
 const userPath = (id: string, rest: string) =>
 	`/api/v1/admin/users/${encodeURIComponent(id)}/${rest}` as const;
 
@@ -366,7 +396,31 @@ export const api = {
 	deleteEntry: (list: ListName, id: string) => request<void>('DELETE', entryPath(list, id)),
 	/** Everything that refers to `id` refers to `into` afterwards; `id` is gone. */
 	mergeEntry: (list: ListName, id: string, into: string) =>
-		request<void>('POST', `${entryPath(list, id)}/merge`, { into_id: into })
+		request<void>('POST', `${entryPath(list, id)}/merge`, { into_id: into }),
+	/** The items of the filter with their totals; class A only as `has_…`. */
+	items: (filter: ItemFilter = {}) => {
+		const query = new URLSearchParams(
+			Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1]))
+		).toString();
+		return request<ItemList>('GET', query ? `/api/v1/items?${query}` : '/api/v1/items');
+	},
+	item: (id: string) => request<Item>('GET', itemPath(id)),
+	createItem: (body: ItemInput) => request<Item>('POST', '/api/v1/items', body),
+	/** Refused (409 version_conflict) when the item changed since `body.version` was read. */
+	updateItem: (id: string, body: ItemInput) => request<Item>('PUT', itemPath(id), body),
+	/** Into the trash, for 30 days. */
+	deleteItem: (id: string) => request<void>('DELETE', itemPath(id)),
+	restoreItem: (id: string) => request<Item>('POST', itemPath(id, '/restore')),
+	dispose: (id: string, body: DisposalInput) =>
+		request<Item>('PUT', itemPath(id, '/disposal'), body),
+	undoDisposal: (id: string) => request<Item>('DELETE', itemPath(id, '/disposal')),
+	/** The class A values of one item (`no-store`, 30 a minute). Never kept beyond the moment they are shown. */
+	itemSensitive: (id: string) => request<ItemSensitive>('GET', itemPath(id, '/sensitive')),
+	/** Items with this full serial number: in the body, never in a URL that a log or the history keeps. */
+	serialSearch: (serialNumber: string) =>
+		request<SerialMatches>('POST', '/api/v1/items/serial-search', {
+			serial_number: serialNumber
+		})
 };
 
 /**

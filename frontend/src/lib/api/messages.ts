@@ -118,9 +118,47 @@ export function oidcErrorMessage(code: string): string {
 	}
 }
 
+/** The longest text of the item fields (concept/data-model.md 3), for "too long". */
+const ITEM_TEXT_MAX: Record<string, number> = {
+	model: 100,
+	description: 2000,
+	label: 30,
+	article_no: 100,
+	purchase_url: 500,
+	serial_number: 100,
+	notes: 2000,
+	lender: 100,
+	buyer: 100,
+	remark: 1000
+};
+
 /** The sentence for a rejected field (`field`, `code` as the server sends them). */
 export function fieldMessage(field: string, code: string): string {
+	if (code === 'too_long' && field in ITEM_TEXT_MAX) {
+		return m.field_text_too_long_max({ max: ITEM_TEXT_MAX[field] });
+	}
 	switch (`${field}:${code}`) {
+		case 'label:taken':
+			return m.field_label_taken();
+		case 'quantity:invalid':
+			return m.field_quantity_invalid();
+		case 'round_count_start:invalid':
+			return m.field_whole_invalid();
+		case 'list_price_rappen:invalid':
+		case 'paid_price_rappen:invalid':
+		case 'prep_rate_rappen:invalid':
+		case 'price_rappen:invalid':
+			return m.field_money_invalid();
+		case 'calibre_ids:invalid':
+			return m.field_calibres_invalid();
+		case 'lender:invalid':
+			return m.field_lender_invalid();
+		case 'ownership:invalid':
+			return m.field_ownership_returned();
+		case 'disposal_kind:invalid':
+			return m.field_disposal_returned();
+		case 'purchase_url:invalid':
+			return m.field_url_invalid();
 		case 'current_password:incorrect':
 			return m.field_current_password_incorrect();
 		case 'password:incorrect':

@@ -87,6 +87,7 @@ test.describe('with the service worker', () => {
 		await test.step('signed in and every page visited: no /api in any cache', async () => {
 			for (const [path, seen] of [
 				['/', /^Angemeldet als /],
+				['/items', 'Neuer Gegenstand'],
 				['/security', 'Zwei-Faktor-Anmeldung'],
 				['/admin', 'Keine offenen Einladungen']
 			] as const) {

@@ -61,6 +61,15 @@ export function formatNumber(value: string, decimals?: number): string {
 		.replaceAll('’', "'");
 }
 
+/** Whole Rappen as a form field shows them for editing ("1234.50", read back by `rappenOf`); empty for none. */
+export function rappenText(rappen: number | null | undefined): string {
+	if (rappen == null) return '';
+	if (!Number.isSafeInteger(rappen) || rappen < 0)
+		throw new RangeError(`not whole Rappen: ${rappen}`);
+	const digits = String(rappen).padStart(3, '0');
+	return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
 /** Whole Rappen as "CHF 1'234.50", not broken between currency and amount. */
 export function formatMoney(rappen: number): string {
 	if (!Number.isSafeInteger(rappen)) throw new RangeError(`not whole Rappen: ${rappen}`);

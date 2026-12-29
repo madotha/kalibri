@@ -1,16 +1,32 @@
 /**
  * Drafts: what is typed into a form, kept on this device until it is saved, discarded or the user signs out
  * (concept/security-and-privacy.md 6). One per user and form, so nobody reads another account's. Only text fields, and
- * never a password: a field whose name contains "password" is not stored, whatever the form asks. Without storage
- * (private window, full disk) the form works as before, only without the draft.
+ * never a password or a class A value: a field whose name contains "password", or that is named like a class A field
+ * of the API (serial number, notes, lender, buyer, remark), is not stored, whatever the form asks. Without storage
+ * (private window, full disk) the form works as before, only without the draft. Forms use it through `FormDraft`
+ * (draft.svelte.ts).
  */
 export type DraftValues = Record<string, string>;
 
 const PREFIX = 'kalibri.draft.';
 const keyOf = (user: string, form: string) => `${PREFIX}${user}.${form}`;
 
+/**
+ * The class A fields as forms and the API name them (concept/security-and-privacy.md 4.3): typed into a form, they stay
+ * in memory and must be typed again after a reload.
+ */
+export const CLASS_A_FIELDS: readonly string[] = [
+	'serial_number',
+	'notes',
+	'lender',
+	'buyer',
+	'remark',
+	'disposal_buyer',
+	'disposal_note'
+];
+
 /** Fields that never reach the device's storage. */
-const secret = (field: string) => /password/i.test(field);
+const secret = (field: string) => /password/i.test(field) || CLASS_A_FIELDS.includes(field);
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 

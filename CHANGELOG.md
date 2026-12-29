@@ -12,7 +12,18 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
-- Items API (no pages yet): weapons, blades, tools and accessories with category, subcategory, manufacturer, model,
+- Inventory pages (start page → Inventar): the list with search, filters by category, subcategory, calibre and
+  status, sorting, groups by category with "Leihwaffen" and "Archiv" of their own, and totals of the own, active
+  items; an item's page; the form in two parts ("Was" and "Kauf") with "Save and next", pickers that create
+  subcategories, manufacturers, calibres and vendors, a hint when a serial number exists already, and a clear message
+  instead of overwriting a change made elsewhere; disposal and its undo; moving an item to the trash with undo.
+- Sensitive values (serial number, notes, lender, buyer, remark) are masked until tapped, one at a time, and hidden
+  again after 30 seconds, when the page is left or the app goes into the background; a full serial number is found
+  through its own search field.
+- Discreet mode: a switch that hides prices, totals and counts and names items by label or model only, remembered
+  on the device.
+- Forms keep their draft through one shared component; sensitive fields are never part of a draft.
+- Items API: weapons, blades, tools and accessories with category, subcategory, manufacturer, model,
   description, own label, quantity, calibres (the first is the primary one), own or borrowed, prices, purchase,
   condition, starting round count with "history unknown" and the preparation amount. Created, read and changed with
   a version check; a list with search, filters and totals (borrowed and disposed items are left out of every value);

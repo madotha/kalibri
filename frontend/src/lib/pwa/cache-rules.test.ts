@@ -56,6 +56,10 @@ describe('answerFor', () => {
 
 	it.each<[string, string, string?, string?]>([
 		['an API request', '/api/v1/me'],
+		[
+			'the revealed values of an item',
+			'/api/v1/items/0190a2b4-0000-7000-8000-000000000001/sensitive'
+		],
 		['an API address typed into the bar', '/api/v1/auth/oidc/callback?code=x', 'navigate'],
 		['/api itself', '/api', 'navigate'],
 		['a POST', '/', 'navigate', 'POST'],

@@ -471,6 +471,27 @@ Decided in M1.5 (new; Gefuel has no encrypted fields):
   `prep_rate_rappen`, `status`, `disposal_kind`, `disposal_date`, `disposal_price_rappen` and `item_calibres` are
   **B**; IDs, `inventory_id`, `deleted_at`, `version`, `created_at` and `updated_at` are **C**.
 
+Decided in M1.6 (the items pages):
+
+- Each class A value is revealed on its own ("Seriennummer anzeigen"): the tap fetches `…/sensitive`, the page keeps
+  only that field's value, in the component that shows it (`src/lib/items/reveal.ts`), and drops it after 30
+  seconds, on "Verbergen", when the page is left, and also when the app goes into the background or the page is
+  hidden (a locked phone shows nothing when it is unlocked). A value that does not open shows "nicht
+  entschlüsselbar"; a `429` shows "Zu viele Abrufe in kurzer Zeit. Bitte in N Sekunden noch einmal." with the
+  seconds of `Retry-After`.
+- Editing, a stored class A value is not put into its field. The field stays empty with "Ein Wert ist gespeichert.
+  Leer lassen, um ihn zu behalten"; the request leaves the field out, so it stays. "Zum Ändern anzeigen" loads the
+  value into the field to change or clear it; it is held there, in memory, until the form is saved or left (not
+  dropped after 30 seconds, which would take away what is being typed). Only a loaded field that is emptied clears
+  the value.
+- A full serial number is searched in a field of its own on the list ("Nach Seriennummer suchen"), sent in the body
+  of `POST /items/serial-search`, and emptied after the search; the general search (`q` in the URL) never looks at
+  class A. The form points out a serial number that exists already when the field is left.
+- The draft store is one shared component (`FormDraft` in `src/lib/draft.svelte.ts` over `src/lib/draft.ts`). The
+  names of the class A fields (`serial_number`, `notes`, `lender`, `buyer`, `remark`, `disposal_buyer`,
+  `disposal_note`) are never written to the device, whatever a form hands over; the item and disposal forms also
+  keep them outside the values that the draft sees.
+
 ### 4.4 Instance settings
 
 The account system comes from Gefuel and stays as it is (one user is the normal case; more accounts are not
@@ -543,7 +564,7 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 | Topic | Decision |
 |---|---|
 | Masking | Class A is masked until tapped (section 4.3) |
-| Discreet mode | A switch that hides counts, values and totals and shortens weapon names to their label or model; remembered per device |
+| Discreet mode | A switch that hides counts, values and totals and shortens weapon names to their label or model; remembered per device. Built in M1.6: the switch is in the header of every page that shows values (the items pages for now; the top bar takes it when the navigation comes), stored in the browser's storage as a setting of the device (not of the account, so signing out leaves it). It hides prices, the totals, the counts of the groups and the round counts, and names every item by its label or model. Forms are not masked (what is typed stays visible), and a class A value can still be revealed with a tap |
 | Page titles | The browser tab and the task switcher show the section ("Inventar"), never an item |
 | Service worker | Caches the app's own files only (`index.html`, the build's files, icons, manifest; fetched when a version is installed); never a response of `/api`, none marked `no-store` or `private`, and it answers no request to `/api`. There is no offline copy of any data. Without a connection a page that is loaded again keeps the account in memory only, never stored |
 | Drafts | An unsaved form is kept in the browser's storage of that device: the fields as typed, without class A (a serial number or note typed into a new item is held in memory only and must be typed again after a reload). Deleted on save, discard, sign-out, an ended session and another account signing in |

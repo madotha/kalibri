@@ -52,6 +52,34 @@ describe('drafts', () => {
 		expect(storable({ password: 'x', count: 3, name: 'a' })).toEqual({ name: 'a' });
 	});
 
+	it('never keep a class A value: serial number, notes, lender, buyer, remark', () => {
+		writeDraft('mia', 'item.new', {
+			model: 'Demo P1',
+			serial_number: 'DEMO-4711',
+			notes: 'private note',
+			lender: 'Demo Lender',
+			buyer: 'Demo Buyer',
+			remark: 'Demo remark',
+			disposal_buyer: 'Demo Buyer 2',
+			disposal_note: 'Demo remark 2'
+		});
+		const stored = [...entries.values()].join('');
+		for (const secret of ['DEMO-4711', 'private', 'Lender', 'Buyer', 'remark']) {
+			expect(stored).not.toContain(secret);
+		}
+		expect(JSON.parse(stored)).toEqual({ model: 'Demo P1' });
+		// Not even one planted by something else comes back.
+		entries.set(
+			'kalibri.draft.mia.item.new',
+			'{"model":"x","serial_number":"DEMO-1","lender":"y"}'
+		);
+		expect(readDraft('mia', 'item.new', { model: '', serial_number: '', lender: '' })).toEqual({
+			model: 'x',
+			serial_number: '',
+			lender: ''
+		});
+	});
+
 	it("signing out clears all, signing in another account's", () => {
 		entries.set('PARAGLIDE_LOCALE', 'de');
 		writeDraft('mia', 'setup', { instance_name: 'a' });

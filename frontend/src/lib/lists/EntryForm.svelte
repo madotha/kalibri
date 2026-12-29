@@ -17,7 +17,7 @@
 		type VendorKind
 	} from '#lib/api/client.ts';
 	import { failureMessage, fieldMessage } from '#lib/api/messages.ts';
-	import { dropDraft, readDraft, writeDraft } from '#lib/draft.ts';
+	import { FormDraft } from '#lib/draft.svelte.ts';
 	import { decimalText } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button, ChoiceGroup, NumberInput, Picker, TextField } from '#lib/ui/index.ts';
@@ -79,14 +79,14 @@
 
 	// One form per entry: the caller keys it.
 	const form = untrack(() => `list.${entry?.id ?? `new.${list}.${categoryId ?? scope ?? ''}`}`);
-	let initial = $state(untrack(() => valuesOf(entry)));
-	let values = $state(
-		untrack(() => {
-			const draft = readDraft(userId, form, initial);
-			// A draft of an older version would undo what was saved since.
-			return draft && draft.version === initial.version ? draft : { ...initial };
-		})
+	const draft = new FormDraft<Values>(
+		untrack(() => userId),
+		form,
+		untrack(() => valuesOf(entry)),
+		// A draft of an older version would undo what was saved since.
+		(stored, initial) => stored.version === initial.version
 	);
+	const values = $derived(draft.values);
 
 	let busy = $state(false);
 	let message = $state('');
@@ -125,12 +125,6 @@
 	);
 	const target = $derived(targets.find((t) => t.id === mergeInto));
 
-	$effect(() => {
-		const changed = JSON.stringify(values) !== JSON.stringify(initial);
-		if (changed) writeDraft(userId, form, values);
-		else dropDraft(userId, form);
-	});
-
 	onMount(() => {
 		// Only a new entry: editing one must not open the phone's keyboard by itself.
 		if (!entry) formElement?.querySelector('input')?.focus();
@@ -165,11 +159,9 @@
 		errors = fieldErrors(failure);
 		message = failureMessage(failure);
 		if (failure.kind === 'problem' && failure.code === 'version_conflict') {
-			dropDraft(userId, form);
 			await reload();
 			await tick();
-			initial = valuesOf(entry);
-			values = { ...initial };
+			draft.saved(valuesOf(entry));
 		}
 	}
 
@@ -237,7 +229,7 @@
 		errors = {};
 		try {
 			await action();
-			dropDraft(userId, form);
+			draft.saved();
 			await reload();
 			ondone(notice);
 		} catch (caught) {
@@ -257,8 +249,7 @@
 	}
 
 	function cancel() {
-		dropDraft(userId, form);
-		values = { ...initial };
+		draft.discard();
 		oncancel();
 	}
 

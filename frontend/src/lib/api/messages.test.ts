@@ -29,6 +29,17 @@ describe('messages', () => {
 		expect(fieldMessage('anything', 'new_code')).toBe(m.field_invalid());
 	});
 
+	it('the item fields say what is wrong, and how long a text may be', () => {
+		expect(fieldMessage('label', 'taken')).toBe(m.field_label_taken());
+		expect(fieldMessage('paid_price_rappen', 'invalid')).toBe(m.field_money_invalid());
+		expect(fieldMessage('disposal_kind', 'invalid')).toBe(m.field_disposal_returned());
+		expect(fieldMessage('description', 'too_long')).toBe(m.field_text_too_long_max({ max: 2000 }));
+		expect(fieldMessage('serial_number', 'too_long')).toBe(m.field_text_too_long_max({ max: 100 }));
+		// Fields of other forms keep their sentences.
+		expect(fieldMessage('kind', 'invalid')).toBe(m.field_invalid());
+		expect(fieldMessage('instance_name', 'too_long')).toBe(m.field_name_too_long());
+	});
+
 	it('a password change that is due has its sentence, field errors none of their own', () => {
 		expect(failureMessage({ kind: 'password_change_required' })).toBe(
 			m.error_password_change_required()

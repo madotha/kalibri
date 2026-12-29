@@ -144,6 +144,15 @@ Edge cases:
 | 6 | Kauf: date, vendor, list price, paid price, link, article number | All optional |
 | 7 | "Speichern"; "Speichern und nächster" keeps Art, vendor and date for the next one | |
 
+Built in M1.6: the two parts are two sections of one page, "Was" and "Kauf" ("Leihe" for a borrowed item); the
+buttons "Speichern", "Speichern und nächster" (new items only) and "Abbrechen" stay at the bottom of the screen.
+"Speichern" opens the item's page. The Art is picked, not made from the picker (a new Art needs its behaviour: Listen);
+Unterklasse, Hersteller, Kaliber and Kaufort are made from their pickers. "Leihwaffe" is offered for an Art that
+behaves as a weapon. "Zugeordnet zu" comes with M1.7. A save that meets a change made elsewhere meanwhile
+(`409 version_conflict`) says so and keeps what was typed: "Gespeicherte Fassung laden" or "Meine Eingaben behalten"
+(the next "Speichern" then replaces the other change, knowingly). Until the bottom bar comes, the start page has the
+button "Inventar".
+
 ### 5.2 The list (R-04)
 
 Search over manufacturer, model, description and label (never over the encrypted fields on the server; the serial
@@ -151,6 +160,12 @@ number is found by typing it completely, through its keyed hash). Filter by Art,
 Grouping by Art, with "Leihwaffen" and "Archiv" as groups of their own. Footer: count and sum of paid prices of the
 own, active items shown. Sorting by name, purchase date, price, last used, round count. A weapon's row shows how
 many accessories are assigned.
+
+Built in M1.6: search, filters (Art, Unterklasse once an Art is chosen, Kaliber, "Zeigen": Aktiv, Aktiv und Archiv,
+Nur Archiv) and sorting by name, purchase date and price; last used and round count join with M2.5, the count of
+accessories with M1.7. The search and filters are not kept (memory only). Totals: "Eigene, aktive Gegenstände" with
+the sum paid, those without a paid price, and "Nicht mitgezählt: Leihwaffen N, Archiv N". "Löschen" on an item's page
+asks first, moves it to the trash and offers "Rückgängig" on the list; the trash page comes with M1.14.
 
 ### 5.3 Accessories on a weapon (R-05)
 
@@ -165,6 +180,9 @@ of the history comes later.
 date, price, buyer, remark. Buyer and remark are stored encrypted. The item moves to "Archiv", keeps its sessions
 and its page, and leaves every picker. Assigned accessories are asked about: go with it, or stay (their assignment
 ends on that date). "Rückgängig" restores it.
+
+Built in M1.6 without the question about accessories (M1.7). A disposal that meets a change made meanwhile loads the
+item again and asks to dispose of it once more.
 
 ### 5.5 Stock count (Inventur)
 

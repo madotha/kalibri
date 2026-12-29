@@ -6,8 +6,27 @@ import {
 	formatDate,
 	formatMoney,
 	formatNumber,
-	rappenOf
+	rappenOf,
+	rappenText
 } from './number.ts';
+
+describe('rappenText', () => {
+	it.each([
+		[null, ''],
+		[0, '0.00'],
+		[5, '0.05'],
+		[85000, '850.00'],
+		[123456789, '1234567.89']
+	])('%s is %s, and reads back', (rappen, text) => {
+		expect(rappenText(rappen)).toBe(text);
+		if (rappen !== null) expect(rappenOf(text)).toBe(rappen);
+	});
+
+	it('refuses what is no whole, positive amount', () => {
+		expect(() => rappenText(-1)).toThrow(RangeError);
+		expect(() => rappenText(1.5)).toThrow(RangeError);
+	});
+});
 
 describe('decimalText', () => {
 	it.each([

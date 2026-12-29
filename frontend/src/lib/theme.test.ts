@@ -36,6 +36,8 @@ const pairs: [string, string, number][] = [
 	['primary', 'tint', 4.5],
 	['warn', 'warn-bg', 4.5],
 	['ok', 'ok-bg', 4.5],
+	['ok', 'bg', 4.5],
+	['text', 'surface2', 4.5],
 	['danger', 'danger-bg', 4.5],
 	['field-border', 'bg', 3],
 	['field-border', 'surface', 3],

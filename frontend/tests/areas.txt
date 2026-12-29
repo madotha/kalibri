@@ -8,6 +8,7 @@
 #   core  the short check runs it whatever changed (sign-in, access rights, data loss belong here)
 #   -     only when a line below selects it, or in the full check
 test first-run core
+test items     -
 test lists     -
 test pages     -
 test pwa       core
@@ -23,12 +24,17 @@ when concept/* docs/* *.md : none
 when backend/crates/calc/* backend/crates/kalibri/tests/* : none
 # The installed app's own files (pwa runs anyway).
 when frontend/static/* frontend/scripts/* : none
+# The drafts: every form that keeps one.
+when frontend/src/lib/draft* : first-run pages lists items
+# The items: their pages, the masked values, discreet mode and their routes.
+when frontend/src/routes/items/* frontend/src/lib/items/* frontend/src/lib/discreet* frontend/src/lib/ui/DiscreetSwitch.svelte : items
+when backend/crates/kalibri/src/api/items.rs backend/crates/kalibri/src/db/items.rs : items
 # The lists: their page, the picker and their routes.
-when frontend/src/routes/lists/* frontend/src/lib/lists/* frontend/src/lib/ui/Picker.svelte : lists
-when backend/crates/kalibri/src/lists/* backend/crates/kalibri/src/api/lists.rs backend/crates/kalibri/src/db/lists.rs : lists
+when frontend/src/routes/lists/* frontend/src/lib/lists/* frontend/src/lib/ui/Picker.svelte : lists items
+when backend/crates/kalibri/src/lists/* backend/crates/kalibri/src/api/lists.rs backend/crates/kalibri/src/db/lists.rs : lists items
 # The app's pages, their texts and their headers.
-when frontend/src/* frontend/messages/* backend/crates/kalibri/src/security.rs : pages lists
+when frontend/src/* frontend/messages/* backend/crates/kalibri/src/security.rs : pages lists items
 # The rest of the server: the first run covers it here.
 when backend/* : first-run
 
-else first-run pages lists
+else first-run pages lists items
