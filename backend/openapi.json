@@ -10048,7 +10048,7 @@
           "problems": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Problem"
+              "$ref": "#/components/schemas/RowProblem"
             }
           },
           "product": {
@@ -10085,6 +10085,33 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "RowProblem": {
+        "type": "object",
+        "description": "A problem of a row; never with the value.",
+        "required": [
+          "code",
+          "severity"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Errors: `required`, `too_long`, `invalid`, `taken` (an own label of another item),\n`twice_in_file`, `not_for_kind` (a calibre for an Art that has none); for boxes\n`duplicate_number` (two boxes of one product carry the number), `number_given` (the\nproduct gave it before), `more_than_box` (Verschleiss or Noch verfügbar above Stück),\n`mismatch` (Stück is not Verschleiss plus Noch verfügbar). Warnings: `future_date`,\n`serial_twice` (another row of the file has the serial number), `serial_exists` (an\nitem of the inventory has it)."
+          },
+          "field": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Field"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
           }
         }
       },

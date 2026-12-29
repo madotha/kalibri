@@ -130,6 +130,21 @@ export interface Download {
 	blob: Blob;
 	fileName: string;
 }
+/** Import (M1.13): the upload stays on the server; the page keeps the choices and sends them with every step. */
+export type UploadInfo = Schemas['UploadInfo'];
+export type SheetInfo = Schemas['SheetInfo'];
+export type SheetKind = Schemas['SheetKind'];
+export type ImportField = Schemas['Field'];
+export type ImportList = Schemas['ImportList'];
+export type ListChoice = Schemas['ListChoice'];
+export type BoxChoice = Schemas['BoxChoice'];
+export type PlanRequest = Schemas['PlanRequest'];
+export type ImportPreview = Schemas['Preview'];
+export type ListValue = Schemas['ListValue'];
+export type ProductPreview = Schemas['ProductPreview'];
+export type RowPreview = Schemas['RowPreview'];
+export type ImportProblem = Schemas['RowProblem'];
+export type ImportBatch = Schemas['Batch'];
 /** A box number the product has given already, with the box that has it (none: deleted for good). */
 export type TakenNumber = Schemas['TakenNumber'];
 
@@ -391,6 +406,8 @@ const typePath = (id: string, rest = '') =>
 	`/api/v1/ammo/types/${encodeURIComponent(id)}${rest}` as const;
 const boxPath = (id: string, rest = '') =>
 	`/api/v1/ammo/boxes/${encodeURIComponent(id)}${rest}` as const;
+const uploadPath = (id: string, rest = '') =>
+	`/api/v1/import/uploads/${encodeURIComponent(id)}${rest}` as const;
 const userPath = (id: string, rest: string) =>
 	`/api/v1/admin/users/${encodeURIComponent(id)}/${rest}` as const;
 
@@ -566,6 +583,17 @@ export const api = {
 	restoreAmmoBox: (id: string) => request<BoxDetail>('POST', boxPath(id, '/restore')),
 	bookMovement: (id: string, body: MovementInput) =>
 		request<BoxDetail>('POST', boxPath(id, '/movements'), body),
+	/** Import: upload, preview, commit and undo need the step-up. `content` is the file in base64. */
+	uploadImport: (body: Schemas['UploadRequest']) =>
+		request<UploadInfo>('POST', '/api/v1/import/uploads', body),
+	discardImport: (id: string) => request<void>('DELETE', uploadPath(id)),
+	previewImport: (id: string, body: PlanRequest) =>
+		request<ImportPreview>('POST', uploadPath(id, '/preview'), body),
+	commitImport: (id: string, body: PlanRequest) =>
+		request<ImportBatch>('POST', uploadPath(id, '/commit'), body),
+	importBatches: () => request<ImportBatch[]>('GET', '/api/v1/import/batches'),
+	undoImport: (id: string) =>
+		request<ImportBatch>('POST', `/api/v1/import/batches/${encodeURIComponent(id)}/undo`),
 	/** Exports: each needs the step-up and is audited. */
 	exportItems: (body: ItemsExport) =>
 		download('/api/v1/export/items', body, `kalibri-items.${body.format}`),

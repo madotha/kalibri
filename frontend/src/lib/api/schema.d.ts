@@ -3345,7 +3345,7 @@ export interface components {
              * @description A box: the number it gets (the file's, or the next of its product).
              */
             box_no?: number | null;
-            problems: components["schemas"]["Problem"][];
+            problems: components["schemas"]["RowProblem"][];
             /**
              * Format: int32
              * @description A box: its product, the position in `products`.
@@ -3363,6 +3363,21 @@ export interface components {
             values: {
                 [key: string]: string;
             };
+        };
+        /** @description A problem of a row; never with the value. */
+        RowProblem: {
+            /**
+             * @description Errors: `required`, `too_long`, `invalid`, `taken` (an own label of another item),
+             *     `twice_in_file`, `not_for_kind` (a calibre for an Art that has none); for boxes
+             *     `duplicate_number` (two boxes of one product carry the number), `number_given` (the
+             *     product gave it before), `more_than_box` (Verschleiss or Noch verfügbar above Stück),
+             *     `mismatch` (Stück is not Verschleiss plus Noch verfügbar). Warnings: `future_date`,
+             *     `serial_twice` (another row of the file has the serial number), `serial_exists` (an
+             *     item of the inventory has it).
+             */
+            code: string;
+            field?: components["schemas"]["Field"] | null;
+            severity: components["schemas"]["Severity"];
         };
         /** @description Where a row is: the sheet (from 0) and the row (from 1). */
         RowRef: {

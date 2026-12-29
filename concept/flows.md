@@ -317,6 +317,28 @@ Built in M1.12 (the rules of both sheets; API only, the pages come in M1.13):
 - Not in M1.12: more than one calibre in one cell of the Inventar (stays one value); bullet weight and kind of a
   product (the export's columns are skipped).
 
+Built in M1.13 (the pages, start page → Import; a desktop flow that also works at 360 px and by keyboard):
+
+- One page, one step at a time: Datei, Blätter, Spalten, Listen, Produkte und Nummern (only when boxes are
+  imported), Vorschau, Ergebnis. The file step also lists the earlier imports, each with "Import rückgängig
+  machen" (asked once more, then the step-up).
+- The step-up is asked by the upload, and again by a preview, commit or undo when 10 minutes have passed.
+- Columns: the server names the headers of the header row it detected only, so after another header row is typed
+  the columns are chosen by their letters. (Rows of the file are not sent to the page otherwise: a row may hold a
+  serial number.)
+- Listen: one choice per value with the proposal chosen; a declined proposal creates the value. A new category
+  takes its behaviour and a new vendor its kind there.
+- Produkte und Nummern: every duplicate number with its rows, each to keep, renumber, move to another product
+  (by its description) or leave out; it stays on screen once resolved. Spellings taken as one product can be given
+  an own description to split them off.
+- Vorschau: counts, rows with problems first (else all), 50 at a time; a row can be left out, one imported before
+  imported again.
+- On the device only the column mapping is kept (kind, header row and field per column, under a fingerprint of the
+  sheet names and headers): no cell, list value or description of the file. The same file uploaded again, after the
+  upload expired or a reload, starts from it. Saving the import drops it. Leaving the page discards the upload on
+  the server.
+- When the upload is gone (`404`), the page says so and starts again at the file.
+
 ## 7. Export (R-40)
 
 Mehr → Export, after a step-up sign-in. Every export is an audit entry.

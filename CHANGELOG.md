@@ -12,7 +12,11 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
-- Import of the ammunition sheet and the remaining rules of the inventory sheet (API only; the pages follow): one
+- Import pages (start page → Import): choose the file, say what each sheet is, map the columns, decide for every
+  new maker, vendor, calibre and category, resolve box numbers that appear twice within a product, see a preview of
+  every row and import; every earlier import can be undone from the same page. The column mapping is remembered on
+  the device for the same kind of file; nothing else of the file is kept there.
+- Import of the ammunition sheet and the remaining rules of the inventory sheet: one
   box per row, its product found from brand, calibre and description (spellings that differ only in case, spaces
   or punctuation are one product); the box numbers of the old file are kept, also where they were counted per brand
   and calibre, rows without a number get the next ones, and each product continues after its highest number; a
@@ -22,7 +26,7 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   calibre, a suppressor filed under "Schusswaffe" is proposed for "Zubehör"; a purchase date in the future and a
   serial number seen twice are warnings, not errors. Undo also removes the boxes, products and bookings of the
   import; the numbers it gave in a product that was there before stay given.
-- Import engine (API only; the pages follow): upload an XLSX or CSV file after confirming the sign-in, see its
+- Import engine: upload an XLSX or CSV file after confirming the sign-in, see its
   sheets with the proposed header row and fields, choose for every new maker, vendor, calibre, category and
   subcategory whether it is created or an existing entry is used, preview every row without writing anything, and
   import the inventory sheet in one step, all or nothing. Rows imported before are recognised and skipped; an import

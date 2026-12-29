@@ -560,6 +560,12 @@ Decided in M1.11 (import engine):
 - Audit `import_uploaded` (file type, number of sheets), `data_imported` (file type, kinds of sheets, counts of
   rows and of new entries per list) and `import_undone` (the counts); never the file name, a cell or a value.
 
+Decided in M1.13 (import pages):
+
+- The pages keep the file's choices in memory. On the device (the draft store, per user) only the column mapping is
+  stored: kind, header row and field per column, under a short hash of the sheet names and headers; never a cell, a
+  list value, a description or the file name. Leaving the page discards the upload on the server.
+
 Decided in M1.12 (import of items and ammunition):
 
 - No new route and no new class A field. New columns, all **C**: `import_batch_id` on `calibre_aliases`,

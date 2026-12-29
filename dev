@@ -631,6 +631,7 @@ e2e_browser_tests() { # <project of the install>
     -v "$ROOT/frontend/package.json:/work/package.json:ro" \
     -v "$ROOT/frontend/playwright.config.ts:/work/playwright.config.ts:ro" \
     -v "$ROOT/frontend/tests:/work/tests:ro" \
+    -v "$ROOT/testdata:/testdata:ro" \
     -v "$results:/work/test-results" \
     -w /work "$PLAYWRIGHT_IMAGE" sleep infinity >/dev/null || return 1
   for pair in ${E2E_TESTS:-$(scripts/browser-tests.sh full)}; do

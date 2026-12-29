@@ -181,6 +181,7 @@ pub enum Severity {
 
 /// A problem of a row; never with the value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = RowProblem)]
 pub struct Problem {
     pub field: Option<Field>,
     /// Errors: `required`, `too_long`, `invalid`, `taken` (an own label of another item),

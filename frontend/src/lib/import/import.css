@@ -1,0 +1,64 @@
+/* Shared by the steps of the import (lib/import, routes/import). */
+.imp-step {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	overflow-wrap: anywhere;
+}
+.imp-step h2 {
+	font-size: var(--text-title);
+}
+.imp-step h3 {
+	margin: 0;
+	font-size: var(--text-body);
+}
+.imp-cards {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.imp-cards > li {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+.imp-muted {
+	color: var(--muted);
+	font-size: var(--text-footnote);
+}
+.imp-error {
+	color: var(--danger);
+}
+.imp-warn {
+	padding: var(--space-2) var(--space-3);
+	border-radius: var(--radius-control);
+	background: var(--warn-bg);
+	color: var(--warn);
+}
+.imp-ok {
+	color: var(--ok);
+}
+.imp-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+.imp-check {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: var(--tap);
+	cursor: pointer;
+}
+.imp-check input {
+	width: 1.25rem;
+	height: 1.25rem;
+	accent-color: var(--primary);
+}
