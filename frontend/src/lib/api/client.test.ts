@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	ApiError,
 	api,
+	attachmentName,
+	download,
 	failureOf,
 	fieldErrors,
 	goToProvider,
@@ -168,6 +170,53 @@ describe('request', () => {
 		vi.stubGlobal('fetch', fetchFn);
 		await expect(api.logout()).resolves.toBeUndefined();
 		vi.unstubAllGlobals();
+	});
+});
+
+describe('download', () => {
+	it('posts the choice and answers the file with its name', async () => {
+		const fetchFn = vi.fn(
+			async () =>
+				new Response('a;b\r\n', {
+					status: 200,
+					headers: {
+						'content-type': 'text/csv; charset=utf-8',
+						'content-disposition': 'attachment; filename="kalibri-inventar-2026-12-29.csv"'
+					}
+				})
+		);
+		const file = await download(
+			'/api/v1/export/items',
+			{ format: 'csv', sensitive: false },
+			'fallback.csv',
+			fetchFn
+		);
+		expect(fetchFn).toHaveBeenCalledWith('/api/v1/export/items', {
+			method: 'POST',
+			headers: { accept: '*/*', 'content-type': 'application/json' },
+			body: '{"format":"csv","sensitive":false}',
+			credentials: 'same-origin',
+			cache: 'no-store',
+			redirect: 'error'
+		});
+		expect(file.fileName).toBe('kalibri-inventar-2026-12-29.csv');
+		expect(await file.blob.text()).toBe('a;b\r\n');
+	});
+
+	it('maps a refusal like any request, so the step-up dialog can ask', async () => {
+		const refused = new Response('{"code":"step_up_required"}', { status: 403 });
+		const error = await download('/api/v1/export/all', {}, 'x.json', async () => refused).catch(
+			(e: unknown) => e
+		);
+		expect(failureOf(error)).toEqual({ kind: 'step_up_required' });
+	});
+
+	it('takes only a plain file name from the header', () => {
+		expect(attachmentName('attachment; filename="kalibri-all-2026-12-29.json"', 'x')).toBe(
+			'kalibri-all-2026-12-29.json'
+		);
+		expect(attachmentName('attachment; filename="../evil.sh"', 'x')).toBe('x');
+		expect(attachmentName(null, 'x')).toBe('x');
 	});
 });
 

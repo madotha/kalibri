@@ -273,6 +273,30 @@ Rules: files are made on request and streamed, never kept on the server; `no-sto
 formula is neutralised in CSV and XLSX; the option "ohne sensible Felder" leaves out serial numbers, notes, lenders
 and buyers (for an insurance list).
 
+Built in M1.10 (Inventar, Munition, Buchungen, Alles; Schiessdaten comes with sessions in M2.7, the settlement text
+with events in M3.4):
+
+- Mehr → Export (start page → Export): the choice "Ohne sensible Felder" (chosen first) or "Mit Seriennummern,
+  privaten Notizen, Verleihern und Käufern" (with a warning), the format XLSX or CSV, and one button per file, each
+  with what it holds. The step-up dialog asks when the last full sign-in is older than 10 minutes; the file goes to
+  the browser's download and the page says its name.
+- Inventar: Art, Unterklasse, Hersteller, Modell, Kaliber (all, the primary first), [Seriennummer],
+  Beschreibung/Bemerkung, Eigenes Kürzel, Anzahl, Besitz, [Verleiher], Zustand, Katalogpreis, Bezahlter Preis,
+  Kaufdatum, Kaufort, Link, Artikelnummer, Schuss vor der Erfassung, Vorgeschichte unbekannt, Material bereitstellen
+  / Reinigung, Zugeordnet zu (the weapon as "Hersteller Modell (Kürzel)"), Zugeordnet seit, Status, Veräussert (wie),
+  Veräussert am, Verkaufspreis, [Käufer, Bemerkung zur Veräusserung, Private Notizen]; the bracketed columns only
+  with the sensitive fields. Disposed items are included, items in the trash are not.
+- Munition: Art, Kaliber, Marke, Beschreibung, InvNr, Stück, Verschleiss, Noch verfügbar, Preis Total, Preis pro
+  Stück, Kaufdatum, Kaufort, Art. Nr., Link, Bemerkung (the old sheet), then Losnummer, Geschossgewicht (gr),
+  Geschossart, Angebrochen am, Leer seit. One row per box, empty ones included, by calibre, brand, product and number.
+- Buchungen: Datum, Art, Kaliber, Marke, Beschreibung, InvNr, Schuss (signed), Grund, Bemerkung, in the order booked.
+- Alles: one JSON file (`ExportDocument` in `backend/openapi.json`): the lists, items (class A under `sensitive`
+  only when asked), assignments, products with every number they gave, purchases, boxes and movements, the trash
+  included.
+- Headers, sheet names and file names in the account's language (English: "Items", "Serial number", …). The file
+  names are `kalibri-inventar-2026-12-29.xlsx`, `kalibri-munition-…`, `kalibri-buchungen-…`, `kalibri-alles-….json`,
+  with `-mit-sensiblen-feldern` when they hold class A.
+
 ## 8. First run and everyday
 
 | Flow | Steps |

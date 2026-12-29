@@ -512,6 +512,24 @@ Decided in M1.8 (ammunition API):
   identifies a weapon, and a lot number is printed on many boxes alike.
 - Bookings, purchases and merges are ordinary edits and are not audited (as items and lists).
 
+Decided in M1.10 (export):
+
+- Every export route (`POST /api/v1/export/items`, `/ammo-boxes`, `/movements`, `/all`) takes `CurrentInventory`
+  (every query filters by the session's inventory) and `StepUp`, answers `no-store` (set by the route and by the
+  layer for all of `/api`) with `Content-Disposition: attachment` and a file name without personal data
+  (`kalibri-<what>-<day>.<ext>`, `-mit-sensiblen-feldern` when it holds class A). The page fetches the file and
+  hands it to the browser's download; the service worker never answers or keeps `/api`.
+- Class A is read from the database only when the request asks for it (`sensitive: true`, items and JSON); it is
+  opened with the data key for that answer alone, never logged (the cells and the opened values print
+  `[redacted]` in debug output), never part of an error. A closed data key refuses such an export with `409
+  data_key_unavailable`; a value that does not open is "nicht entschlüsselbar" in the file (in the JSON `null`,
+  named in `unreadable`).
+- Audit `data_exported` with `what` (`items`, `ammo_boxes`, `movements`, `all`), `format` (`csv`, `xlsx`,
+  `json`) and `sensitive`; the target is the inventory. Written after the file was made; a refused request writes
+  none.
+- No new column: the export stores nothing. The JSON leaves out the inventory's name (at first the account's
+  display name) and every `inventory_id`.
+
 ### 4.4 Instance settings
 
 The account system comes from Gefuel and stays as it is (one user is the normal case; more accounts are not
@@ -636,7 +654,7 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 |---|---|
 | Sign-ins and failed sign-ins, sign-outs, session ends, step-ups | Passwords, codes, tokens |
 | Changes of sign-in methods, admin actions on accounts, instance settings | |
-| Exports, imports and their undo, "show all serial numbers", recovery kit made and confirmed, data key made, recovered or replaced, key file rotated (M1.1: `data_key_created`, `recovery_kit_created`, `recovery_kit_confirmed`, `data_key_recovered`, `key_file_rotated`, `data_key_replaced`) | File contents, field values, keys and codes |
+| Exports, imports and their undo, "show all serial numbers", recovery kit made and confirmed, data key made, recovered or replaced, key file rotated (M1.1: `data_key_created`, `recovery_kit_created`, `recovery_kit_confirmed`, `data_key_recovered`, `key_file_rotated`, `data_key_replaced`; M1.10: `data_exported` with what, format and whether with sensitive fields) | File contents, field values, keys and codes |
 | Disposal of an item and its undo, emptying the trash, deleting an inventory (M1.5: `item_disposed` with the kind and whether it changed a disposal, `item_disposal_undone`) | Ordinary edits (the stock ledger is the history of the stock), the buyer and remark of a disposal |
 | Data key rotated (M1.5: `data_key_rotated`, with counts), `/sensitive` refused for its rate limit (`sensitive_rate_limited`, at most once a minute and user) | Single reveals of one item |
 

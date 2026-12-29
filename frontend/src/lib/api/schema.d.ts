@@ -666,6 +666,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/export/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /export/all`: every row of the inventory as one JSON file ([`ExportDocument`]). */
+        post: operations["export_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/ammo-boxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /export/ammo-boxes`: the ammunition boxes as CSV or XLSX, one row per box (empty ones
+         *     included, not those in the trash), with the columns of the old sheet: Stück, Verschleiss,
+         *     Noch verfügbar, the price of the box and per round.
+         */
+        post: operations["export_ammo_boxes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /export/items`: the items as CSV or XLSX, one row per item (not those in the
+         *     trash), with the weapon an accessory is assigned to. With `sensitive`, also the serial
+         *     number, lender, buyer and remark of a disposal and the private notes.
+         */
+        post: operations["export_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /export/movements`: every movement of the boxes (not those in the trash) as CSV or
+         *     XLSX, in the order they were booked.
+         */
+        post: operations["export_movements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1952,10 +2031,205 @@ export interface components {
             /** Format: int64 */
             ended: number;
         };
+        /** @description A product (Munitionssorte). */
+        ExportAmmoType: {
+            article_no?: string | null;
+            bullet_kind?: string | null;
+            /** Format: int32 */
+            bullet_weight_tenths_gr?: number | null;
+            /** Format: uuid */
+            calibre_id: string;
+            /** Format: uuid */
+            category_id: string;
+            /** Format: int64 */
+            default_price_rappen?: number | null;
+            /** Format: int32 */
+            default_rounds?: number | null;
+            /** Format: uuid */
+            default_vendor_id?: string | null;
+            /** @description Every number the product has given, also to boxes deleted for good since. */
+            given_box_numbers: number[];
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            manufacturer_id: string;
+            name: string;
+            /**
+             * Format: int32
+             * @description The number the next box gets.
+             */
+            next_box_no: number;
+            reusable: boolean;
+            url?: string | null;
+        };
+        ExportBox: {
+            /** Format: uuid */
+            ammo_type_id: string;
+            article_no?: string | null;
+            /** Format: int32 */
+            box_no: number;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Set for a box in the trash.
+             */
+            deleted_at?: string | null;
+            /** Format: date */
+            emptied_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            lot_no?: string | null;
+            note?: string | null;
+            /** Format: date */
+            opened_on?: string | null;
+            /** Format: int64 */
+            price_rappen?: number | null;
+            /** Format: uuid */
+            purchase_id: string;
+            /** Format: int32 */
+            rounds_initial: number;
+            /** Format: int32 */
+            rounds_remaining: number;
+            url?: string | null;
+        };
+        /**
+         * @description Every row of the inventory (`POST /export/all`): the lists, the items with their calibres
+         *     and assignments, the products with the numbers they gave, the purchases, the boxes and the
+         *     ledger, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,
+         *     dates `YYYY-MM-DD`. Meant to be imported into an empty inventory.
+         */
+        ExportDocument: {
+            ammo_boxes: components["schemas"]["ExportBox"][];
+            ammo_types: components["schemas"]["ExportAmmoType"][];
+            /** Format: date-time */
+            exported_at: string;
+            /** @description Always `kalibri-export`. */
+            format: string;
+            items: components["schemas"]["ExportItem"][];
+            lists: components["schemas"]["Lists"];
+            mounts: components["schemas"]["ExportMount"][];
+            movements: components["schemas"]["ExportMovement"][];
+            purchases: components["schemas"]["ExportPurchase"][];
+            /** @description Whether the items carry their class A values (`sensitive`). */
+            sensitive_fields: boolean;
+            /**
+             * Format: int32
+             * @description The version of this format, now 1.
+             */
+            version: number;
+        };
+        /** @description An item as stored, class A left out (the route adds `sensitive` when asked). */
+        ExportItem: {
+            article_no?: string | null;
+            /** @description The primary calibre first. */
+            calibre_ids: string[];
+            /** Format: uuid */
+            category_id: string;
+            condition?: components["schemas"]["Condition"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Set for an item in the trash.
+             */
+            deleted_at?: string | null;
+            description?: string | null;
+            /** Format: date */
+            disposal_date?: string | null;
+            disposal_kind?: components["schemas"]["DisposalKind"] | null;
+            /** Format: int64 */
+            disposal_price_rappen?: number | null;
+            history_unknown: boolean;
+            /** Format: uuid */
+            id: string;
+            label?: string | null;
+            /** Format: int64 */
+            list_price_rappen?: number | null;
+            /** Format: uuid */
+            manufacturer_id?: string | null;
+            model: string;
+            ownership: components["schemas"]["Ownership"];
+            /** Format: int64 */
+            paid_price_rappen?: number | null;
+            /** Format: int64 */
+            prep_rate_rappen?: number | null;
+            /** Format: date */
+            purchase_date?: string | null;
+            /** Format: uuid */
+            purchase_id?: string | null;
+            purchase_url?: string | null;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int32 */
+            round_count_start: number;
+            sensitive?: components["schemas"]["ItemSecrets"] | null;
+            status: components["schemas"]["ItemStatus"];
+            /** Format: uuid */
+            subcategory_id?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            vendor_id?: string | null;
+        };
+        /** @description The assignment of an accessory to a weapon, ended ones included. */
+        ExportMount: {
+            /** Format: uuid */
+            accessory_item_id: string;
+            /**
+             * Format: uuid
+             * @description The item whose disposal ended it.
+             */
+            ended_by_disposal_of?: string | null;
+            /** Format: uuid */
+            host_item_id: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            mounted_on: string;
+            note?: string | null;
+            /** Format: date */
+            removed_on?: string | null;
+        };
+        /** @description One entry of the ledger. */
+        ExportMovement: {
+            /** Format: uuid */
+            box_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            reason: components["schemas"]["MovementReason"];
+            /**
+             * Format: int32
+             * @description Signed: negative takes rounds out, positive puts them back.
+             */
+            rounds: number;
+        };
+        ExportPurchase: {
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            /** Format: int64 */
+            shipping_rappen?: number | null;
+            /** Format: uuid */
+            vendor_id?: string | null;
+        };
         /** @description A rejected field in a validation error. */
         FieldError: {
             code: string;
             field: string;
+        };
+        /** @description Everything as one JSON file. */
+        FullExport: {
+            /** @description With the class A values of the items in clear. `false` if left out. */
+            sensitive?: boolean;
         };
         Health: {
             /** @description Always `ok`. */
@@ -2197,6 +2471,20 @@ export interface components {
              */
             unassigned_accessories: number;
         };
+        /**
+         * @description The class A values of an item, in clear (an export with the sensitive fields only).
+         *     `null`: no value. A value that does not open with the data key is `null` and named in
+         *     `unreadable`.
+         */
+        ItemSecrets: {
+            disposal_buyer?: string | null;
+            disposal_note?: string | null;
+            lender?: string | null;
+            notes?: string | null;
+            serial_number?: string | null;
+            /** @description The fields whose stored value could not be opened (`serial_number`, `notes`, …). */
+            unreadable: string[];
+        };
         /** @description The class A values of one item. A field is `null` when nothing is stored. */
         ItemSensitive: {
             disposal_buyer?: components["schemas"]["Revealed"] | null;
@@ -2240,6 +2528,15 @@ export interface components {
              * @description Own, active items shown without a paid price.
              */
             without_paid_price: number;
+        };
+        /** @description The items as a table. */
+        ItemsExport: {
+            format: components["schemas"]["TableFormat"];
+            /**
+             * @description With the serial numbers, private notes, lenders, buyers and remarks of disposals.
+             *     `false` if left out.
+             */
+            sensitive?: boolean;
         };
         /**
          * @description The price of a line, in one of three forms; the box prices follow from it
@@ -2745,6 +3042,15 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description Boxes or movements as a table (they hold no sensitive field). */
+        TableExport: {
+            format: components["schemas"]["TableFormat"];
+        };
+        /**
+         * @description CSV or XLSX.
+         * @enum {string}
+         */
+        TableFormat: "csv" | "xlsx";
         /** @description A box number that a product has given already (`box_number_taken`). */
         TakenNumber: {
             /**
@@ -4750,6 +5056,231 @@ export interface operations {
             };
             /** @description Rate limit or pause; see `Retry-After` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FullExport"];
+            };
+        };
+        responses: {
+            /** @description The file (`Content-Disposition: attachment`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportDocument"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable`: the sensitive fields cannot be opened */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `body`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_ammo_boxes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableExport"];
+            };
+        };
+        responses: {
+            /** @description The file (`Content-Disposition: attachment`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `body`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemsExport"];
+            };
+        };
+        responses: {
+            /** @description The file (`Content-Disposition: attachment`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable`: the sensitive fields cannot be opened */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `body`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_movements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableExport"];
+            };
+        };
+        responses: {
+            /** @description The file (`Content-Disposition: attachment`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `body`: `invalid` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

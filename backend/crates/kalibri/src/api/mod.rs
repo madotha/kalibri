@@ -21,6 +21,7 @@ mod admin;
 pub mod ammo;
 pub mod ammo_boxes;
 mod auth_routes;
+pub mod export;
 pub mod extract;
 mod health;
 mod inventories;
@@ -62,6 +63,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data"),
         (name = "items", description = "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"),
         (name = "ammo", description = "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"),
+        (name = "export", description = "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
@@ -151,6 +153,10 @@ fn authenticated() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(ammo_boxes::restore_box))
         .routes(routes!(ammo_boxes::book))
+        .routes(routes!(export::export_items))
+        .routes(routes!(export::export_boxes))
+        .routes(routes!(export::export_movements))
+        .routes(routes!(export::export_all))
 }
 
 /// Routes for instance admins, all under `/admin`; handlers take

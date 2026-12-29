@@ -8,6 +8,7 @@ mod ammo;
 mod common;
 mod config_exit;
 mod database;
+mod export;
 mod first_run;
 mod first_run_log;
 mod health;

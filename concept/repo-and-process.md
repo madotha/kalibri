@@ -111,6 +111,9 @@ logs/
 !testdata/**/*.csv
 /import/
 /export/
+# The JSON export of the app (kalibri-alles-…, kalibri-all-…).
+kalibri-alles-*.json
+kalibri-all-*.json
 /private/
 
 # OS and editor files

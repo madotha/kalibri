@@ -2274,6 +2274,285 @@
         }
       }
     },
+    "/api/v1/export/all": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "`POST /export/all`: every row of the inventory as one JSON file ([`ExportDocument`]).",
+        "operationId": "export_all",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FullExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file (`Content-Disposition: attachment`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`: the sensitive fields cannot be opened",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`body`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/export/ammo-boxes": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "`POST /export/ammo-boxes`: the ammunition boxes as CSV or XLSX, one row per box (empty ones\nincluded, not those in the trash), with the columns of the old sheet: Stück, Verschleiss,\nNoch verfügbar, the price of the box and per round.",
+        "operationId": "export_ammo_boxes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file (`Content-Disposition: attachment`)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`body`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/export/items": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "`POST /export/items`: the items as CSV or XLSX, one row per item (not those in the\ntrash), with the weapon an accessory is assigned to. With `sensitive`, also the serial\nnumber, lender, buyer and remark of a disposal and the private notes.",
+        "operationId": "export_items",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemsExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file (`Content-Disposition: attachment`)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`: the sensitive fields cannot be opened",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`body`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/export/movements": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "`POST /export/movements`: every movement of the boxes (not those in the trash) as CSV or\nXLSX, in the order they were booked.",
+        "operationId": "export_movements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file (`Content-Disposition: attachment`)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`body`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -6299,6 +6578,603 @@
           }
         }
       },
+      "ExportAmmoType": {
+        "type": "object",
+        "description": "A product (Munitionssorte).",
+        "required": [
+          "id",
+          "category_id",
+          "calibre_id",
+          "manufacturer_id",
+          "name",
+          "next_box_no",
+          "given_box_numbers",
+          "reusable",
+          "hidden"
+        ],
+        "properties": {
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bullet_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bullet_weight_tenths_gr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "calibre_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "default_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "default_rounds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "default_vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "given_box_numbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Every number the product has given, also to boxes deleted for good since."
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "manufacturer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_box_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number the next box gets."
+          },
+          "reusable": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ExportBox": {
+        "type": "object",
+        "required": [
+          "id",
+          "ammo_type_id",
+          "box_no",
+          "purchase_id",
+          "rounds_initial",
+          "rounds_remaining",
+          "created_at"
+        ],
+        "properties": {
+          "ammo_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "box_no": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set for a box in the trash."
+          },
+          "emptied_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lot_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opened_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "purchase_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rounds_initial": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rounds_remaining": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ExportDocument": {
+        "type": "object",
+        "description": "Every row of the inventory (`POST /export/all`): the lists, the items with their calibres\nand assignments, the products with the numbers they gave, the purchases, the boxes and the\nledger, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,\ndates `YYYY-MM-DD`. Meant to be imported into an empty inventory.",
+        "required": [
+          "format",
+          "version",
+          "exported_at",
+          "sensitive_fields",
+          "lists",
+          "items",
+          "mounts",
+          "ammo_types",
+          "purchases",
+          "ammo_boxes",
+          "movements"
+        ],
+        "properties": {
+          "ammo_boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportBox"
+            }
+          },
+          "ammo_types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportAmmoType"
+            }
+          },
+          "exported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "format": {
+            "type": "string",
+            "description": "Always `kalibri-export`."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportItem"
+            }
+          },
+          "lists": {
+            "$ref": "#/components/schemas/Lists"
+          },
+          "mounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportMount"
+            }
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportMovement"
+            }
+          },
+          "purchases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportPurchase"
+            }
+          },
+          "sensitive_fields": {
+            "type": "boolean",
+            "description": "Whether the items carry their class A values (`sensitive`)."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version of this format, now 1."
+          }
+        }
+      },
+      "ExportItem": {
+        "type": "object",
+        "description": "An item as stored, class A left out (the route adds `sensitive` when asked).",
+        "required": [
+          "id",
+          "category_id",
+          "model",
+          "quantity",
+          "calibre_ids",
+          "ownership",
+          "round_count_start",
+          "history_unknown",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calibre_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The primary calibre first."
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "condition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set for an item in the trash."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disposal_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "disposal_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DisposalKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disposal_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "history_unknown": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "manufacturer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "model": {
+            "type": "string"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "paid_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "prep_rate_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "purchase_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "purchase_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "purchase_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "round_count_start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sensitive": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ItemSecrets",
+                "description": "The class A values, only in an export with the sensitive fields."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ItemStatus"
+          },
+          "subcategory_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ExportMount": {
+        "type": "object",
+        "description": "The assignment of an accessory to a weapon, ended ones included.",
+        "required": [
+          "id",
+          "accessory_item_id",
+          "host_item_id",
+          "mounted_on"
+        ],
+        "properties": {
+          "accessory_item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ended_by_disposal_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The item whose disposal ended it."
+          },
+          "host_item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mounted_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "removed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "ExportMovement": {
+        "type": "object",
+        "description": "One entry of the ledger.",
+        "required": [
+          "id",
+          "box_id",
+          "rounds",
+          "reason",
+          "date",
+          "created_at"
+        ],
+        "properties": {
+          "box_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/MovementReason"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Signed: negative takes rounds out, positive puts them back."
+          }
+        }
+      },
+      "ExportPurchase": {
+        "type": "object",
+        "required": [
+          "id",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shipping_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "FieldError": {
         "type": "object",
         "description": "A rejected field in a validation error.",
@@ -6314,6 +7190,17 @@
             "type": "string"
           }
         }
+      },
+      "FullExport": {
+        "type": "object",
+        "description": "Everything as one JSON file.",
+        "properties": {
+          "sensitive": {
+            "type": "boolean",
+            "description": "With the class A values of the items in clear. `false` if left out."
+          }
+        },
+        "additionalProperties": false
       },
       "Health": {
         "type": "object",
@@ -6927,6 +7814,52 @@
           }
         }
       },
+      "ItemSecrets": {
+        "type": "object",
+        "description": "The class A values of an item, in clear (an export with the sensitive fields only).\n`null`: no value. A value that does not open with the data key is `null` and named in\n`unreadable`.",
+        "required": [
+          "unreadable"
+        ],
+        "properties": {
+          "disposal_buyer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disposal_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lender": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serial_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unreadable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields whose stored value could not be opened (`serial_number`, `notes`, …)."
+          }
+        }
+      },
       "ItemSensitive": {
         "type": "object",
         "description": "The class A values of one item. A field is `null` when nothing is stored.",
@@ -7028,6 +7961,23 @@
             "description": "Own, active items shown without a paid price."
           }
         }
+      },
+      "ItemsExport": {
+        "type": "object",
+        "description": "The items as a table.",
+        "required": [
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/TableFormat"
+          },
+          "sensitive": {
+            "type": "boolean",
+            "description": "With the serial numbers, private notes, lenders, buyers and remarks of disposals.\n`false` if left out."
+          }
+        },
+        "additionalProperties": false
       },
       "LinePrice": {
         "oneOf": [
@@ -8277,6 +9227,27 @@
           }
         }
       },
+      "TableExport": {
+        "type": "object",
+        "description": "Boxes or movements as a table (they hold no sensitive field).",
+        "required": [
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/TableFormat"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TableFormat": {
+        "type": "string",
+        "description": "CSV or XLSX.",
+        "enum": [
+          "csv",
+          "xlsx"
+        ]
+      },
       "TakenNumber": {
         "type": "object",
         "description": "A box number that a product has given already (`box_number_taken`).",
@@ -8679,6 +9650,10 @@
     {
       "name": "ammo",
       "description": "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"
+    },
+    {
+      "name": "export",
+      "description": "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"
     },
     {
       "name": "lists",

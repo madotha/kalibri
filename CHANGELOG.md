@@ -12,6 +12,12 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Export (start page → Export): the inventory, the ammunition boxes and the bookings as XLSX or CSV with the
+  columns of the old sheets, and everything as one JSON file. "Without sensitive fields" is chosen first; with them,
+  the serial numbers, private notes, lenders and buyers are in the file. Each export asks to confirm the sign-in
+  when the last one is older than 10 minutes and is recorded in the audit log (what, format, with or without
+  sensitive fields; never a value). Text that starts like a formula cannot run in a spreadsheet program; files are
+  not kept on the server or cached.
 - Ammunition pages (start page → Munition): the stock by calibre, product and box with the oldest and the open boxes
   marked, value and low stock; "Record a purchase" with several products, price per box, per round or for all boxes,
   a preview of the numbers, new products on the way and a result screen with the numbers in large type; a page per

@@ -1,0 +1,198 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.category_id, t.calibre_id, t.manufacturer_id, t.name,\n                  (t.bullet_weight_gr * 10)::int4 AS \"bullet_weight_tenths_gr?\", t.bullet_kind,\n                  t.next_box_no,\n                  ARRAY(SELECT n.box_no FROM ammo_box_numbers n\n                        WHERE n.ammo_type_id = t.id ORDER BY n.box_no) AS \"given_box_numbers!\",\n                  t.default_rounds, t.default_price_rappen, t.default_vendor_id, t.article_no,\n                  t.url, t.reusable, t.hidden\n           FROM ammo_types t\n           JOIN calibres c ON c.id = t.calibre_id\n           JOIN manufacturers m ON m.id = t.manufacturer_id\n           WHERE t.inventory_id = $1\n           ORDER BY c.name_key, m.name_key, t.name_key, t.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "calibre_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "calibre_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "manufacturer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "manufacturer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "bullet_weight_tenths_gr?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "bullet_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "bullet_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "next_box_no",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "next_box_no"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "given_box_numbers!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "default_rounds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "default_rounds"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "default_price_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "default_price_rappen"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "default_vendor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "default_vendor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "article_no",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "article_no"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "reusable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "reusable"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "hidden",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "hidden"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      false,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "4b9fe289de1d1cd2d7734b51d8f9d19eeb51218369247aa9490a49f299c9cf98"
+}

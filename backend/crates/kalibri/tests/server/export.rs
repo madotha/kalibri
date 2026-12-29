@@ -1,0 +1,925 @@
+//! Export (M1.10): CSV and XLSX of the items, boxes and movements and the JSON of everything
+//! match the database; the class A values are in a file only when asked for; text that starts
+//! like a formula is inert; every route needs the step-up, writes an audit entry without values
+//! and answers `no-store`; another inventory never appears; a closed data key refuses an export
+//! with the sensitive fields.
+
+use std::io::Cursor;
+
+use axum::{
+    Router,
+    http::{Method, StatusCode, header},
+};
+use calamine::{Data, Reader, Xlsx};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use crate::{
+    common::{
+        CapturedLog, PASSWORD, Reply, SignedIn, TwoUsers, auth_app_with, login, request, two_users,
+    },
+    items::{Lists, call, create, id, list_entry},
+};
+
+/// Another key file than the tests' `DATA_KEY`: the data key does not open.
+const OTHER_DATA_KEY: &str = "a2FsaWJyaS1URVNULWFub3RoZXIta2V5LWZpbGUtMSE=";
+
+/// Made-up class A values.
+const SERIAL: &str = "DEMO-EXP-0815";
+const NOTES: &str = "DEMO export note";
+const LENDER: &str = "DEMO Lending Club";
+const BUYER: &str = "DEMO Export Buyer";
+const REMARK: &str = "DEMO export remark";
+const SECRETS: [&str; 5] = [SERIAL, NOTES, LENDER, BUYER, REMARK];
+
+const ROUTES: [(&str, &str); 4] = [
+    ("items", r#"{"format":"csv","sensitive":true}"#),
+    ("ammo-boxes", r#"{"format":"xlsx"}"#),
+    ("movements", r#"{"format":"csv"}"#),
+    ("all", r#"{"sensitive":true}"#),
+];
+
+async fn export(app: &Router, user: &SignedIn, route: &str, body: Value) -> Reply {
+    request(Method::POST, &format!("/api/v1/export/{route}"))
+        .token(&user.token)
+        .json(&body)
+        .send(app)
+        .await
+}
+
+async fn file(app: &Router, user: &SignedIn, route: &str, body: Value) -> Reply {
+    let reply = export(app, user, route, body).await;
+    reply.assert(StatusCode::OK);
+    reply
+}
+
+fn contains(haystack: &[u8], needle: &str) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle.as_bytes())
+}
+
+/// The rows of a CSV export (`;`, quoted fields, CRLF, a byte order mark first).
+fn csv(reply: &Reply) -> Vec<Vec<String>> {
+    let text = std::str::from_utf8(&reply.body).unwrap();
+    let text = text.strip_prefix('\u{feff}').expect("a byte order mark");
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quoted, c) {
+            (true, '"') if chars.peek() == Some(&'"') => {
+                chars.next();
+                field.push('"');
+            }
+            (true, '"') => quoted = false,
+            (false, '"') => quoted = true,
+            (false, ';') => row.push(std::mem::take(&mut field)),
+            (false, '\r') => {
+                assert_eq!(chars.next(), Some('\n'), "CRLF");
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            (_, c) => field.push(c),
+        }
+    }
+    assert!(field.is_empty() && row.is_empty(), "the last line ends");
+    rows
+}
+
+/// A decimal of the CSV as a spreadsheet shows a number: without trailing zeros.
+fn as_number(text: &str) -> String {
+    if text.contains('.') && text.parse::<f64>().is_ok() {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text.to_owned()
+    }
+}
+
+/// The only sheet of an XLSX export, its name, and the sheet's formulas (there must be none).
+fn xlsx(reply: &Reply) -> (String, Vec<Vec<Data>>, usize) {
+    let mut book = Xlsx::new(Cursor::new(reply.body.clone())).expect("an XLSX file");
+    let names = book.sheet_names();
+    assert_eq!(names.len(), 1);
+    let name = names[0].clone();
+    let range = book.worksheet_range(&name).unwrap();
+    let formulas = book.worksheet_formula(&name).unwrap();
+    let formula_count = formulas
+        .used_cells()
+        .filter(|(_, _, f)| !f.is_empty())
+        .count();
+    let rows = range.rows().map(<[Data]>::to_vec).collect();
+    (name, rows, formula_count)
+}
+
+/// An XLSX cell as the CSV writes it (a formula start with its `'`).
+fn as_csv_text(cell: &Data) -> String {
+    match cell {
+        Data::Empty => String::new(),
+        Data::String(text) if text.starts_with(['=', '+', '-', '@', '\t', '\r']) => {
+            format!("'{text}")
+        }
+        Data::String(text) => text.clone(),
+        Data::Float(number) => format!("{number}"),
+        Data::Int(number) => number.to_string(),
+        Data::DateTime(date) => date
+            .as_datetime()
+            .unwrap()
+            .date()
+            .format("%Y-%m-%d")
+            .to_string(),
+        other => panic!("unexpected cell {other:?}"),
+    }
+}
+
+/// The same table, read from the CSV and from the XLSX export.
+fn assert_same_table(csv_rows: &[Vec<String>], xlsx_rows: &[Vec<Data>]) {
+    assert_eq!(csv_rows.len(), xlsx_rows.len());
+    for (csv_row, xlsx_row) in csv_rows.iter().zip(xlsx_rows) {
+        let from_csv: Vec<String> = csv_row.iter().map(|t| as_number(t)).collect();
+        let mut from_xlsx: Vec<String> = xlsx_row.iter().map(as_csv_text).collect();
+        from_xlsx.resize(from_csv.len(), String::new());
+        assert_eq!(from_csv, from_xlsx);
+    }
+}
+
+/// The value of column `header` in each data row.
+fn column(rows: &[Vec<String>], header: &str) -> Vec<String> {
+    let index = rows[0]
+        .iter()
+        .position(|h| h == header)
+        .unwrap_or_else(|| panic!("column {header}"));
+    rows[1..].iter().map(|row| row[index].clone()).collect()
+}
+
+/// The row whose column `header` is `value`, by header.
+fn row_where<'a>(
+    rows: &'a [Vec<String>],
+    header: &str,
+    value: &str,
+) -> impl Fn(&str) -> String + 'a {
+    let index = rows[0].iter().position(|h| h == header).unwrap();
+    let row = rows
+        .iter()
+        .find(|row| row[index] == value)
+        .unwrap_or_else(|| panic!("{header} = {value}"))
+        .clone();
+    move |column: &str| {
+        let at = rows[0]
+            .iter()
+            .position(|h| h == column)
+            .unwrap_or_else(|| panic!("column {column}"));
+        row[at].clone()
+    }
+}
+
+struct Inventory {
+    weapon: String,
+}
+
+/// Alice's made-up inventory: a weapon with all class A values but the buyer, an accessory on
+/// it, a borrowed item, a disposed one with buyer and remark, one in the trash; a product with
+/// three boxes, bookings, one box in the trash.
+async fn fill(app: &Router, user: &SignedIn) -> Inventory {
+    let lists = Lists::of(app, user).await;
+    let maker = list_entry(app, user, "manufacturers", json!({ "name": "Demo Arms" })).await;
+    let vendor = list_entry(
+        app,
+        user,
+        "vendors",
+        json!({ "name": "Demo Shop", "kind": "shop" }),
+    )
+    .await;
+    let weapon = create(
+        app,
+        user,
+        json!({
+            "category_id": lists.firearm(),
+            "subcategory_id": lists.id("subcategories", "Pistole"),
+            "manufacturer_id": maker,
+            "model": "Demo P1",
+            "label": "W-001",
+            "calibre_ids": [lists.id("calibres", "9mm Luger")],
+            "serial_number": SERIAL,
+            "notes": NOTES,
+            "list_price_rappen": 89_900,
+            "paid_price_rappen": 85_050,
+            "purchase_date": "2026-03-01",
+            "vendor_id": vendor,
+            "condition": "new",
+            "round_count_start": 120,
+            "history_unknown": true,
+        }),
+    )
+    .await;
+    let weapon = id(&weapon);
+    let scope = create(
+        app,
+        user,
+        json!({ "category_id": lists.id("categories", "Zubehör"), "model": "Demo Rotpunkt" }),
+    )
+    .await;
+    call(
+        app,
+        user,
+        Method::PUT,
+        &format!("/{}/mount", id(&scope)),
+        json!({ "host_id": weapon, "on": "2026-04-02" }),
+    )
+    .await
+    .assert(StatusCode::OK);
+    create(
+        app,
+        user,
+        json!({
+            "category_id": lists.firearm(),
+            "model": "Demo Leihgewehr",
+            "ownership": "borrowed",
+            "lender": LENDER,
+        }),
+    )
+    .await;
+    let sold = create(
+        app,
+        user,
+        json!({ "category_id": lists.id("categories", "Messer"), "model": "Demo Messer" }),
+    )
+    .await;
+    call(
+        app,
+        user,
+        Method::PUT,
+        &format!("/{}/disposal", id(&sold)),
+        json!({
+            "kind": "sold", "date": "2026-05-03", "price_rappen": 4000,
+            "buyer": BUYER, "note": REMARK, "version": sold["version"],
+        }),
+    )
+    .await
+    .assert(StatusCode::OK);
+    let trashed = create(
+        app,
+        user,
+        json!({ "category_id": lists.firearm(), "model": "Demo Papierkorb" }),
+    )
+    .await;
+    call(
+        app,
+        user,
+        Method::DELETE,
+        &format!("/{}", id(&trashed)),
+        Value::Null,
+    )
+    .await
+    .assert(StatusCode::NO_CONTENT);
+    fill_ammo(app, user, &lists, &vendor).await;
+    Inventory { weapon }
+}
+
+/// A product with three boxes of 50 at 25.00, bookings on two of them, the third in the trash.
+async fn fill_ammo(app: &Router, user: &SignedIn, lists: &Lists, vendor: &str) {
+    let brand = list_entry(
+        app,
+        user,
+        "manufacturers",
+        json!({ "name": "Demo Munition" }),
+    )
+    .await;
+    let product = request(Method::POST, "/api/v1/ammo/types")
+        .token(&user.token)
+        .json(&json!({
+            "category_id": lists.id("categories", "Pistolenpatrone"),
+            "calibre_id": lists.id("calibres", "9mm Luger"),
+            "manufacturer_id": brand,
+            "name": "Demo FMJ 124 gr",
+            "bullet_weight_tenths_gr": 1240,
+        }))
+        .send(app)
+        .await;
+    product.assert(StatusCode::CREATED);
+    let purchase = request(Method::POST, "/api/v1/ammo/purchases")
+        .token(&user.token)
+        .json(&json!({
+            "date": "2026-06-01",
+            "vendor_id": vendor,
+            "lines": [{
+                "ammo_type_id": id(&product.json), "boxes": 3, "rounds_per_box": 50,
+                "price": { "per_box": 2500 }, "note": "+cmd note",
+            }],
+        }))
+        .send(app)
+        .await;
+    purchase.assert(StatusCode::CREATED);
+    let boxes: Vec<String> = purchase.json["boxes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(id)
+        .collect();
+    for (box_id, body) in [
+        (
+            &boxes[0],
+            json!({ "reason": "lost", "rounds": -10, "date": "2026-06-10", "note": "=1+2" }),
+        ),
+        (
+            &boxes[0],
+            json!({ "reason": "adjustment", "rounds": 2, "date": "2026-06-11" }),
+        ),
+        (
+            &boxes[2],
+            json!({ "reason": "defective", "rounds": -1, "date": "2026-06-12" }),
+        ),
+    ] {
+        request(
+            Method::POST,
+            &format!("/api/v1/ammo/boxes/{box_id}/movements"),
+        )
+        .token(&user.token)
+        .json(&body)
+        .send(app)
+        .await
+        .assert(StatusCode::CREATED);
+    }
+    request(Method::DELETE, &format!("/api/v1/ammo/boxes/{}", boxes[2]))
+        .token(&user.token)
+        .send(app)
+        .await
+        .assert(StatusCode::NO_CONTENT);
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn the_items_table_matches_the_database_with_sensitive_fields_only_when_asked(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool).await;
+    fill(&app, &alice).await;
+    let log = CapturedLog::start();
+
+    let plain = file(&app, &alice, "items", json!({ "format": "csv" })).await;
+    for secret in SECRETS {
+        assert!(!contains(&plain.body, secret), "{secret} without asking");
+    }
+    let rows = csv(&plain);
+    assert_eq!(
+        rows[0],
+        [
+            "Art",
+            "Unterklasse",
+            "Hersteller",
+            "Modell",
+            "Kaliber",
+            "Beschreibung/Bemerkung",
+            "Eigenes Kürzel",
+            "Anzahl",
+            "Besitz",
+            "Zustand",
+            "Katalogpreis",
+            "Bezahlter Preis",
+            "Kaufdatum",
+            "Kaufort",
+            "Link",
+            "Artikelnummer",
+            "Schuss vor der Erfassung",
+            "Vorgeschichte unbekannt",
+            "Material bereitstellen / Reinigung",
+            "Zugeordnet zu",
+            "Zugeordnet seit",
+            "Status",
+            "Veräussert (wie)",
+            "Veräussert am",
+            "Verkaufspreis",
+        ]
+    );
+    // Every item not in the trash, disposed ones included, by manufacturer and model.
+    assert_eq!(
+        column(&rows, "Modell"),
+        ["Demo Leihgewehr", "Demo Messer", "Demo Rotpunkt", "Demo P1"]
+    );
+    let weapon = row_where(&rows, "Modell", "Demo P1");
+    assert_eq!(weapon("Art"), "Schusswaffe");
+    assert_eq!(weapon("Unterklasse"), "Pistole");
+    assert_eq!(weapon("Hersteller"), "Demo Arms");
+    assert_eq!(weapon("Kaliber"), "9mm Luger");
+    assert_eq!(weapon("Katalogpreis"), "899.00");
+    assert_eq!(weapon("Bezahlter Preis"), "850.50");
+    assert_eq!(weapon("Kaufdatum"), "2026-03-01");
+    assert_eq!(weapon("Kaufort"), "Demo Shop");
+    assert_eq!(weapon("Zustand"), "Neu");
+    assert_eq!(weapon("Schuss vor der Erfassung"), "120");
+    assert_eq!(weapon("Vorgeschichte unbekannt"), "ja");
+    assert_eq!(weapon("Besitz"), "Eigen");
+    assert_eq!(weapon("Status"), "Aktiv");
+    let accessory = row_where(&rows, "Modell", "Demo Rotpunkt");
+    assert_eq!(accessory("Zugeordnet zu"), "Demo Arms Demo P1 (W-001)");
+    assert_eq!(accessory("Zugeordnet seit"), "2026-04-02");
+    let sold = row_where(&rows, "Modell", "Demo Messer");
+    assert_eq!(sold("Status"), "Veräussert");
+    assert_eq!(sold("Veräussert (wie)"), "Verkauft");
+    assert_eq!(sold("Veräussert am"), "2026-05-03");
+    assert_eq!(sold("Verkaufspreis"), "40.00");
+    assert_eq!(
+        row_where(&rows, "Modell", "Demo Leihgewehr")("Besitz"),
+        "Leihwaffe"
+    );
+
+    let full = file(
+        &app,
+        &alice,
+        "items",
+        json!({ "format": "csv", "sensitive": true }),
+    )
+    .await;
+    let rows = csv(&full);
+    let weapon = row_where(&rows, "Modell", "Demo P1");
+    assert_eq!(weapon("Seriennummer"), SERIAL);
+    assert_eq!(weapon("Private Notizen"), NOTES);
+    assert_eq!(weapon("Verleiher"), "");
+    assert_eq!(
+        row_where(&rows, "Modell", "Demo Leihgewehr")("Verleiher"),
+        LENDER
+    );
+    let sold = row_where(&rows, "Modell", "Demo Messer");
+    assert_eq!(sold("Käufer"), BUYER);
+    assert_eq!(sold("Bemerkung zur Veräusserung"), REMARK);
+
+    // The XLSX holds the same table, as numbers and dates where they are ones.
+    let book = file(
+        &app,
+        &alice,
+        "items",
+        json!({ "format": "xlsx", "sensitive": true }),
+    )
+    .await;
+    assert!(
+        contains(
+            book.headers[header::CONTENT_TYPE].as_bytes(),
+            "spreadsheetml.sheet"
+        ),
+        "XLSX type"
+    );
+    let (sheet, cells, formulas) = xlsx(&book);
+    assert_eq!(sheet, "Inventar");
+    assert_eq!(formulas, 0);
+    assert_same_table(&rows, &cells);
+
+    // Nothing of a value reached the log.
+    let text = log.text();
+    for secret in SECRETS {
+        assert!(!text.contains(secret), "{secret} in the log");
+    }
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn boxes_and_movements_match_the_database(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool).await;
+    fill(&app, &alice).await;
+
+    let rows = csv(&file(&app, &alice, "ammo-boxes", json!({ "format": "csv" })).await);
+    assert_eq!(
+        rows[0],
+        [
+            "Art",
+            "Kaliber",
+            "Marke",
+            "Beschreibung",
+            "InvNr",
+            "Stück",
+            "Verschleiss",
+            "Noch verfügbar",
+            "Preis Total",
+            "Preis pro Stück",
+            "Kaufdatum",
+            "Kaufort",
+            "Art. Nr.",
+            "Link",
+            "Bemerkung",
+            "Losnummer",
+            "Geschossgewicht (gr)",
+            "Geschossart",
+            "Angebrochen am",
+            "Leer seit",
+        ]
+    );
+    // Box 3 is in the trash.
+    assert_eq!(column(&rows, "InvNr"), ["1", "2"]);
+    let first = row_where(&rows, "InvNr", "1");
+    assert_eq!(first("Art"), "Pistolenpatrone");
+    assert_eq!(first("Kaliber"), "9mm Luger");
+    assert_eq!(first("Marke"), "Demo Munition");
+    assert_eq!(first("Beschreibung"), "Demo FMJ 124 gr");
+    assert_eq!(first("Stück"), "50");
+    assert_eq!(first("Verschleiss"), "8");
+    assert_eq!(first("Noch verfügbar"), "42");
+    assert_eq!(first("Preis Total"), "25.00");
+    assert_eq!(first("Preis pro Stück"), "0.500");
+    assert_eq!(first("Kaufdatum"), "2026-06-01");
+    assert_eq!(first("Kaufort"), "Demo Shop");
+    assert_eq!(first("Bemerkung"), "'+cmd note");
+    assert_eq!(first("Geschossgewicht (gr)"), "124.0");
+    assert_eq!(first("Angebrochen am"), "2026-06-10");
+    assert_eq!(row_where(&rows, "InvNr", "2")("Verschleiss"), "0");
+    let (sheet, cells, formulas) =
+        xlsx(&file(&app, &alice, "ammo-boxes", json!({ "format": "xlsx" })).await);
+    assert_eq!((sheet.as_str(), formulas), ("Munition", 0));
+    assert_same_table(&rows, &cells);
+
+    let rows = csv(&file(&app, &alice, "movements", json!({ "format": "csv" })).await);
+    assert_eq!(
+        rows,
+        [
+            vec![
+                "Datum",
+                "Art",
+                "Kaliber",
+                "Marke",
+                "Beschreibung",
+                "InvNr",
+                "Schuss",
+                "Grund",
+                "Bemerkung"
+            ],
+            vec![
+                "2026-06-10",
+                "Pistolenpatrone",
+                "9mm Luger",
+                "Demo Munition",
+                "Demo FMJ 124 gr",
+                "1",
+                "-10",
+                "Verloren",
+                "'=1+2"
+            ],
+            vec![
+                "2026-06-11",
+                "Pistolenpatrone",
+                "9mm Luger",
+                "Demo Munition",
+                "Demo FMJ 124 gr",
+                "1",
+                "2",
+                "Korrektur (Inventur)",
+                ""
+            ],
+        ]
+    );
+    let (sheet, cells, formulas) =
+        xlsx(&file(&app, &alice, "movements", json!({ "format": "xlsx" })).await);
+    assert_eq!((sheet.as_str(), formulas), ("Buchungen", 0));
+    // The number stays a number, the text that looks like a formula stays its text.
+    assert_eq!(cells[1][6], Data::Float(f64::from(-10)));
+    assert_eq!(cells[1][8], Data::String("=1+2".to_owned()));
+    assert_same_table(&rows, &cells);
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn text_that_starts_like_a_formula_is_inert(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool).await;
+    let lists = Lists::of(&app, &alice).await;
+    let maker = list_entry(&app, &alice, "manufacturers", json!({ "name": "@Demo" })).await;
+    for (model, description) in [
+        ("=HYPERLINK(\"https://example.org\")", "+41 00 000 00 00"),
+        ("-2+3", "@SUM(1)"),
+    ] {
+        create(
+            &app,
+            &alice,
+            json!({
+                "category_id": lists.firearm(), "manufacturer_id": maker,
+                "model": model, "description": description,
+            }),
+        )
+        .await;
+    }
+    let rows = csv(&file(&app, &alice, "items", json!({ "format": "csv" })).await);
+    assert_eq!(
+        column(&rows, "Modell"),
+        ["'-2+3", "'=HYPERLINK(\"https://example.org\")"]
+    );
+    assert_eq!(
+        column(&rows, "Beschreibung/Bemerkung"),
+        ["'@SUM(1)", "'+41 00 000 00 00"]
+    );
+    assert_eq!(column(&rows, "Hersteller"), ["'@Demo", "'@Demo"]);
+
+    let (_, cells, formulas) =
+        xlsx(&file(&app, &alice, "items", json!({ "format": "xlsx" })).await);
+    assert_eq!(formulas, 0, "no cell is a formula");
+    // The value is kept as text (marked with the quote prefix).
+    assert_eq!(
+        cells[2][3],
+        Data::String("=HYPERLINK(\"https://example.org\")".to_owned())
+    );
+    assert_eq!(cells[1][2], Data::String("@Demo".to_owned()));
+    assert_same_table(&rows, &cells);
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
+    let inventory = fill(&app, &alice).await;
+
+    let plain = file(&app, &alice, "all", json!({})).await;
+    assert_eq!(plain.headers[header::CONTENT_TYPE], "application/json");
+    for secret in SECRETS {
+        assert!(!contains(&plain.body, secret), "{secret} without asking");
+    }
+    let doc = &plain.json;
+    assert_eq!(doc["format"], "kalibri-export");
+    assert_eq!(doc["version"], 1);
+    assert_eq!(doc["sensitive_fields"], false);
+    let count = |table: &str| doc[table].as_array().unwrap().len();
+    let rows = |sql: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let n: i64 = sqlx::query_scalar(sql)
+                .bind(alice.inventory)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            usize::try_from(n).unwrap()
+        }
+    };
+    // Every row of the inventory, the trash included.
+    for (table, sql) in [
+        (
+            "items",
+            "SELECT count(*) FROM items WHERE inventory_id = $1",
+        ),
+        (
+            "mounts",
+            "SELECT count(*) FROM mounts WHERE inventory_id = $1",
+        ),
+        (
+            "ammo_types",
+            "SELECT count(*) FROM ammo_types WHERE inventory_id = $1",
+        ),
+        (
+            "purchases",
+            "SELECT count(*) FROM purchases WHERE inventory_id = $1",
+        ),
+        (
+            "ammo_boxes",
+            "SELECT count(*) FROM ammo_boxes WHERE inventory_id = $1",
+        ),
+        (
+            "movements",
+            "SELECT count(*) FROM ammo_movements WHERE inventory_id = $1",
+        ),
+    ] {
+        assert_eq!(count(table), rows(sql).await, "{table}");
+    }
+    assert_eq!(count("items"), 5);
+    assert_eq!(count("ammo_boxes"), 3);
+    assert_eq!(
+        doc["lists"]["categories"].as_array().unwrap().len(),
+        rows("SELECT count(*) FROM categories WHERE inventory_id = $1").await
+    );
+    let items = doc["items"].as_array().unwrap();
+    assert!(items.iter().all(|item| item.get("sensitive").is_none()));
+    let weapon = items
+        .iter()
+        .find(|item| item["id"] == inventory.weapon.as_str())
+        .unwrap();
+    assert_eq!(weapon["model"], "Demo P1");
+    assert_eq!(weapon["paid_price_rappen"], 85_050);
+    assert_eq!(weapon["purchase_date"], "2026-03-01");
+    assert_eq!(
+        items
+            .iter()
+            .filter(|item| !item["deleted_at"].is_null())
+            .count(),
+        1
+    );
+    assert_eq!(doc["ammo_types"][0]["given_box_numbers"], json!([1, 2, 3]));
+    assert_eq!(doc["ammo_types"][0]["bullet_weight_tenths_gr"], 1240);
+
+    let full = file(&app, &alice, "all", json!({ "sensitive": true })).await;
+    assert_eq!(full.json["sensitive_fields"], true);
+    let weapon = full.json["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == inventory.weapon.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(
+        weapon["sensitive"],
+        json!({
+            "serial_number": SERIAL, "notes": NOTES, "lender": null,
+            "disposal_buyer": null, "disposal_note": null, "unreadable": [],
+        })
+    );
+    for secret in SECRETS {
+        assert!(contains(&full.body, secret), "{secret} when asked");
+    }
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn every_export_needs_the_step_up_and_is_audited_without_values(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
+    fill(&app, &alice).await;
+
+    sqlx::query("UPDATE sessions SET authenticated_at = now() - interval '11 minutes'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (route, body) in ROUTES {
+        let reply = export(&app, &alice, route, serde_json::from_str(body).unwrap()).await;
+        reply.assert(StatusCode::FORBIDDEN);
+        assert_eq!(reply.code(), "step_up_required", "{route}");
+        for secret in SECRETS {
+            assert!(!contains(&reply.body, secret));
+        }
+    }
+    let audited: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'data_exported'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(audited, 0, "a refused export is no export");
+
+    let alice = SignedIn {
+        token: login(&app, "alice", PASSWORD).await,
+        ..alice
+    };
+    let today = time::OffsetDateTime::now_utc().date();
+    let day = format!(
+        "{:04}-{:02}-{:02}",
+        today.year(),
+        u8::from(today.month()),
+        today.day()
+    );
+    for ((route, body), name) in ROUTES.into_iter().zip([
+        "inventar-mit-sensiblen-feldern",
+        "munition",
+        "buchungen",
+        "alles-mit-sensiblen-feldern",
+    ]) {
+        let reply = file(&app, &alice, route, serde_json::from_str(body).unwrap()).await;
+        assert_eq!(reply.headers[header::CACHE_CONTROL], "no-store", "{route}");
+        let extension = match route {
+            "all" => "json",
+            "ammo-boxes" => "xlsx",
+            _ => "csv",
+        };
+        assert_eq!(
+            reply.headers[header::CONTENT_DISPOSITION],
+            format!("attachment; filename=\"kalibri-{name}-{day}.{extension}\""),
+            "{route}"
+        );
+    }
+    let entries: Vec<(Option<uuid::Uuid>, String, Value)> = sqlx::query_as(
+        "SELECT user_id, target, details FROM audit_log
+         WHERE action = 'data_exported' ORDER BY at, id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let target = format!("inventory:{}", alice.inventory);
+    assert_eq!(
+        entries,
+        [
+            (
+                Some(alice.id),
+                target.clone(),
+                json!({ "what": "items", "format": "csv", "sensitive": true })
+            ),
+            (
+                Some(alice.id),
+                target.clone(),
+                json!({ "what": "ammo_boxes", "format": "xlsx", "sensitive": false })
+            ),
+            (
+                Some(alice.id),
+                target.clone(),
+                json!({ "what": "movements", "format": "csv", "sensitive": false })
+            ),
+            (
+                Some(alice.id),
+                target,
+                json!({ "what": "all", "format": "json", "sensitive": true })
+            ),
+        ]
+    );
+    let whole_log: String =
+        sqlx::query_scalar("SELECT coalesce(string_agg(details::text || coalesce(target, ''), ' '), '') FROM audit_log")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    for secret in SECRETS {
+        assert!(!whole_log.contains(secret), "{secret} in the audit log");
+    }
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn another_inventory_never_appears_in_an_export(pool: PgPool) {
+    let TwoUsers { app, alice, bob } = two_users(pool).await;
+    fill(&app, &alice).await;
+    let his = Lists::of(&app, &bob).await;
+    create(
+        &app,
+        &bob,
+        json!({ "category_id": his.firearm(), "model": "Bobs DEMO Model", "serial_number": "DEMO-BOB-1" }),
+    )
+    .await;
+    for (route, body) in ROUTES.into_iter().chain([
+        ("ammo-boxes", r#"{"format":"csv"}"#),
+        ("items", r#"{"format":"xlsx","sensitive":true}"#),
+    ]) {
+        let body: Value = serde_json::from_str(body).unwrap();
+        let hers = file(&app, &alice, route, body.clone()).await;
+        assert!(!contains(&hers.body, "Bobs DEMO Model"), "{route}");
+        assert!(!contains(&hers.body, "DEMO-BOB-1"), "{route}");
+        // Bob's own files hold nothing of Alice's.
+        let his = file(&app, &bob, route, body).await;
+        for text in ["Demo P1", "Demo FMJ", SERIAL] {
+            assert!(!contains(&his.body, text), "{route}: {text}");
+        }
+    }
+    let his = file(
+        &app,
+        &bob,
+        "items",
+        json!({ "format": "csv", "sensitive": true }),
+    )
+    .await;
+    assert_eq!(column(&csv(&his), "Seriennummer"), ["DEMO-BOB-1"]);
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn a_closed_data_key_refuses_only_the_sensitive_exports(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
+    fill(&app, &alice).await;
+    let closed = auth_app_with(pool, &[("DATA_KEY", OTHER_DATA_KEY)]);
+    let alice = SignedIn {
+        token: login(&closed, "alice", PASSWORD).await,
+        ..alice
+    };
+    for route in ["items", "all"] {
+        let body = if route == "items" {
+            json!({ "format": "csv", "sensitive": true })
+        } else {
+            json!({ "sensitive": true })
+        };
+        let reply = export(&closed, &alice, route, body).await;
+        reply.assert(StatusCode::CONFLICT);
+        assert_eq!(reply.code(), "data_key_unavailable");
+    }
+    file(&closed, &alice, "items", json!({ "format": "csv" })).await;
+    file(&closed, &alice, "all", json!({})).await;
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn the_columns_speak_the_language_of_the_account(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
+    fill(&app, &alice).await;
+    sqlx::query("UPDATE users SET language = 'en' WHERE id = $1")
+        .bind(alice.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let reply = file(
+        &app,
+        &alice,
+        "items",
+        json!({ "format": "xlsx", "sensitive": true }),
+    )
+    .await;
+    assert!(
+        reply.headers[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .contains("kalibri-items-with-sensitive-fields-")
+    );
+    let (sheet, cells, _) = xlsx(&reply);
+    assert_eq!(sheet, "Items");
+    assert_eq!(cells[0][5], Data::String("Serial number".to_owned()));
+    let rows = csv(&file(&app, &alice, "movements", json!({ "format": "csv" })).await);
+    assert_eq!(
+        column(&rows, "Reason"),
+        ["Lost", "Correction (stock count)"]
+    );
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn a_request_is_checked(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
+    for (route, body) in [
+        ("items", json!({})),
+        ("items", json!({ "format": "pdf" })),
+        ("ammo-boxes", json!({ "format": "csv", "sensitive": true })),
+        ("all", json!({ "format": "csv" })),
+    ] {
+        let reply = export(&app, &alice, route, body).await;
+        reply.assert(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let audited: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'data_exported'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(audited, 0);
+    // An empty inventory gives the header row alone.
+    let rows = csv(&file(&app, &alice, "items", json!({ "format": "csv" })).await);
+    assert_eq!(rows.len(), 1);
+}

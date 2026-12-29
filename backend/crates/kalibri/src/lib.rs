@@ -9,6 +9,7 @@ pub mod config;
 pub mod csrf;
 pub mod db;
 pub mod error;
+pub mod export;
 pub mod first_run;
 pub mod healthcheck;
 pub mod keys;

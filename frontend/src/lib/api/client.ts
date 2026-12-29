@@ -120,6 +120,16 @@ export type PurchaseLine = Schemas['PurchaseLine'];
 export type PurchaseInput = Schemas['PurchaseInput'];
 export type PurchaseDetail = Schemas['PurchaseDetail'];
 export type StockCountInput = Schemas['StockCountInput'];
+/** Export (M1.10): what a file holds and in which format. */
+export type TableFormat = Schemas['TableFormat'];
+export type ItemsExport = Schemas['ItemsExport'];
+export type TableExport = Schemas['TableExport'];
+export type FullExport = Schemas['FullExport'];
+/** A file the server made: kept in memory until it is handed to the browser's download, never stored. */
+export interface Download {
+	blob: Blob;
+	fileName: string;
+}
 /** A box number the product has given already, with the box that has it (none: deleted for good). */
 export type TakenNumber = Schemas['TakenNumber'];
 
@@ -305,6 +315,59 @@ export async function request<T>(
 		// Not JSON (e.g. a proxy's error page): the status alone decides.
 	}
 	throw new ApiError(toFailure(response.status, response.headers, parsed));
+}
+
+/** The file name of `Content-Disposition: attachment; filename="…"`; `fallback` without one. */
+export function attachmentName(header: string | null, fallback: string): string {
+	const match = /filename="([^"/\\]+)"/.exec(header ?? '');
+	return match ? match[1] : fallback;
+}
+
+/**
+ * A POST that answers with a file (an export). Errors are mapped as by `request`; the file is never cached
+ * (`no-store`, and the service worker leaves /api alone).
+ */
+export async function download(
+	path: `/api/v1/${string}`,
+	body: unknown,
+	fallbackName: string,
+	fetchFn: Fetch = fetch
+): Promise<Download> {
+	if (!path.startsWith('/api/v1/') || path.includes('//')) {
+		throw new Error(`not an API path: ${path}`);
+	}
+	let response: Response;
+	try {
+		response = await fetchFn(path, {
+			method: 'POST',
+			headers: { accept: '*/*', 'content-type': 'application/json' },
+			body: JSON.stringify(body),
+			credentials: 'same-origin',
+			cache: 'no-store',
+			redirect: 'error'
+		});
+	} catch {
+		throw new ApiError({ kind: 'network' });
+	}
+	if (!response.ok) {
+		let parsed: unknown = null;
+		try {
+			parsed = await response.json();
+		} catch {
+			// Not JSON: the status alone decides.
+		}
+		throw new ApiError(toFailure(response.status, response.headers, parsed));
+	}
+	let blob: Blob;
+	try {
+		blob = await response.blob();
+	} catch {
+		throw new ApiError({ kind: 'network' });
+	}
+	return {
+		blob,
+		fileName: attachmentName(response.headers.get('content-disposition'), fallbackName)
+	};
 }
 
 /** Whether a sign-in answer asks for the second factor (status 202) rather than being the account. */
@@ -502,7 +565,15 @@ export const api = {
 	trashAmmoBox: (id: string) => request<void>('DELETE', boxPath(id)),
 	restoreAmmoBox: (id: string) => request<BoxDetail>('POST', boxPath(id, '/restore')),
 	bookMovement: (id: string, body: MovementInput) =>
-		request<BoxDetail>('POST', boxPath(id, '/movements'), body)
+		request<BoxDetail>('POST', boxPath(id, '/movements'), body),
+	/** Exports: each needs the step-up and is audited. */
+	exportItems: (body: ItemsExport) =>
+		download('/api/v1/export/items', body, `kalibri-items.${body.format}`),
+	exportAmmoBoxes: (body: TableExport) =>
+		download('/api/v1/export/ammo-boxes', body, `kalibri-ammunition.${body.format}`),
+	exportMovements: (body: TableExport) =>
+		download('/api/v1/export/movements', body, `kalibri-movements.${body.format}`),
+	exportAll: (body: FullExport) => download('/api/v1/export/all', body, 'kalibri-all.json')
 };
 
 /**

@@ -1,6 +1,6 @@
 //! `audit_log`: sign-ins, sign-outs, the first run, password changes, second
 //! factors, step-ups, single sign-on, invitations, admin actions on accounts,
-//! the data key and the recovery kit, the disposal of items (M1.5) so far; later steps add their actions. Never secrets (passwords,
+//! the data key and the recovery kit, the disposal of items (M1.5), exports (M1.10) so far; later steps add their actions. Never secrets (passwords,
 //! codes, tokens, invitation links), never field contents.
 //!
 //! The client address is stored in full for 30 days, then shortened to its network
@@ -128,6 +128,9 @@ pub enum Action {
     /// Revealing sensitive fields was refused by its rate limit (at most one entry per user
     /// and minute).
     SensitiveRateLimited,
+    /// An export was made (detail: what, the format, whether with the sensitive fields).
+    /// Never a value of the file.
+    DataExported,
 }
 
 impl Action {
@@ -182,6 +185,7 @@ impl Action {
             Self::ItemDisposed => "item_disposed",
             Self::ItemDisposalUndone => "item_disposal_undone",
             Self::SensitiveRateLimited => "sensitive_rate_limited",
+            Self::DataExported => "data_exported",
         }
     }
 }
