@@ -139,7 +139,8 @@ Rules:
 - Changing the Art of an item to one of another `kind` is allowed while nothing depends on the old kind (no session
   lines for leaving `shooting`, no mounts for leaving `accessory`).
 
-Built in M1.5 (`items`, `item_calibres`, the API under `/api/v1/items`; `purchase_id` comes with purchases in M1.8,
+Built in M1.5 (`items`, `item_calibres`, the API under `/api/v1/items`; the column `purchase_id` came with purchases
+in M1.8, the items API does not set it yet,
 `mounts` came with M1.7):
 - Limits: model 100 characters, description 2000, label 30, article number 100, URL 500, quantity 1 to 1 000 000,
   up to 10 calibres; serial number 100, notes 2000, lender and buyer 100, disposal remark 1000. Prices and the
@@ -233,6 +234,55 @@ purchase date, then `box_no`, then `id`.
 Invariant, checked by a test on every booking path: `rounds_remaining = rounds_initial + sum(rounds)`.
 Movements are never edited; a correction is a new movement, except those of a session, which are replaced when the
 session is edited.
+
+### 4.6 Built in M1.8
+
+Tables `ammo_types`, `ammo_box_numbers`, `purchases`, `ammo_boxes`, `ammo_movements`; the API under
+`/api/v1/ammo` (`api/ammo.rs`, `api/ammo_boxes.rs`, `db/ammo.rs`).
+
+- The database holds the ledger: one function (`ammo_box_from_ledger`) sets `rounds_remaining`, `opened_on` and
+  `emptied_on` from the movements before every write of a box, and every movement added or removed recomputes its
+  box; a value written by hand is overwritten. `check (rounds_remaining between 0 and rounds_initial)` refuses a
+  movement, or a smaller box, that would leave fewer than none or more than the box holds; a trigger refuses any
+  change of a movement. `opened_on` is the first movement's date while something is used, `emptied_on` the last
+  one's while the box is empty. All bookings in the code go through `db::ammo::book`, which locks the box and
+  refuses the same before the database does (`422 out_of_box`). A test checks the invariant for the whole database
+  after every booking path.
+- The database holds the numbering: `ammo_box_numbers` (`ammo_type_id`, `box_no`) records every number a product
+  has given, and a box refers to its record. A trigger records the number of every new box, renumbered box and box
+  that a merge moves (refused when the product gave it before, also to a box deleted for good since) and moves
+  `next_box_no` past it; `next_box_no` never goes down, and a record goes only with its product. A purchase holds
+  the rows of its products (`FOR UPDATE`, in the order of their IDs) and gives each line the next numbers in one
+  statement, so parallel purchases wait for each other and a line's numbers have no gap. A typed number that the
+  product gave already is `409 box_number_taken` with the box that has it (none if it was deleted for good).
+- Movement reasons now: `opening`, `adjustment`, `given`, `defective`, `lost`. Only `adjustment` may be positive;
+  `session` comes with its column `session_line_id` in M2.2, booked through the same `db::ammo::book`.
+- Merging products (`POST /ammo/types/{id}/merge`): only of the same calibre (`409 merge_mismatch`); refused while
+  a box of the product that goes has a number the other one gave (`409 box_number_taken`, every such number with
+  the box that has it); otherwise its boxes move (with their purchases and movements, which hang on the boxes, and
+  a new `version`), the numbers it gave stay given in the other product, its values fill gaps of the other one, and
+  it is deleted. Merging brands or calibres (`api/lists.rs`) merges the products that become equal in the same way,
+  and is refused as a whole on a collision. No audit entry, like the merges of the lists.
+- A product: description 1 to 100 characters, unique per brand and calibre by its key (`422 name: taken`); bullet
+  weight in tenths of a grain in the API (`bullet_weight_tenths_gr`, 1 to 99 999; stored as `numeric(6,1)`), bullet
+  kind 50, article number 100, URL 500. `reusable` defaults to the category's. A product can be deleted only while
+  it has no box, also none in the trash (`409 in_use`). A purchase sets the product's rounds per box, box price
+  (the first box's, when known), vendor, article number and link for the next one, with a new `version`.
+- A purchase: date (today if not named), vendor, shipping, remark (1000), 1 to 20 lines, 1 to 1000 boxes in all.
+  A line: product, number of boxes, rounds per box (1 to 1 000 000), price per box, per round (thousandths of a
+  franc) or for all boxes, or unknown; lot number, article number and link (the product's when not named) and
+  remark for its boxes. The answer is the result screen: the purchase with its boxes and numbers.
+- Boxes: number 1 to 999 999, remark 1000; the number, size, price and texts are changed with the `version`; the
+  size not below what is used. The list is oldest first (per product open before sealed, then purchase date, then
+  number; empty boxes last) and shows boxes with rounds left unless asked (`state=empty|all`). Trash as for items:
+  `DELETE`, `POST …/restore` within 30 days, deleted for good (with its movements; its number stays given, and a
+  purchase left without boxes and items goes) the next time a box goes to the trash.
+- Stock count (`POST /ammo/types/{id}/stock-count`): per box what the page showed and what was counted; one
+  `adjustment` per box that differs, all or nothing; `409 stock_changed` when a box changed since.
+- Stock: per product in `GET /ammo/types` (rounds, boxes with rounds left, open ones), per box in `GET /ammo/boxes`,
+  per calibre in `GET /ammo/stock` (rounds, boxes, value with `calc::cost_of_rounds` from 0, boxes without price,
+  low stock).
+- `items.purchase_id` exists (a foreign key to `purchases`); the items API does not set it yet.
 
 ## 5. Sessions
 

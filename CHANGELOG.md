@@ -12,6 +12,13 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Ammunition API (no pages yet): products (brand, calibre, description, bullet weight and kind, values for the next
+  purchase); a purchase of N boxes per product in one step, with consecutive inventory numbers per product, also when
+  two devices save at once; the price per box, per round or for all boxes, or unknown; boxes with their numbers
+  (editable, never given twice within a product, also after a box is deleted), oldest first; booking rounds out
+  (used before, given away or sold, defective, lost) and the stock count, all as movements of a ledger that the
+  database keeps within the box; the stock per calibre, product and box with value and low stock; merging a product
+  spelled twice (refused while box numbers collide); the trash for boxes.
 - Accessories on weapons: assign an accessory to a weapon, move it to another one or remove it, from both pages,
   with the date; the section "Zubehör" of a weapon with the value as configured; a new accessory directly from the
   weapon; "Assigned to" when an accessory is recorded; the open task "Zubehör zuordnen" on the inventory list;

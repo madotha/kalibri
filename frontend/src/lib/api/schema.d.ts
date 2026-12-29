@@ -302,6 +302,226 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ammo/boxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /ammo/boxes`: the boxes, oldest first. */
+        get: operations["list_ammo_boxes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/boxes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_ammo_box"];
+        /**
+         * `PUT /ammo/boxes/{id}`: changes the box: its number (one the product never gave; a number
+         *     at or past the product's next one moves that past it), its size, price and texts. The
+         *     remaining rounds follow from the ledger.
+         */
+        put: operations["update_ammo_box"];
+        post?: never;
+        /**
+         * `DELETE /ammo/boxes/{id}`: to the trash (for mistakes; rounds that left are booked out).
+         *     Restorable for 30 days, then deleted for good with its movements; its number stays given.
+         */
+        delete: operations["trash_ammo_box"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/boxes/{id}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /ammo/boxes/{id}/movements`: books rounds out of the box (`opening`, `given`,
+         *     `defective`, `lost`) or corrects it (`adjustment`). Movements are never changed; a mistake
+         *     is corrected by another one.
+         */
+        post: operations["book_ammo_movement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/boxes/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /ammo/boxes/{id}/restore`: back from the trash, with its number and movements. */
+        post: operations["restore_ammo_box"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /ammo/purchases`: N boxes per product in one transaction, each line with the next
+         *     numbers of its product ("#65 bis #74"). The product's values for the next purchase take
+         *     those of this one.
+         */
+        post: operations["create_purchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/purchases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_purchase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /ammo/stock`: the stock per calibre. Per product it is part of `GET /ammo/types`, per
+         *     box of `GET /ammo/boxes`.
+         */
+        get: operations["get_ammo_stock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /ammo/types`: every product with its stock, hidden ones too, by calibre, brand and
+         *     description.
+         */
+        get: operations["list_ammo_types"];
+        put?: never;
+        /** `POST /ammo/types`: a new product. Its first box gets #1. */
+        post: operations["create_ammo_type"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_ammo_type"];
+        /** `PUT /ammo/types/{id}`: changes the product. Its boxes and their numbers stay. */
+        put: operations["update_ammo_type"];
+        post?: never;
+        /**
+         * `DELETE /ammo/types/{id}`: only a product without boxes (also none in the trash); one that
+         *     is no longer bought is hidden instead.
+         */
+        delete: operations["delete_ammo_type"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/types/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /ammo/types/{id}/merge`: the same product spelled twice. `{id}` goes; its boxes, with
+         *     their numbers, purchases and movements, belong to `into_id` afterwards.
+         */
+        post: operations["merge_ammo_type"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ammo/types/{id}/stock-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /ammo/types/{id}/stock-count`: the stock count of a product (Inventur). Every box
+         *     named whose count differs from what the page showed gets one `adjustment`, all in one
+         *     transaction; refused as a whole when a box changed since the page showed it.
+         */
+        post: operations["count_ammo_stock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1358,10 +1578,215 @@ export interface components {
             totp_enabled: boolean;
             username: string;
         };
+        /** @description A box as lists and details show it. */
+        AmmoBox: {
+            /** Format: uuid */
+            ammo_type_id: string;
+            article_no?: string | null;
+            /**
+             * Format: int32
+             * @description The inventory number, unique per product ("#64").
+             */
+            box_no: number;
+            /**
+             * Format: uuid
+             * @description The product's calibre, for the stock per calibre.
+             */
+            calibre_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            emptied_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            lot_no?: string | null;
+            note?: string | null;
+            /** Format: date */
+            opened_on?: string | null;
+            /**
+             * Format: int64
+             * @description In thousandths of a franc, never stored (`calc::price_per_round`).
+             */
+            price_per_round?: number | null;
+            /**
+             * Format: int64
+             * @description `null`: unknown.
+             */
+            price_rappen?: number | null;
+            /** Format: date */
+            purchase_date: string;
+            /** Format: uuid */
+            purchase_id: string;
+            /**
+             * Format: int32
+             * @description Stück.
+             */
+            rounds_initial: number;
+            /** Format: int32 */
+            rounds_remaining: number;
+            /**
+             * Format: int32
+             * @description Verschleiss: `rounds_initial - rounds_remaining`.
+             */
+            rounds_used: number;
+            state: components["schemas"]["BoxState"];
+            /** Format: date-time */
+            updated_at: string;
+            url?: string | null;
+            /** Format: uuid */
+            vendor_id?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        AmmoStock: {
+            /** @description Calibres with stock or with a threshold, in the order of the list of calibres. */
+            calibres: components["schemas"]["CalibreStock"][];
+        };
+        /**
+         * @description A product (Munitionssorte) with its stock: brand, calibre and description, the number its
+         *     next box gets, and the values that pre-fill the next purchase.
+         */
+        AmmoType: {
+            article_no?: string | null;
+            /**
+             * Format: int64
+             * @description Boxes with rounds left.
+             */
+            boxes: number;
+            /** @description FMJ, HP, slug, shot size. */
+            bullet_kind?: string | null;
+            /**
+             * Format: int32
+             * @description Tenths of a grain (124.0 gr is 1240).
+             */
+            bullet_weight_tenths_gr?: number | null;
+            /** Format: uuid */
+            calibre_id: string;
+            /**
+             * Format: uuid
+             * @description A category of scope `ammo`.
+             */
+            category_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            default_price_rappen?: number | null;
+            /** Format: int32 */
+            default_rounds?: number | null;
+            /** Format: uuid */
+            default_vendor_id?: string | null;
+            /** @description No longer bought: hidden from the purchase picker. */
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The brand.
+             */
+            manufacturer_id: string;
+            /** @description The description, e.g. "Range & Training VM 124 gr". */
+            name: string;
+            /**
+             * Format: int32
+             * @description The number the next box of this product gets.
+             */
+            next_box_no: number;
+            /**
+             * Format: int64
+             * @description Of them, started ones.
+             */
+            open_boxes: number;
+            reusable: boolean;
+            /**
+             * Format: int64
+             * @description Rounds in the boxes of this product.
+             */
+            rounds: number;
+            /** Format: date-time */
+            updated_at: string;
+            url?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @description A new product (`POST`), or the whole product (`PUT`, with `version`). */
+        AmmoTypeInput: {
+            article_no?: string | null;
+            bullet_kind?: string | null;
+            /**
+             * Format: int32
+             * @description Tenths of a grain, 1 to 99 999.
+             */
+            bullet_weight_tenths_gr?: number | null;
+            /** Format: uuid */
+            calibre_id: string;
+            /**
+             * Format: uuid
+             * @description A category of scope `ammo`.
+             */
+            category_id: string;
+            /** Format: int64 */
+            default_price_rappen?: number | null;
+            /**
+             * Format: int32
+             * @description Pre-fills rounds per box of the next purchase.
+             */
+            default_rounds?: number | null;
+            /** Format: uuid */
+            default_vendor_id?: string | null;
+            hidden?: boolean;
+            /**
+             * Format: uuid
+             * @description The brand.
+             */
+            manufacturer_id: string;
+            /** @description The description; unique per brand and calibre (compared by its key). */
+            name: string;
+            /** @description The category's if not named (bolts and arrows are). */
+            reusable?: boolean | null;
+            /** @description `http` or `https` only. */
+            url?: string | null;
+            /**
+             * Format: int32
+             * @description Required for an update (the version that was read); not for a new product.
+             */
+            version?: number | null;
+        };
         /** @description Where to send the browser: the provider's sign-in page. */
         AuthorizationRedirect: {
             authorization_url: string;
         };
+        /** @description A box with its ledger. */
+        BoxDetail: {
+            box: components["schemas"]["AmmoBox"];
+            /** @description In the order of their dates. */
+            movements: components["schemas"]["Movement"][];
+        };
+        /** @description The whole box as it can be changed, with the `version` that was read. */
+        BoxInput: {
+            article_no?: string | null;
+            /**
+             * Format: int32
+             * @description The number written on the box: one the product never gave, or the box's own.
+             */
+            box_no: number;
+            lot_no?: string | null;
+            note?: string | null;
+            /** Format: int64 */
+            price_rappen?: number | null;
+            /**
+             * Format: int32
+             * @description Rounds in the full box; not fewer than are used.
+             */
+            rounds_initial: number;
+            url?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /**
+         * @description `sealed` (nothing used), `open`, `empty`.
+         * @enum {string}
+         */
+        BoxState: "sealed" | "open" | "empty";
         Calibre: {
             /** @description Calibres that this chamber also takes. */
             accepts: string[];
@@ -1379,6 +1804,41 @@ export interface components {
             note?: string | null;
             /** Format: int32 */
             version: number;
+        };
+        /** @description The stock of one calibre (`concept/data-model.md` 7.4). */
+        CalibreStock: {
+            /**
+             * Format: int64
+             * @description Boxes with rounds left.
+             */
+            boxes: number;
+            /**
+             * Format: int64
+             * @description Boxes with rounds left and without a price: not in the value.
+             */
+            boxes_without_price: number;
+            /** Format: uuid */
+            calibre_id: string;
+            /** @description Fewer rounds than the threshold. */
+            low: boolean;
+            /**
+             * Format: int32
+             * @description The calibre's threshold, if set.
+             */
+            low_stock_rounds?: number | null;
+            /** Format: int64 */
+            open_boxes: number;
+            /**
+             * Format: int64
+             * @description Rounds left in all boxes of all products of the calibre.
+             */
+            rounds: number;
+            /**
+             * Format: int64
+             * @description The cost of the rounds left, box by box (`calc::cost_of_rounds` from 0), of the boxes
+             *     with a price.
+             */
+            value_rappen: number;
         };
         /** @description The Art of an item or of ammunition. */
         Category: {
@@ -1418,6 +1878,18 @@ export interface components {
         ColorMode: "system" | "light" | "dark";
         /** @enum {string} */
         Condition: "new" | "used";
+        /** @description One box of a stock count: what the page showed and what is really in it. */
+        CountedBox: {
+            /** Format: uuid */
+            box_id: string;
+            /** Format: int32 */
+            counted: number;
+            /**
+             * Format: int32
+             * @description `rounds_remaining` as the page showed it.
+             */
+            rounds_before: number;
+        };
         CreateInvitation: {
             /**
              * @description Who it is for (1 to 100 characters, no control characters), so the
@@ -1769,6 +2241,31 @@ export interface components {
              */
             without_paid_price: number;
         };
+        /**
+         * @description The price of a line, in one of three forms; the box prices follow from it
+         *     (`concept/data-model.md` 7.1). Left out or `null`: unknown.
+         */
+        LinePrice: {
+            /**
+             * Format: int64
+             * @description Rappen per box.
+             */
+            per_box: number;
+        } | {
+            /**
+             * Format: int64
+             * @description Thousandths of a franc per round; each box costs that times its rounds, rounded to
+             *     Rappen.
+             */
+            per_round: number;
+        } | {
+            /**
+             * Format: int64
+             * @description Rappen for all boxes of the line, split over them by largest remainder in the order of
+             *     their numbers (the earlier ones get the Rappen left over).
+             */
+            total: number;
+        };
         /** @description One of the user's linked identities. */
         LinkedIdentity: {
             /**
@@ -1877,6 +2374,43 @@ export interface components {
              */
             on?: string | null;
         };
+        /** @description One entry of a box's ledger. */
+        Movement: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            reason: components["schemas"]["MovementReason"];
+            /**
+             * Format: int32
+             * @description Signed: negative takes rounds out, positive puts them back.
+             */
+            rounds: number;
+        };
+        /** @description Rounds out of a box (or, for a stock count, back in). */
+        MovementInput: {
+            /**
+             * Format: date
+             * @description Today if not named.
+             */
+            date?: string | null;
+            note?: string | null;
+            reason: components["schemas"]["MovementReason"];
+            /**
+             * Format: int32
+             * @description Signed: negative takes rounds out; only `adjustment` may be positive. Never 0.
+             */
+            rounds: number;
+        };
+        /**
+         * @description Why rounds left a box or came back (`concept/data-model.md` 4.5). `session` comes with
+         *     sessions (M2.2), booked through [`book`] as well, with its session line.
+         * @enum {string}
+         */
+        MovementReason: "opening" | "adjustment" | "given" | "defective" | "lost";
         NewCalibre: {
             accepts?: string[];
             aliases?: string[];
@@ -1965,9 +2499,76 @@ export interface components {
             request_id?: string | null;
             /** Format: int32 */
             status: number;
+            /** @description Only for `box_number_taken`: the numbers, each with the box that has it. */
+            taken?: components["schemas"]["TakenNumber"][] | null;
             title: string;
             /** @description Always `about:blank`. */
             type: string;
+        };
+        /** @description A purchase as its result screen shows it. */
+        Purchase: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            /** Format: int64 */
+            shipping_rappen?: number | null;
+            /** Format: uuid */
+            vendor_id?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @description A purchase with its boxes: the result screen, which shows the numbers to write on them. */
+        PurchaseDetail: {
+            /** @description Its boxes by product and number, also empty ones. */
+            boxes: components["schemas"]["AmmoBox"][];
+            /**
+             * Format: int64
+             * @description Sum of the box prices that are known.
+             */
+            boxes_rappen: number;
+            /** Format: int64 */
+            boxes_without_price: number;
+            purchase: components["schemas"]["Purchase"];
+        };
+        PurchaseInput: {
+            /**
+             * Format: date
+             * @description Today if not named.
+             */
+            date?: string | null;
+            /** @description 1 to 20; the boxes are numbered line by line. */
+            lines: components["schemas"]["PurchaseLine"][];
+            note?: string | null;
+            /** Format: int64 */
+            shipping_rappen?: number | null;
+            /** Format: uuid */
+            vendor_id?: string | null;
+        };
+        /** @description One product of a purchase: N identical boxes. */
+        PurchaseLine: {
+            /** Format: uuid */
+            ammo_type_id: string;
+            /** @description The product's if not named. */
+            article_no?: string | null;
+            /**
+             * Format: int32
+             * @description How many boxes, 1 to 1000.
+             */
+            boxes: number;
+            lot_no?: string | null;
+            note?: string | null;
+            price?: components["schemas"]["LinePrice"] | null;
+            /**
+             * Format: int32
+             * @description Rounds in a full box.
+             */
+            rounds_per_box: number;
+            /** @description The product's if not named. */
+            url?: string | null;
         };
         /** @description The recovery codes, shown once. */
         RecoveryCodes: {
@@ -2118,6 +2719,21 @@ export interface components {
             code?: string | null;
             password: string;
         };
+        /** @description A stock count (Inventur) of one product: one `adjustment` per box that differs. */
+        StockCountInput: {
+            boxes: components["schemas"]["CountedBox"][];
+            /**
+             * Format: date
+             * @description Today if not named.
+             */
+            date?: string | null;
+            note?: string | null;
+        };
+        /**
+         * @description Which boxes `GET /ammo/boxes` shows.
+         * @enum {string}
+         */
+        StockFilter: "stock" | "empty" | "all";
         /** @description The Unterklasse. */
         Subcategory: {
             /** Format: uuid */
@@ -2128,6 +2744,17 @@ export interface components {
             name: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @description A box number that a product has given already (`box_number_taken`). */
+        TakenNumber: {
+            /**
+             * Format: uuid
+             * @description The box of the product that has the number now; `null` when that box was deleted for
+             *     good (a number is never given twice).
+             */
+            box_id?: string | null;
+            /** Format: int32 */
+            box_no: number;
         };
         /**
          * @description A code from the authenticator app (6 digits) or one of the recovery codes.
@@ -3094,6 +3721,767 @@ export interface operations {
             };
             /** @description `own_account`: use Mehr → Sicherheit for your own second factor; `target_is_admin`: remove the admin role first */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_ammo_boxes: {
+        parameters: {
+            query?: {
+                ammo_type_id?: string;
+                calibre_id?: string;
+                purchase_id?: string;
+                /** @description `stock` if not named. */
+                state?: components["schemas"]["StockFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Boxes per product (calibre, brand, description), open ones before sealed ones, then by purchase date and number; empty ones last */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmmoBox"][];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `query`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_ammo_box: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Box ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The box with its movements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoxDetail"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also in the trash) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_ammo_box: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Box ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoxInput"];
+            };
+        };
+        responses: {
+            /** @description The box with its movements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoxDetail"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `box_number_taken`: the product gave the number before, with the box that has it in `taken`; `version_conflict`, with the box as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `box_no`, `price_rappen`, `url`: `invalid`; `rounds_initial`: `invalid` (fewer than are used, or outside 1 to 1 000 000); any text: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trash_ammo_box: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Box ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In the trash */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also when it is in the trash already) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    book_ammo_movement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Box ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MovementInput"];
+            };
+        };
+        responses: {
+            /** @description The box with its movements */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoxDetail"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also in the trash) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `rounds`: `invalid` (0, too large, or positive for another reason than `adjustment`), `out_of_box` (the box would hold fewer than none or more than its size); `note`: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restore_ammo_box: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Box ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The box with its movements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoxDetail"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: not in the trash (or longer than 30 days) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_purchase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseInput"];
+            };
+        };
+        responses: {
+            /** @description The purchase with its boxes and their numbers */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: a product or vendor that is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `lines`: `required`, `too_long` (more than 20), `too_many_boxes` (more than 1000); `lines[i].boxes`, `lines[i].rounds_per_box`, `lines[i].price` (outside the bounds of the calculation), `lines[i].url`, `shipping_rappen`: `invalid`; any text: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_purchase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Purchase ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The purchase with its boxes (not those in the trash) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_ammo_stock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stock per calibre */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmmoStock"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_ammo_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The products with the rounds and boxes left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmmoType"][];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_ammo_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AmmoTypeInput"];
+            };
+        };
+        responses: {
+            /** @description The new product */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmmoType"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: a category, calibre, brand or vendor that is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `taken` (this brand and calibre have it); any text: `too_long`, `invalid`; `category_id` (not of ammunition), `url`, amounts, `default_rounds`, `bullet_weight_tenths_gr`, `version`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_ammo_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Product ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The product with its stock */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmmoType"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_ammo_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Product ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AmmoTypeInput"];
+            };
+        };
+        responses: {
+            /** @description The product */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmmoType"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: the product, or a list entry named, is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the product as it is (a purchase also changes the values for the next one) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description As for a new product; `version`: `required` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_ammo_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Product ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `in_use`: it has boxes; merge or hide it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    merge_ammo_type: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The product that goes */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeEntry"];
+            };
+        };
+        responses: {
+            /** @description The product that stays */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmmoType"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: either product is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `box_number_taken`: boxes whose numbers the other product gave, in `taken` (renumber them first); `merge_mismatch`: another calibre */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `into_id`: `invalid` (the product itself) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    count_ammo_stock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Product ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountInput"];
+            };
+        };
+        responses: {
+            /** @description The boxes named, as they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AmmoBox"][];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: the product, or a box that is not one of its live boxes */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `stock_changed`: a box holds another count than `rounds_before` by now; nothing was booked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `boxes`: `required`, `invalid` (a box twice); `boxes[i].counted`: `out_of_box` (below 0 or above its size); `note`: `too_long`, `invalid` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4713,7 +6101,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `merge_mismatch`: categories of another scope or kind, subcategories of another category */
+            /** @description `merge_mismatch`: categories of another scope or kind, subcategories of another category; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`) */
             409: {
                 headers: {
                     [name: string]: unknown;

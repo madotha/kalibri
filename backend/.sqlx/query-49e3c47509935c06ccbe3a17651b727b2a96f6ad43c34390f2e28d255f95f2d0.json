@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ammo_box_numbers (inventory_id, ammo_type_id, box_no)\n         SELECT inventory_id, $2, box_no FROM ammo_box_numbers WHERE ammo_type_id = $1\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "49e3c47509935c06ccbe3a17651b727b2a96f6ad43c34390f2e28d255f95f2d0"
+}

@@ -13,6 +13,7 @@ use sqlx::{
 
 use crate::config::Config;
 
+pub mod ammo;
 pub mod audit;
 pub mod instance;
 pub mod inventories;

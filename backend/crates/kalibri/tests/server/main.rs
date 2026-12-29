@@ -4,6 +4,7 @@
 mod access;
 mod admin_cli;
 mod admin_users;
+mod ammo;
 mod common;
 mod config_exit;
 mod database;

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ammo_types SET default_rounds = $3,\n                    default_price_rappen = coalesce($4, default_price_rappen),\n                    default_vendor_id = coalesce($5, default_vendor_id),\n                    article_no = coalesce($6, article_no), url = coalesce($7, url),\n                    version = version + 1, updated_at = now()\n             WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "113358e8d73aef5e06755101f127d3a2b6c32a7f6f2880557c0ff1d34e1da486"
+}

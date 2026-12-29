@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.box_no, b.id AS \"box_id?\" FROM ammo_box_numbers n\n           LEFT JOIN ammo_boxes b ON b.ammo_type_id = n.ammo_type_id AND b.box_no = n.box_no\n           WHERE n.ammo_type_id = $1 AND n.box_no = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "box_no",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_box_numbers",
+            "name": "box_no"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "box_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "b8cbdce48041c7fba86e4f23668852af3168c3bb05d7f55800e74ce03987ed6b"
+}

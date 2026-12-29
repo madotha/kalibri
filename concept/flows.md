@@ -43,6 +43,12 @@ Edge cases:
 - A box bought used or partly empty: `rounds_initial` is what the full box holds, step 7 books what is missing.
 - Bolts and arrows: the same flow; a "box" is the pack as bought.
 
+The API (M1.8): `POST /api/v1/ammo/purchases` saves step 6 and answers the result screen (the purchase with its
+boxes and numbers, also `GET /api/v1/ammo/purchases/{id}`); step 7 is `PUT /api/v1/ammo/boxes/{id}` (the number) and
+an `opening` movement (`POST /api/v1/ammo/boxes/{id}/movements`). "Weiteres Produkt" is another line; two lines of
+the same product get consecutive numbers one after the other. "Total für alle" is split over the boxes by largest
+remainder, the earlier numbers first.
+
 ## 3. Logging a session
 
 Covers R-11 to R-14, R-27 to R-31, R-52, R-54.
@@ -196,6 +202,10 @@ Munition → a product → "Inventur": the boxes with their remaining rounds as 
 really in them; "Speichern" books one adjustment per changed box with the reason "Inventur". A box can also be
 booked out alone: "verschenkt/verkauft", "defekt", "verloren".
 
+The API (M1.8): `POST /api/v1/ammo/types/{id}/stock-count` with each box's count as shown and as counted: all
+adjustments or none, `409 stock_changed` when a box changed since the page was loaded. Booking out alone is a
+movement `given`, `defective` or `lost`.
+
 ## 6. Import of the existing file (R-39)
 
 Desktop flow. Step-up sign-in first, because it writes a lot at once. The real file (a few dozen items, a few hundred boxes and
@@ -218,7 +228,8 @@ Rules per sheet:
 | Sheet | Rule |
 |---|---|
 | Inventar | One item per row. Empty serial number, price, link: stay empty. A date in the future gives a warning, not an error. Accessories are imported as items and are not assigned to a weapon (the sheet does not say to which); they show as the open task "Zubehör zuordnen" |
-| Munition | One box per row; the product comes from step 5. `InvNr` is kept as it is, although the old numbers were counted per brand and calibre; rows without a number get the next free numbers of their product in the order of purchase date, then row. Afterwards each product continues after its own highest number. Verschleiss becomes one `opening` movement. A price of "-" or empty is "unknown"; a price per piece without total is multiplied by Stück |
+| Munition | One box per row; the product comes from step 5. `InvNr` is kept as it is, although the old numbers were counted per brand and calibre; rows without a number get the next free numbers of their product in the order of purchase date, then row. Afterwards each product continues after its own highest number. (The database records every number a product has given and keeps
+`next_box_no` past it, M1.8: boxes written with their sheet numbers need no step of their own for that.) Verschleiss becomes one `opening` movement. A price of "-" or empty is "unknown"; a price per piece without total is multiplied by Stück |
 | Schiessdaten | Rows with the same date, Ort and Anlage become one session. The weapon is matched by manufacturer, model and serial number: found, or the user chooses per distinct weapon "anlegen" (a new item marked "zu ergänzen"), "als Leihwaffe anlegen", "zuordnen" or "als Fremdwaffe". The ammunition is matched to a product, else kept as foreign ammunition text. **These lines do not book stock** (`books_stock = false`): the Munition sheet already holds the used rounds per box |
 | Any | Text that starts like a formula is imported as text. A file with more than 20 000 rows or 10 MB is refused |
 

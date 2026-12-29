@@ -18,6 +18,15 @@ tokio::task_local! {
     pub static REQUEST_ID: String;
 }
 
+/// A box number that a product has given already (`box_number_taken`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, utoipa::ToSchema)]
+pub struct TakenNumber {
+    pub box_no: i32,
+    /// The box of the product that has the number now; `null` when that box was deleted for
+    /// good (a number is never given twice).
+    pub box_id: Option<uuid::Uuid>,
+}
+
 /// A rejected field in a validation error.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, utoipa::ToSchema)]
 pub struct FieldError {
@@ -74,6 +83,9 @@ pub enum ApiError {
     /// answer carries the current row, so the client can show both.
     #[error("version conflict")]
     VersionConflict(Box<serde_json::Value>),
+    /// Box numbers the product has given already, each with the box that has it.
+    #[error("box number taken")]
+    BoxNumberTaken(Vec<TakenNumber>),
     #[error("not found")]
     NotFound,
     /// The invitation token leads to no open invitation (wrong, used, revoked,
@@ -142,6 +154,7 @@ impl ApiError {
             | Self::PasswordLoginDisabled => StatusCode::FORBIDDEN,
             Self::Conflict(_)
             | Self::VersionConflict(_)
+            | Self::BoxNumberTaken(_)
             | Self::UsersWithoutSingleSignOn { .. } => StatusCode::CONFLICT,
             Self::NotFound | Self::InvitationInvalid => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -172,6 +185,7 @@ impl ApiError {
             Self::UsersWithoutSingleSignOn { .. } => "users_without_single_sign_on",
             Self::CrossSite => "cross_site",
             Self::VersionConflict(_) => "version_conflict",
+            Self::BoxNumberTaken(_) => "box_number_taken",
             Self::NotFound => "not_found",
             Self::InvitationInvalid => "invitation_invalid",
             Self::MethodNotAllowed => "method_not_allowed",
@@ -216,6 +230,8 @@ pub struct ProblemDoc {
     /// Only for `users_without_single_sign_on`: how many enabled users who are
     /// no admin have no linked identity.
     affected_users: Option<i64>,
+    /// Only for `box_number_taken`: the numbers, each with the box that has it.
+    taken: Option<Vec<TakenNumber>>,
     /// Only for `internal`: quote it when reporting the problem.
     request_id: Option<String>,
 }
@@ -233,6 +249,8 @@ struct Problem<'a> {
     current: Option<&'a serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     affected_users: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taken: Option<&'a [TakenNumber]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<String>,
 }
@@ -259,6 +277,10 @@ impl IntoResponse for ApiError {
             },
             affected_users: match &self {
                 Self::UsersWithoutSingleSignOn { count } => Some(*count),
+                _ => None,
+            },
+            taken: match &self {
+                Self::BoxNumberTaken(taken) => Some(taken),
                 _ => None,
             },
             request_id: matches!(self, Self::Internal(_))
@@ -300,6 +322,7 @@ mod tests {
             ApiError::CrossSite,
             ApiError::Conflict("number_taken"),
             ApiError::VersionConflict(Box::default()),
+            ApiError::BoxNumberTaken(vec![]),
             ApiError::NotFound,
             ApiError::InvitationInvalid,
             ApiError::MethodNotAllowed,
@@ -333,6 +356,7 @@ mod tests {
                 "cross_site",
                 "number_taken",
                 "version_conflict",
+                "box_number_taken",
                 "not_found",
                 "invitation_invalid",
                 "method_not_allowed",

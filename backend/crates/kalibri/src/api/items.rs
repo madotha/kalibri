@@ -219,17 +219,18 @@ impl std::fmt::Debug for ItemSensitive {
     }
 }
 
-/// Collects every rejected field, so a form shows all at once. Never echoes a value.
+/// Collects every rejected field, so a form shows all at once. Never echoes a value. Also used
+/// by the ammunition routes.
 #[derive(Default)]
-struct Check(Vec<FieldError>);
+pub(crate) struct Check(Vec<FieldError>);
 
 impl Check {
-    fn reject(&mut self, field: &str, code: &str) {
+    pub(crate) fn reject(&mut self, field: &str, code: &str) {
         self.0.push(FieldError::new(field, code));
     }
 
     /// `\r\n` as `\n`, trimmed; `None` when blank.
-    fn clean(value: &str) -> Option<String> {
+    pub(crate) fn clean(value: &str) -> Option<String> {
         let text = value.replace("\r\n", "\n");
         let text = text.trim();
         (!text.is_empty()).then(|| text.to_owned())
@@ -237,7 +238,7 @@ impl Check {
 
     /// Up to `max` characters, without control or invisible characters (line breaks only
     /// where `lines`).
-    fn fits(&mut self, field: &str, text: &str, max: usize, lines: bool) {
+    pub(crate) fn fits(&mut self, field: &str, text: &str, max: usize, lines: bool) {
         if text.chars().count() > max {
             self.reject(field, "too_long");
         } else if text
@@ -248,7 +249,7 @@ impl Check {
         }
     }
 
-    fn text(
+    pub(crate) fn text(
         &mut self,
         field: &str,
         value: Option<&str>,
@@ -260,7 +261,7 @@ impl Check {
         Some(text)
     }
 
-    fn required(&mut self, field: &str, value: &str, max: usize) -> String {
+    pub(crate) fn required(&mut self, field: &str, value: &str, max: usize) -> String {
         let text = self.text(field, Some(value), max, false);
         if text.is_none() {
             self.reject(field, "required");
@@ -280,7 +281,7 @@ impl Check {
         Change::Set(text)
     }
 
-    fn amount(&mut self, field: &str, value: Option<i64>) -> Option<i64> {
+    pub(crate) fn amount(&mut self, field: &str, value: Option<i64>) -> Option<i64> {
         if value.is_some_and(|v| !(0..=kalibri_calc::MAX_RAPPEN).contains(&v)) {
             self.reject(field, "invalid");
         }
@@ -288,7 +289,7 @@ impl Check {
     }
 
     /// `http` or `https` only, so that nothing else is ever opened on a tap.
-    fn url(&mut self, field: &str, value: Option<&str>) -> Option<String> {
+    pub(crate) fn url(&mut self, field: &str, value: Option<&str>) -> Option<String> {
         let url = self.text(field, value, URL_MAX, false)?;
         let lower = url.to_ascii_lowercase();
         let rest = lower
@@ -300,7 +301,7 @@ impl Check {
         Some(url)
     }
 
-    fn done(self) -> Result<(), ApiError> {
+    pub(crate) fn done(self) -> Result<(), ApiError> {
         if self.0.is_empty() {
             Ok(())
         } else {

@@ -500,6 +500,18 @@ Decided in M1.7 (accessories on weapons):
   (class A, bound to their row). Assigning and removing are ordinary edits and are not audited; each item disposed
   of is.
 
+Decided in M1.8 (ammunition API):
+
+- Classes (new tables `ammo_types`, `ammo_box_numbers`, `purchases`, `ammo_boxes`, `ammo_movements`, and
+  `items.purchase_id`): the product's category, calibre, brand, `name`, `name_key`, bullet weight and kind, the
+  default rounds, price and vendor, `article_no`, `url`, `reusable`; the purchase's `date`, `vendor_id`,
+  `shipping_rappen` and `note`; the box's number, purchase, rounds, price, `lot_no`, `article_no`, `url`, `note`,
+  `opened_on`, `emptied_on`; the movement's `rounds`, `reason`, `date` and `note`; the given numbers and
+  `items.purchase_id` are **B** (they say what is owned, how much and where it was bought). IDs, `inventory_id`,
+  `next_box_no`, `hidden`, `deleted_at`, `version` and the timestamps are **C**. No class A: none of these
+  identifies a weapon, and a lot number is printed on many boxes alike.
+- Bookings, purchases and merges are ordinary edits and are not audited (as items and lists).
+
 ### 4.4 Instance settings
 
 The account system comes from Gefuel and stays as it is (one user is the normal case; more accounts are not

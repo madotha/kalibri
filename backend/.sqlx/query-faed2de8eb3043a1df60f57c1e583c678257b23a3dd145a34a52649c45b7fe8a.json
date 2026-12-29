@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ammo_types SET\n                manufacturer_id = CASE WHEN $3 THEN $2 ELSE manufacturer_id END,\n                calibre_id = CASE WHEN $3 THEN calibre_id ELSE $2 END,\n                version = version + 1\n         WHERE inventory_id = $4\n           AND CASE WHEN $3 THEN manufacturer_id ELSE calibre_id END = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "faed2de8eb3043a1df60f57c1e583c678257b23a3dd145a34a52649c45b7fe8a"
+}

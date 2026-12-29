@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM ammo_types\n                WHERE inventory_id = $1 AND manufacturer_id = $2 AND calibre_id = $3\n                  AND name_key = $4 AND id IS DISTINCT FROM $5) AS \"taken!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fcbec4e6cebefd25b2b39db6e3649f884d44419e71b3da6a86e12aa169ba9c2f"
+}

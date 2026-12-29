@@ -617,6 +617,11 @@ async fn every_reference_to_a_list_is_known_to_the_merge(pool: PgPool) {
     assert_eq!(
         references,
         [
+            // Products of ammunition (M1.8): brand and calibre merges can make two one.
+            ("ammo_types", "calibres", "a"),
+            ("ammo_types", "categories", "a"),
+            ("ammo_types", "manufacturers", "a"),
+            ("ammo_types", "vendors", "a"),
             // Part of the calibre ('c'), or in use ('a', no action).
             ("calibre_accepts", "calibres", "a"),
             ("calibre_accepts", "calibres", "c"),
@@ -628,6 +633,7 @@ async fn every_reference_to_a_list_is_known_to_the_merge(pool: PgPool) {
             ("items", "subcategories", "a"),
             ("items", "subcategories", "a"),
             ("items", "vendors", "a"),
+            ("purchases", "vendors", "a"),
             ("subcategories", "categories", "a"),
         ]
     );
@@ -665,6 +671,49 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         .send(&app)
         .await
         .assert(StatusCode::CREATED);
+    // Ammunition with a box and a movement goes along too.
+    let brand = create(
+        &app,
+        &alice,
+        "manufacturers",
+        json!({ "name": "Demo Munition" }),
+    )
+    .await["id"]
+        .clone();
+    let ammo_category = hers["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["scope"] == "ammo")
+        .unwrap();
+    let product = request(Method::POST, "/api/v1/ammo/types")
+        .token(&alice.token)
+        .json(
+            &json!({ "category_id": ammo_category["id"], "calibre_id": calibre,
+                       "manufacturer_id": brand, "name": "Demo" }),
+        )
+        .send(&app)
+        .await;
+    product.assert(StatusCode::CREATED);
+    let purchase = request(Method::POST, "/api/v1/ammo/purchases")
+        .token(&alice.token)
+        .json(
+            &json!({ "lines": [{ "ammo_type_id": product.json["id"], "boxes": 2,
+                                   "rounds_per_box": 20 }] }),
+        )
+        .send(&app)
+        .await;
+    purchase.assert(StatusCode::CREATED);
+    let box_id = purchase.json["boxes"][0]["id"].as_str().unwrap();
+    request(
+        Method::POST,
+        &format!("/api/v1/ammo/boxes/{box_id}/movements"),
+    )
+    .token(&alice.token)
+    .json(&json!({ "reason": "lost", "rounds": -20 }))
+    .send(&app)
+    .await
+    .assert(StatusCode::CREATED);
     sqlx::query("DELETE FROM inventories WHERE id = $1")
         .bind(alice.inventory)
         .execute(&pool)
@@ -679,6 +728,11 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         "items",
         "item_calibres",
         "mounts",
+        "ammo_types",
+        "ammo_box_numbers",
+        "purchases",
+        "ammo_boxes",
+        "ammo_movements",
     ] {
         let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE inventory_id = $1"

@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, rounds, reason AS \"reason: MovementReason\", date, note, created_at\n           FROM ammo_movements WHERE box_id = $1 AND inventory_id = $2\n           ORDER BY date, created_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rounds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "rounds"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reason: MovementReason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "date"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "5e8be7310f6adac31e2b5c8be97016cb3364e4c2976b3d9598fd44a3e5442547"
+}

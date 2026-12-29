@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ammo_types (inventory_id, category_id, calibre_id, manufacturer_id, name,\n                                 name_key, bullet_weight_gr, bullet_kind, default_rounds,\n                                 default_price_rappen, default_vendor_id, article_no, url,\n                                 reusable, hidden)\n         VALUES ($1, $2, $3, $4, $5, $6, $7::int4 / 10.0, $8, $9, $10, $11, $12, $13, $14, $15)\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Int4",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "97373b9910c5157a9f97d2213651b80b98677a747330bf3b590b30bb0eb6dc94"
+}

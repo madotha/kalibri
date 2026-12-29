@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rounds_initial, rounds_remaining FROM ammo_boxes\n         WHERE id = $1 AND inventory_id = $2 AND deleted_at IS NULL FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rounds_initial",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "rounds_initial"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rounds_remaining",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "rounds_remaining"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "73280bc1e58042eb19b221b0b6cc9912972583b7258c19308d89b65c7727d72e"
+}

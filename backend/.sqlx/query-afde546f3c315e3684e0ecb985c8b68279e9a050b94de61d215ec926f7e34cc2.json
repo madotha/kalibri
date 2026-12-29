@@ -1,0 +1,249 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id, b.ammo_type_id, t.calibre_id, b.box_no, b.purchase_id,\n                  p.date AS purchase_date, p.vendor_id, b.rounds_initial, b.rounds_remaining,\n                  b.price_rappen, b.lot_no, b.article_no, b.url, b.note, b.opened_on,\n                  b.emptied_on, b.version, b.created_at, b.updated_at\n           FROM ammo_boxes b\n           JOIN ammo_types t ON t.id = b.ammo_type_id\n           JOIN manufacturers m ON m.id = t.manufacturer_id\n           JOIN calibres c ON c.id = t.calibre_id\n           JOIN purchases p ON p.id = b.purchase_id\n           WHERE b.inventory_id = $1 AND b.deleted_at IS NULL\n             AND ($2::uuid IS NULL OR b.id = $2)\n             AND ($3::uuid IS NULL OR b.ammo_type_id = $3)\n             AND ($4::uuid IS NULL OR t.calibre_id = $4)\n             AND ($5::uuid IS NULL OR b.purchase_id = $5)\n             AND ($6::bool IS NULL OR (b.rounds_remaining > 0) = $6)\n           ORDER BY b.rounds_remaining = 0, c.name_key, m.name_key, t.name_key, t.id,\n                    b.rounds_remaining = b.rounds_initial, p.date, b.box_no, b.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ammo_type_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "ammo_type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "calibre_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "calibre_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "box_no",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "box_no"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "purchase_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "purchase_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "purchase_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "purchases",
+            "name": "date"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "vendor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "purchases",
+            "name": "vendor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "rounds_initial",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "rounds_initial"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "rounds_remaining",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "rounds_remaining"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "price_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "price_rappen"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "lot_no",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "lot_no"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "article_no",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "article_no"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "opened_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "opened_on"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "emptied_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "emptied_on"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "afde546f3c315e3684e0ecb985c8b68279e9a050b94de61d215ec926f7e34cc2"
+}

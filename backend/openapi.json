@@ -976,6 +976,984 @@
         }
       }
     },
+    "/api/v1/ammo/boxes": {
+      "get": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`GET /ammo/boxes`: the boxes, oldest first.",
+        "operationId": "list_ammo_boxes",
+        "parameters": [
+          {
+            "name": "ammo_type_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "calibre_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "purchase_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "`stock` if not named.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StockFilter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Boxes per product (calibre, brand, description), open ones before sealed ones, then by purchase date and number; empty ones last",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AmmoBox"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`query`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/boxes/{id}": {
+      "get": {
+        "tags": [
+          "ammo"
+        ],
+        "operationId": "get_ammo_box",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Box ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The box with its movements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoxDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also in the trash)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`PUT /ammo/boxes/{id}`: changes the box: its number (one the product never gave; a number\nat or past the product's next one moves that past it), its size, price and texts. The\nremaining rounds follow from the ledger.",
+        "operationId": "update_ammo_box",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Box ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoxInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The box with its movements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoxDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`box_number_taken`: the product gave the number before, with the box that has it in `taken`; `version_conflict`, with the box as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`box_no`, `price_rappen`, `url`: `invalid`; `rounds_initial`: `invalid` (fewer than are used, or outside 1 to 1 000 000); any text: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`DELETE /ammo/boxes/{id}`: to the trash (for mistakes; rounds that left are booked out).\nRestorable for 30 days, then deleted for good with its movements; its number stays given.",
+        "operationId": "trash_ammo_box",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Box ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "In the trash"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also when it is in the trash already)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/boxes/{id}/movements": {
+      "post": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`POST /ammo/boxes/{id}/movements`: books rounds out of the box (`opening`, `given`,\n`defective`, `lost`) or corrects it (`adjustment`). Movements are never changed; a mistake\nis corrected by another one.",
+        "operationId": "book_ammo_movement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Box ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The box with its movements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoxDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also in the trash)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`rounds`: `invalid` (0, too large, or positive for another reason than `adjustment`), `out_of_box` (the box would hold fewer than none or more than its size); `note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/boxes/{id}/restore": {
+      "post": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`POST /ammo/boxes/{id}/restore`: back from the trash, with its number and movements.",
+        "operationId": "restore_ammo_box",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Box ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The box with its movements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoxDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: not in the trash (or longer than 30 days)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/purchases": {
+      "post": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`POST /ammo/purchases`: N boxes per product in one transaction, each line with the next\nnumbers of its product (\"#65 bis #74\"). The product's values for the next purchase take\nthose of this one.",
+        "operationId": "create_purchase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The purchase with its boxes and their numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: a product or vendor that is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`lines`: `required`, `too_long` (more than 20), `too_many_boxes` (more than 1000); `lines[i].boxes`, `lines[i].rounds_per_box`, `lines[i].price` (outside the bounds of the calculation), `lines[i].url`, `shipping_rappen`: `invalid`; any text: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/purchases/{id}": {
+      "get": {
+        "tags": [
+          "ammo"
+        ],
+        "operationId": "get_purchase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Purchase ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The purchase with its boxes (not those in the trash)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/stock": {
+      "get": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`GET /ammo/stock`: the stock per calibre. Per product it is part of `GET /ammo/types`, per\nbox of `GET /ammo/boxes`.",
+        "operationId": "get_ammo_stock",
+        "responses": {
+          "200": {
+            "description": "Stock per calibre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmmoStock"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/types": {
+      "get": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`GET /ammo/types`: every product with its stock, hidden ones too, by calibre, brand and\ndescription.",
+        "operationId": "list_ammo_types",
+        "responses": {
+          "200": {
+            "description": "The products with the rounds and boxes left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AmmoType"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`POST /ammo/types`: a new product. Its first box gets #1.",
+        "operationId": "create_ammo_type",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmmoTypeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmmoType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: a category, calibre, brand or vendor that is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `taken` (this brand and calibre have it); any text: `too_long`, `invalid`; `category_id` (not of ammunition), `url`, amounts, `default_rounds`, `bullet_weight_tenths_gr`, `version`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/types/{id}": {
+      "get": {
+        "tags": [
+          "ammo"
+        ],
+        "operationId": "get_ammo_type",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The product with its stock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmmoType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`PUT /ammo/types/{id}`: changes the product. Its boxes and their numbers stay.",
+        "operationId": "update_ammo_type",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmmoTypeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmmoType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the product, or a list entry named, is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the product as it is (a purchase also changes the values for the next one)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "As for a new product; `version`: `required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`DELETE /ammo/types/{id}`: only a product without boxes (also none in the trash); one that\nis no longer bought is hidden instead.",
+        "operationId": "delete_ammo_type",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`in_use`: it has boxes; merge or hide it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/types/{id}/merge": {
+      "post": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`POST /ammo/types/{id}/merge`: the same product spelled twice. `{id}` goes; its boxes, with\ntheir numbers, purchases and movements, belong to `into_id` afterwards.",
+        "operationId": "merge_ammo_type",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The product that goes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The product that stays",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmmoType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: either product is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`box_number_taken`: boxes whose numbers the other product gave, in `taken` (renumber them first); `merge_mismatch`: another calibre",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`into_id`: `invalid` (the product itself)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ammo/types/{id}/stock-count": {
+      "post": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`POST /ammo/types/{id}/stock-count`: the stock count of a product (Inventur). Every box\nnamed whose count differs from what the page showed gets one `adjustment`, all in one\ntransaction; refused as a whole when a box changed since the page showed it.",
+        "operationId": "count_ammo_stock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The boxes named, as they are now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AmmoBox"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the product, or a box that is not one of its live boxes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`stock_changed`: a box holds another count than `rounds_before` by now; nothing was booked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`boxes`: `required`, `invalid` (a box twice); `boxes[i].counted`: `out_of_box` (below 0 or above its size); `note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -3015,7 +3993,7 @@
             }
           },
           "409": {
-            "description": "`merge_mismatch`: categories of another scope or kind, subcategories of another category",
+            "description": "`merge_mismatch`: categories of another scope or kind, subcategories of another category; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4457,6 +5435,387 @@
           }
         }
       },
+      "AmmoBox": {
+        "type": "object",
+        "description": "A box as lists and details show it.",
+        "required": [
+          "id",
+          "ammo_type_id",
+          "calibre_id",
+          "box_no",
+          "purchase_id",
+          "purchase_date",
+          "rounds_initial",
+          "rounds_remaining",
+          "rounds_used",
+          "state",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "ammo_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "box_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The inventory number, unique per product (\"#64\")."
+          },
+          "calibre_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The product's calibre, for the stock per calibre."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "emptied_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lot_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opened_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "price_per_round": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In thousandths of a franc, never stored (`calc::price_per_round`)."
+          },
+          "price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null`: unknown."
+          },
+          "purchase_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "purchase_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rounds_initial": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stück."
+          },
+          "rounds_remaining": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rounds_used": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Verschleiss: `rounds_initial - rounds_remaining`."
+          },
+          "state": {
+            "$ref": "#/components/schemas/BoxState"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AmmoStock": {
+        "type": "object",
+        "required": [
+          "calibres"
+        ],
+        "properties": {
+          "calibres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibreStock"
+            },
+            "description": "Calibres with stock or with a threshold, in the order of the list of calibres."
+          }
+        }
+      },
+      "AmmoType": {
+        "type": "object",
+        "description": "A product (Munitionssorte) with its stock: brand, calibre and description, the number its\nnext box gets, and the values that pre-fill the next purchase.",
+        "required": [
+          "id",
+          "category_id",
+          "calibre_id",
+          "manufacturer_id",
+          "name",
+          "next_box_no",
+          "reusable",
+          "hidden",
+          "rounds",
+          "boxes",
+          "open_boxes",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "boxes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Boxes with rounds left."
+          },
+          "bullet_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "FMJ, HP, slug, shot size."
+          },
+          "bullet_weight_tenths_gr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Tenths of a grain (124.0 gr is 1240)."
+          },
+          "calibre_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A category of scope `ammo`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "default_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "default_rounds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "default_vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "No longer bought: hidden from the purchase picker."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "manufacturer_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The brand."
+          },
+          "name": {
+            "type": "string",
+            "description": "The description, e.g. \"Range & Training VM 124 gr\"."
+          },
+          "next_box_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number the next box of this product gets."
+          },
+          "open_boxes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of them, started ones."
+          },
+          "reusable": {
+            "type": "boolean"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rounds in the boxes of this product."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AmmoTypeInput": {
+        "type": "object",
+        "description": "A new product (`POST`), or the whole product (`PUT`, with `version`).",
+        "required": [
+          "category_id",
+          "calibre_id",
+          "manufacturer_id",
+          "name"
+        ],
+        "properties": {
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bullet_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bullet_weight_tenths_gr": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Tenths of a grain, 1 to 99 999."
+          },
+          "calibre_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A category of scope `ammo`."
+          },
+          "default_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "default_rounds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Pre-fills rounds per box of the next purchase."
+          },
+          "default_vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "manufacturer_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The brand."
+          },
+          "name": {
+            "type": "string",
+            "description": "The description; unique per brand and calibre (compared by its key)."
+          },
+          "reusable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The category's if not named (bolts and arrows are)."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`http` or `https` only."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Required for an update (the version that was read); not for a new product."
+          }
+        },
+        "additionalProperties": false
+      },
       "AuthorizationRedirect": {
         "type": "object",
         "description": "Where to send the browser: the provider's sign-in page.",
@@ -4468,6 +5827,92 @@
             "type": "string"
           }
         }
+      },
+      "BoxDetail": {
+        "type": "object",
+        "description": "A box with its ledger.",
+        "required": [
+          "box",
+          "movements"
+        ],
+        "properties": {
+          "box": {
+            "$ref": "#/components/schemas/AmmoBox"
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Movement"
+            },
+            "description": "In the order of their dates."
+          }
+        }
+      },
+      "BoxInput": {
+        "type": "object",
+        "description": "The whole box as it can be changed, with the `version` that was read.",
+        "required": [
+          "box_no",
+          "rounds_initial",
+          "version"
+        ],
+        "properties": {
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "box_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number written on the box: one the product never gave, or the box's own."
+          },
+          "lot_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "rounds_initial": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rounds in the full box; not fewer than are used."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BoxState": {
+        "type": "string",
+        "description": "`sealed` (nothing used), `open`, `empty`.",
+        "enum": [
+          "sealed",
+          "open",
+          "empty"
+        ]
       },
       "Calibre": {
         "type": "object",
@@ -4522,6 +5967,61 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CalibreStock": {
+        "type": "object",
+        "description": "The stock of one calibre (`concept/data-model.md` 7.4).",
+        "required": [
+          "calibre_id",
+          "rounds",
+          "boxes",
+          "open_boxes",
+          "value_rappen",
+          "boxes_without_price",
+          "low"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Boxes with rounds left."
+          },
+          "boxes_without_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Boxes with rounds left and without a price: not in the value."
+          },
+          "calibre_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "low": {
+            "type": "boolean",
+            "description": "Fewer rounds than the threshold."
+          },
+          "low_stock_rounds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The calibre's threshold, if set."
+          },
+          "open_boxes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rounds left in all boxes of all products of the calibre."
+          },
+          "value_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The cost of the rounds left, box by box (`calc::cost_of_rounds` from 0), of the boxes\nwith a price."
           }
         }
       },
@@ -4620,6 +6120,31 @@
           "new",
           "used"
         ]
+      },
+      "CountedBox": {
+        "type": "object",
+        "description": "One box of a stock count: what the page showed and what is really in it.",
+        "required": [
+          "box_id",
+          "rounds_before",
+          "counted"
+        ],
+        "properties": {
+          "box_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "counted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rounds_before": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`rounds_remaining` as the page showed it."
+          }
+        },
+        "additionalProperties": false
       },
       "CreateInvitation": {
         "type": "object",
@@ -5504,6 +7029,53 @@
           }
         }
       },
+      "LinePrice": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Rappen per box.",
+            "required": [
+              "per_box"
+            ],
+            "properties": {
+              "per_box": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Rappen per box."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Thousandths of a franc per round; each box costs that times its rounds, rounded to\nRappen.",
+            "required": [
+              "per_round"
+            ],
+            "properties": {
+              "per_round": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Thousandths of a franc per round; each box costs that times its rounds, rounded to\nRappen."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Rappen for all boxes of the line, split over them by largest remainder in the order of\ntheir numbers (the earlier ones get the Rappen left over).",
+            "required": [
+              "total"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Rappen for all boxes of the line, split over them by largest remainder in the order of\ntheir numbers (the earlier ones get the Rappen left over)."
+              }
+            }
+          }
+        ],
+        "description": "The price of a line, in one of three forms; the box prices follow from it\n(`concept/data-model.md` 7.1). Left out or `null`: unknown."
+      },
       "LinkedIdentity": {
         "type": "object",
         "description": "One of the user's linked identities.",
@@ -5770,6 +7342,89 @@
         },
         "additionalProperties": false
       },
+      "Movement": {
+        "type": "object",
+        "description": "One entry of a box's ledger.",
+        "required": [
+          "id",
+          "rounds",
+          "reason",
+          "date",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/MovementReason"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Signed: negative takes rounds out, positive puts them back."
+          }
+        }
+      },
+      "MovementInput": {
+        "type": "object",
+        "description": "Rounds out of a box (or, for a stock count, back in).",
+        "required": [
+          "reason",
+          "rounds"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Today if not named."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/MovementReason"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Signed: negative takes rounds out; only `adjustment` may be positive. Never 0."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MovementReason": {
+        "type": "string",
+        "description": "Why rounds left a box or came back (`concept/data-model.md` 4.5). `session` comes with\nsessions (M2.2), booked through [`book`] as well, with its session line.",
+        "enum": [
+          "opening",
+          "adjustment",
+          "given",
+          "defective",
+          "lost"
+        ]
+      },
       "NewCalibre": {
         "type": "object",
         "required": [
@@ -6011,6 +7666,16 @@
             "format": "int32",
             "minimum": 0
           },
+          "taken": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TakenNumber"
+            },
+            "description": "Only for `box_number_taken`: the numbers, each with the box that has it."
+          },
           "title": {
             "type": "string"
           },
@@ -6019,6 +7684,191 @@
             "description": "Always `about:blank`."
           }
         }
+      },
+      "Purchase": {
+        "type": "object",
+        "description": "A purchase as its result screen shows it.",
+        "required": [
+          "id",
+          "date",
+          "version",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shipping_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PurchaseDetail": {
+        "type": "object",
+        "description": "A purchase with its boxes: the result screen, which shows the numbers to write on them.",
+        "required": [
+          "purchase",
+          "boxes",
+          "boxes_rappen",
+          "boxes_without_price"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AmmoBox"
+            },
+            "description": "Its boxes by product and number, also empty ones."
+          },
+          "boxes_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sum of the box prices that are known."
+          },
+          "boxes_without_price": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "purchase": {
+            "$ref": "#/components/schemas/Purchase"
+          }
+        }
+      },
+      "PurchaseInput": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Today if not named."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseLine"
+            },
+            "description": "1 to 20; the boxes are numbered line by line."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shipping_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "vendor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PurchaseLine": {
+        "type": "object",
+        "description": "One product of a purchase: N identical boxes.",
+        "required": [
+          "ammo_type_id",
+          "boxes",
+          "rounds_per_box"
+        ],
+        "properties": {
+          "ammo_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "article_no": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The product's if not named."
+          },
+          "boxes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many boxes, 1 to 1000."
+          },
+          "lot_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinePrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rounds_per_box": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rounds in a full box."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The product's if not named."
+          }
+        },
+        "additionalProperties": false
       },
       "RecoveryCodes": {
         "type": "object",
@@ -6357,6 +8207,45 @@
         },
         "additionalProperties": false
       },
+      "StockCountInput": {
+        "type": "object",
+        "description": "A stock count (Inventur) of one product: one `adjustment` per box that differs.",
+        "required": [
+          "boxes"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountedBox"
+            }
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Today if not named."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "StockFilter": {
+        "type": "string",
+        "description": "Which boxes `GET /ammo/boxes` shows.",
+        "enum": [
+          "stock",
+          "empty",
+          "all"
+        ]
+      },
       "Subcategory": {
         "type": "object",
         "description": "The Unterklasse.",
@@ -6383,6 +8272,27 @@
             "type": "string"
           },
           "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TakenNumber": {
+        "type": "object",
+        "description": "A box number that a product has given already (`box_number_taken`).",
+        "required": [
+          "box_no"
+        ],
+        "properties": {
+          "box_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The box of the product that has the number now; `null` when that box was deleted for\ngood (a number is never given twice)."
+          },
+          "box_no": {
             "type": "integer",
             "format": "int32"
           }
@@ -6765,6 +8675,10 @@
     {
       "name": "items",
       "description": "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"
+    },
+    {
+      "name": "ammo",
+      "description": "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"
     },
     {
       "name": "lists",

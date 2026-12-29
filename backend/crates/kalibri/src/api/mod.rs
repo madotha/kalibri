@@ -18,6 +18,8 @@ use crate::{
 };
 
 mod admin;
+pub mod ammo;
+pub mod ammo_boxes;
 mod auth_routes;
 pub mod extract;
 mod health;
@@ -38,7 +40,11 @@ const BODY_LIMIT: usize = 64 * 1024;
 #[derive(OpenApi)]
 #[openapi(
     // Path parameters do not register their types by themselves.
-    components(schemas(lists::ListName, crate::db::items::StatusFilter)),
+    components(schemas(
+        lists::ListName,
+        crate::db::items::StatusFilter,
+        crate::db::ammo::StockFilter
+    )),
     info(
         title = "Kalibri API",
         // The API version, not the app's: a public document must not tell
@@ -55,6 +61,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
         (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data"),
         (name = "items", description = "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"),
+        (name = "ammo", description = "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
@@ -129,6 +136,21 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(items::restore))
         .routes(routes!(mounts::accessories))
         .routes(routes!(mounts::mount, mounts::unmount))
+        .routes(routes!(ammo::list, ammo::create))
+        .routes(routes!(ammo::get, ammo::update, ammo::delete))
+        .routes(routes!(ammo::merge))
+        .routes(routes!(ammo::stock))
+        .routes(routes!(ammo_boxes::stock_count))
+        .routes(routes!(ammo_boxes::create_purchase))
+        .routes(routes!(ammo_boxes::get_purchase))
+        .routes(routes!(ammo_boxes::list_boxes))
+        .routes(routes!(
+            ammo_boxes::get_box,
+            ammo_boxes::update_box,
+            ammo_boxes::trash_box
+        ))
+        .routes(routes!(ammo_boxes::restore_box))
+        .routes(routes!(ammo_boxes::book))
 }
 
 /// Routes for instance admins, all under `/admin`; handlers take

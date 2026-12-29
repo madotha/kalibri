@@ -8,10 +8,13 @@
 //! in the path and in the body. Every write holds the inventory's row
 //! ([`db::lists::locked`]), so the checks of the unique keys hold.
 //!
-//! Later tables that refer to a list (items since M1.5) use a foreign key without a delete
-//! action, which makes `delete` answer `in_use` by itself, and add their `UPDATE` to
-//! [`merge`]; `tests/server/lists.rs` pins the references so that neither is forgotten. An
-//! item whose references a merge changes gets a new `version`: an open editor of it is stale.
+//! Later tables that refer to a list (items since M1.5, ammunition since M1.8) use a foreign
+//! key without a delete action, which makes `delete` answer `in_use` by itself, and add their
+//! `UPDATE` to [`merge`]; `tests/server/lists.rs` pins the references so that neither is
+//! forgotten. An item or product whose references a merge changes gets a new `version`: an
+//! open editor of it is stale. Merging brands or calibres can make two products the same
+//! (brand, calibre, description): they become one, as `POST /ammo/types/{id}/merge` does, and
+//! the list merge is refused like that one when their box numbers collide.
 
 use std::collections::HashSet;
 
@@ -1127,6 +1130,61 @@ async fn merge_categories(
     )
     .execute(&mut *tx)
     .await?;
+    sqlx::query!(
+        "UPDATE ammo_types SET category_id = $2, version = version + 1
+         WHERE category_id = $1 AND inventory_id = $3",
+        from,
+        into,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Products of brand or calibre `from` that `into` would make equal to another product
+/// (same brand, calibre and description) are merged into that one first (refused on a box
+/// number collision); the others get `into`.
+async fn merge_ammo_types(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    list: ListName,
+    from: Uuid,
+    into: Uuid,
+) -> Result<(), ApiError> {
+    let brand = list == ListName::Manufacturers;
+    let twins = sqlx::query!(
+        "SELECT s.id, t.id AS twin FROM ammo_types s
+         JOIN ammo_types t ON t.inventory_id = s.inventory_id AND t.name_key = s.name_key
+              AND t.manufacturer_id = CASE WHEN $3 THEN $2 ELSE s.manufacturer_id END
+              AND t.calibre_id = CASE WHEN $3 THEN s.calibre_id ELSE $2 END
+         WHERE s.inventory_id = $4
+           AND CASE WHEN $3 THEN s.manufacturer_id ELSE s.calibre_id END = $1
+         ORDER BY s.id",
+        from,
+        into,
+        brand,
+        scope.get(),
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for row in twins {
+        crate::api::ammo::merge_into(&mut *tx, scope, row.id, row.twin).await?;
+    }
+    sqlx::query!(
+        "UPDATE ammo_types SET
+                manufacturer_id = CASE WHEN $3 THEN $2 ELSE manufacturer_id END,
+                calibre_id = CASE WHEN $3 THEN calibre_id ELSE $2 END,
+                version = version + 1
+         WHERE inventory_id = $4
+           AND CASE WHEN $3 THEN manufacturer_id ELSE calibre_id END = $1",
+        from,
+        into,
+        brand,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 
@@ -1240,6 +1298,7 @@ async fn merge_calibres(
     .execute(&mut *tx)
     .await?;
     merge_item_calibres(&mut *tx, scope, from, into).await?;
+    merge_ammo_types(&mut *tx, scope, ListName::Calibres, from, into).await?;
     remove(&mut *tx, scope, ListName::Calibres, from).await?;
     db::lists::insert_alias(&mut *tx, scope, into, &source.name).await?;
     Ok(())
@@ -1260,7 +1319,7 @@ async fn merge_calibres(
         (status = 204, description = "Merged"),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: either entry is not one of this list in this inventory", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 409, description = "`merge_mismatch`: categories of another scope or kind, subcategories of another category", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`merge_mismatch`: categories of another scope or kind, subcategories of another category; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`)", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 422, description = "`into_id`: `invalid` (the entry itself)", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
@@ -1310,11 +1369,30 @@ pub async fn merge(
             )
             .execute(&mut *tx)
             .await?;
+            merge_ammo_types(&mut tx, scope, list, id, into).await?;
             remove(&mut tx, scope, list, id).await?;
         }
         ListName::Vendors => {
             sqlx::query!(
                 "UPDATE items SET vendor_id = $2, version = version + 1
+                 WHERE vendor_id = $1 AND inventory_id = $3",
+                id,
+                into,
+                scope.get(),
+            )
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query!(
+                "UPDATE ammo_types SET default_vendor_id = $2, version = version + 1
+                 WHERE default_vendor_id = $1 AND inventory_id = $3",
+                id,
+                into,
+                scope.get(),
+            )
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query!(
+                "UPDATE purchases SET vendor_id = $2, version = version + 1
                  WHERE vendor_id = $1 AND inventory_id = $3",
                 id,
                 into,

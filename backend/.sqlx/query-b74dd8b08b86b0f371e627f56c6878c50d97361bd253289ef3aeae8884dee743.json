@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ammo_types SET category_id = $3, calibre_id = $4, manufacturer_id = $5, name = $6,\n                name_key = $7, bullet_weight_gr = $8::int4 / 10.0, bullet_kind = $9,\n                default_rounds = $10, default_price_rappen = $11, default_vendor_id = $12,\n                article_no = $13, url = $14, reusable = $15, hidden = $16,\n                version = version + 1, updated_at = now()\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Int4",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b74dd8b08b86b0f371e627f56c6878c50d97361bd253289ef3aeae8884dee743"
+}

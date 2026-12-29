@@ -1,0 +1,249 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.category_id, t.calibre_id, t.manufacturer_id, t.name,\n                  (t.bullet_weight_gr * 10)::int4 AS \"bullet_weight_tenths_gr?\", t.bullet_kind,\n                  t.next_box_no, t.default_rounds, t.default_price_rappen, t.default_vendor_id,\n                  t.article_no, t.url, t.reusable, t.hidden,\n                  coalesce(s.rounds, 0) AS \"rounds!\", coalesce(s.boxes, 0) AS \"boxes!\",\n                  coalesce(s.open_boxes, 0) AS \"open_boxes!\",\n                  t.version, t.created_at, t.updated_at\n           FROM ammo_types t\n           JOIN manufacturers m ON m.id = t.manufacturer_id\n           JOIN calibres c ON c.id = t.calibre_id\n           LEFT JOIN LATERAL (\n               SELECT sum(b.rounds_remaining)::int8 AS rounds, count(*) AS boxes,\n                      count(*) FILTER (WHERE b.rounds_remaining < b.rounds_initial) AS open_boxes\n               FROM ammo_boxes b\n               WHERE b.ammo_type_id = t.id AND b.deleted_at IS NULL AND b.rounds_remaining > 0\n           ) s ON true\n           WHERE t.inventory_id = $1 AND ($2::uuid IS NULL OR t.id = $2)\n           ORDER BY c.name_key, m.name_key, t.name_key, t.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "calibre_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "calibre_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "manufacturer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "manufacturer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "bullet_weight_tenths_gr?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "bullet_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "bullet_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "next_box_no",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "next_box_no"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "default_rounds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "default_rounds"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "default_price_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "default_price_rappen"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "default_vendor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "default_vendor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "article_no",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "article_no"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "reusable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "reusable"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "hidden",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "hidden"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "rounds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "boxes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "open_boxes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "dd59ddcfd0eec6b6764468738a6d37c7b449af947f751a7aba1e5413cb485e16"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ammo_types SET category_id = $2, version = version + 1\n         WHERE category_id = $1 AND inventory_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c8509f65d5065e2818c724c2cddd3293c82bbc20398d89d0bcb204b0c03bca9"
+}

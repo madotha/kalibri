@@ -16,6 +16,10 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
     assert_eq!(
         tables,
         [
+            "ammo_box_numbers",
+            "ammo_boxes",
+            "ammo_movements",
+            "ammo_types",
             "audit_log",
             "auth_identities",
             "calibre_accepts",
@@ -33,6 +37,7 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "login_known_networks",
             "manufacturers",
             "mounts",
+            "purchases",
             "sessions",
             "subcategories",
             "totp_credentials",

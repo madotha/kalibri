@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.box_no AS \"box_no!\", t.id AS \"box_id?\"\n           FROM ammo_boxes s\n           JOIN ammo_box_numbers n ON n.ammo_type_id = $2 AND n.box_no = s.box_no\n           LEFT JOIN ammo_boxes t ON t.ammo_type_id = $2 AND t.box_no = s.box_no\n           WHERE s.ammo_type_id = $1 AND s.inventory_id = $3\n           ORDER BY s.box_no",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "box_no!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "box_no"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "box_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_boxes",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "848723a17ec1150c2b37b3bf335408b815b8904fb5004ff2be8bda3efecda910"
+}
