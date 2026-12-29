@@ -41,6 +41,29 @@ export function rappenOf(typed: string): number | null {
 	return Number.isSafeInteger(rappen) ? rappen : null;
 }
 
+/** A typed price per round in whole thousandths of a franc ("0,285" is 285), or null when it is none. */
+export function millisOf(typed: string): number | null {
+	const parts = /^(\d+)(?:\.(\d{1,3}))?$/.exec(decimalText(typed) ?? '');
+	if (!parts) return null;
+	const millis = Number(parts[1] + (parts[2] ?? '').padEnd(3, '0'));
+	return Number.isSafeInteger(millis) ? millis : null;
+}
+
+/** Thousandths of a franc as a form field shows them ("0.285", read back by `millisOf`). */
+export function millisText(millis: number): string {
+	if (!Number.isSafeInteger(millis) || millis < 0)
+		throw new RangeError(`not whole thousandths: ${millis}`);
+	const digits = String(millis).padStart(4, '0');
+	return `${digits.slice(0, -3)}.${digits.slice(-3)}`;
+}
+
+/** A price per round (thousandths of a franc) as "CHF 0.285". */
+export const formatPerRound = (millis: number): string =>
+	`CHF\u00a0${formatNumber(millisText(millis), 3)}`;
+
+/** A whole number (rounds, boxes) for the screen: "1'000". */
+export const formatCount = (count: number): string => formatNumber(String(count), 0);
+
 /** Whether a text that is being typed has no decimal too many. */
 export function fitsDecimals(text: string, decimals: number): boolean {
 	return (/[.,](\d*)$/.exec(text)?.[1] ?? '').length <= decimals;

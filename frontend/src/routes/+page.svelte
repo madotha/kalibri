@@ -36,6 +36,7 @@
 				</p>
 			{/if}
 			<Button href={resolve('/items')}>{m.items_title()}</Button>
+			<Button href={resolve('/ammo')}>{m.ammo_title()}</Button>
 			<Button variant="tinted" href={resolve('/lists')}>{m.lists_title()}</Button>
 			<Button variant="tinted" href={resolve('/security')}>{m.security_title()}</Button>
 			{#if data.me.is_admin}

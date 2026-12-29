@@ -49,6 +49,20 @@ an `opening` movement (`POST /api/v1/ammo/boxes/{id}/movements`). "Weiteres Prod
 the same product get consecutive numbers one after the other. "Total für alle" is split over the boxes by largest
 remainder, the earlier numbers first.
 
+Built in M1.9 (pages under Munition, until the bottom bar comes the start page has the button "Munition"):
+- Stock view: calibre (rounds, boxes, value, boxes without price, "Wenig Bestand"), product, box. "angebrochen" marks
+  an open box; "älteste" the box bought first (then the lowest number) of a product with more than one box with rounds
+  left. "Leere zeigen" adds empty boxes and products without stock. In discreet mode money and the totals per calibre
+  and product are hidden; the rounds left in a box stay, the pages could not be used without them.
+- Purchase form: the last vendor is that of the box recorded last. Picking a product fills rounds per box, price,
+  article number and link. Switching "pro Schachtel / pro Schuss / Total für alle" converts what is typed. An empty
+  price or "Preis unbekannt" is unknown. Lot number, article number, link and a remark on the boxes are under
+  "Weitere Angaben". "+ Neues Produkt" is a button that shows the product form in place; the purchase is kept.
+- Result screen: a tap on a number opens another number and "Schon verschossen" (the `opening` movement), with a link
+  to the box.
+- Box page: "Abbuchen" (with a direction for "Korrektur"), "Bearbeiten", "Löschen" (trash, "Rückgängig" on the stock
+  view). Product page: "Kauf erfassen", "Inventur", "Bearbeiten", "Zusammenführen", "Löschen".
+
 ## 3. Logging a session
 
 Covers R-11 to R-14, R-27 to R-31, R-52, R-54.
@@ -205,6 +219,10 @@ booked out alone: "verschenkt/verkauft", "defekt", "verloren".
 The API (M1.8): `POST /api/v1/ammo/types/{id}/stock-count` with each box's count as shown and as counted: all
 adjustments or none, `409 stock_changed` when a box changed since the page was loaded. Booking out alone is a
 movement `given`, `defective` or `lost`.
+
+Built in M1.9: one stepper per box, starting at what is recorded ("Leere zeigen" adds empty boxes); only changed
+counts are sent. After `stock_changed` the new numbers are shown beside what was typed, and the next "Speichern"
+books it. The count is kept as a draft, with what the page showed for each typed box.
 
 ## 6. Import of the existing file (R-39)
 

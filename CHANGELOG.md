@@ -12,7 +12,11 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
-- Ammunition API (no pages yet): products (brand, calibre, description, bullet weight and kind, values for the next
+- Ammunition pages (start page → Munition): the stock by calibre, product and box with the oldest and the open boxes
+  marked, value and low stock; "Record a purchase" with several products, price per box, per round or for all boxes,
+  a preview of the numbers, new products on the way and a result screen with the numbers in large type; a page per
+  box (book rounds out, edit, trash with undo) and per product (stock count, edit, merge, delete).
+- Ammunition API: products (brand, calibre, description, bullet weight and kind, values for the next
   purchase); a purchase of N boxes per product in one step, with consecutive inventory numbers per product, also when
   two devices save at once; the price per box, per round or for all boxes, or unknown; boxes with their numbers
   (editable, never given twice within a product, also after a box is deleted), oldest first; booking rounds out

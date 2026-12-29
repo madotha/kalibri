@@ -104,6 +104,25 @@ export type SerialMatches = Schemas['SerialMatches'];
 export type ItemAccessories = Schemas['ItemAccessories'];
 export type MountInput = Schemas['MountInput'];
 
+/** Ammunition (M1.8): products, boxes, purchases and their ledger. */
+export type AmmoType = Schemas['AmmoType'];
+export type AmmoTypeInput = Schemas['AmmoTypeInput'];
+export type AmmoStock = Schemas['AmmoStock'];
+export type CalibreStock = Schemas['CalibreStock'];
+export type AmmoBox = Schemas['AmmoBox'];
+export type BoxDetail = Schemas['BoxDetail'];
+export type BoxInput = Schemas['BoxInput'];
+export type Movement = Schemas['Movement'];
+export type MovementReason = Schemas['MovementReason'];
+export type MovementInput = Schemas['MovementInput'];
+export type LinePrice = Schemas['LinePrice'];
+export type PurchaseLine = Schemas['PurchaseLine'];
+export type PurchaseInput = Schemas['PurchaseInput'];
+export type PurchaseDetail = Schemas['PurchaseDetail'];
+export type StockCountInput = Schemas['StockCountInput'];
+/** A box number the product has given already, with the box that has it (none: deleted for good). */
+export type TakenNumber = Schemas['TakenNumber'];
+
 /** The filter of the items list (all optional; `status` is `active` when not named). */
 export interface ItemFilter {
 	q?: string;
@@ -140,6 +159,8 @@ export type Failure =
 			code: string;
 			requestId: string | null;
 			affectedUsers?: number;
+			/** With box_number_taken. */
+			taken?: TakenNumber[];
 	  }
 	/** No answer at all (offline, server down, blocked). */
 	| { kind: 'network' };
@@ -179,6 +200,16 @@ function fieldErrorsOf(value: unknown): FieldError[] {
 		.map((e) => ({ field: e.field as string, code: e.code as string }));
 }
 
+function takenOf(value: unknown[]): TakenNumber[] {
+	return value
+		.filter(isObject)
+		.filter((t) => typeof t.box_no === 'number')
+		.map((t) => ({
+			box_no: t.box_no as number,
+			box_id: typeof t.box_id === 'string' ? t.box_id : null
+		}));
+}
+
 /** Maps an error answer (status, headers, parsed body or null) to a Failure. */
 export function toFailure(status: number, headers: Headers, body: unknown): Failure {
 	const problem = isObject(body) ? body : {};
@@ -207,7 +238,10 @@ export function toFailure(status: number, headers: Headers, body: unknown): Fail
 		status,
 		code,
 		requestId: typeof problem.request_id === 'string' ? problem.request_id : null,
-		...(typeof problem.affected_users === 'number' ? { affectedUsers: problem.affected_users } : {})
+		...(typeof problem.affected_users === 'number'
+			? { affectedUsers: problem.affected_users }
+			: {}),
+		...(Array.isArray(problem.taken) ? { taken: takenOf(problem.taken) } : {})
 	};
 }
 
@@ -290,6 +324,10 @@ const entryPath = (list: ListName, id: string) =>
 	`/api/v1/lists/entries/${list}/${encodeURIComponent(id)}` as const;
 const itemPath = (id: string, rest = '') =>
 	`/api/v1/items/${encodeURIComponent(id)}${rest}` as const;
+const typePath = (id: string, rest = '') =>
+	`/api/v1/ammo/types/${encodeURIComponent(id)}${rest}` as const;
+const boxPath = (id: string, rest = '') =>
+	`/api/v1/ammo/boxes/${encodeURIComponent(id)}${rest}` as const;
 const userPath = (id: string, rest: string) =>
 	`/api/v1/admin/users/${encodeURIComponent(id)}/${rest}` as const;
 
@@ -436,7 +474,35 @@ export const api = {
 	serialSearch: (serialNumber: string) =>
 		request<SerialMatches>('POST', '/api/v1/items/serial-search', {
 			serial_number: serialNumber
-		})
+		}),
+	ammoStock: () => request<AmmoStock>('GET', '/api/v1/ammo/stock'),
+	ammoTypes: () => request<AmmoType[]>('GET', '/api/v1/ammo/types'),
+	ammoType: (id: string) => request<AmmoType>('GET', typePath(id)),
+	createAmmoType: (body: AmmoTypeInput) => request<AmmoType>('POST', '/api/v1/ammo/types', body),
+	updateAmmoType: (id: string, body: AmmoTypeInput) => request<AmmoType>('PUT', typePath(id), body),
+	/** Refused (409 in_use) while it has a box, also one in the trash. */
+	deleteAmmoType: (id: string) => request<void>('DELETE', typePath(id)),
+	/** `id` goes; its boxes belong to `into` afterwards. */
+	mergeAmmoType: (id: string, into: string) =>
+		request<AmmoType>('POST', typePath(id, '/merge'), { into_id: into }),
+	/** One adjustment per box that differs, all or nothing (409 stock_changed). */
+	stockCount: (id: string, body: StockCountInput) =>
+		request<AmmoBox[]>('POST', typePath(id, '/stock-count'), body),
+	createPurchase: (body: PurchaseInput) =>
+		request<PurchaseDetail>('POST', '/api/v1/ammo/purchases', body),
+	purchase: (id: string) =>
+		request<PurchaseDetail>('GET', `/api/v1/ammo/purchases/${encodeURIComponent(id)}`),
+	/** Oldest first; boxes with rounds left unless `state` says otherwise. */
+	ammoBoxes: (filter: { ammo_type_id?: string; state?: 'stock' | 'empty' | 'all' } = {}) => {
+		const query = new URLSearchParams(filter).toString();
+		return request<AmmoBox[]>('GET', query ? `/api/v1/ammo/boxes?${query}` : '/api/v1/ammo/boxes');
+	},
+	ammoBox: (id: string) => request<BoxDetail>('GET', boxPath(id)),
+	updateAmmoBox: (id: string, body: BoxInput) => request<BoxDetail>('PUT', boxPath(id), body),
+	trashAmmoBox: (id: string) => request<void>('DELETE', boxPath(id)),
+	restoreAmmoBox: (id: string) => request<BoxDetail>('POST', boxPath(id, '/restore')),
+	bookMovement: (id: string, body: MovementInput) =>
+		request<BoxDetail>('POST', boxPath(id, '/movements'), body)
 };
 
 /**

@@ -6,5 +6,6 @@ export { default as Logo } from './Logo.svelte';
 export { default as NumberInput } from './NumberInput.svelte';
 export { default as Picker } from './Picker.svelte';
 export { default as PullRefresh } from './PullRefresh.svelte';
+export { default as Stepper } from './Stepper.svelte';
 export { default as TextField } from './TextField.svelte';
 export { default as UpdateNotice } from './UpdateNotice.svelte';

@@ -67,6 +67,12 @@ export function failureMessage(failure: Failure): string {
 					return m.error_target_is_admin();
 				case 'single_sign_on_only':
 					return m.error_single_sign_on_only();
+				case 'box_number_taken':
+					return m.error_box_number_taken({
+						numbers: (failure.taken ?? []).map((t) => `#${t.box_no}`).join(', ')
+					});
+				case 'stock_changed':
+					return m.error_stock_changed();
 				case 'mount_changed':
 					return m.error_mount_changed();
 				case 'in_use':
@@ -162,6 +168,31 @@ export function fieldMessage(field: string, code: string): string {
 			return m.field_money_invalid();
 		case 'calibre_ids:invalid':
 			return m.field_calibres_invalid();
+		case 'price:invalid':
+		case 'shipping_rappen:invalid':
+		case 'default_price_rappen:invalid':
+			return m.field_money_invalid();
+		case 'counted:out_of_box':
+		case 'rounds:out_of_box':
+		case 'used:out_of_box':
+			return m.field_out_of_box();
+		case 'rounds:invalid':
+		case 'boxes:invalid':
+		case 'counted:invalid':
+		case 'used:invalid':
+		case 'rounds_per_box:invalid':
+		case 'default_rounds:invalid':
+			return m.field_count_invalid();
+		case 'rounds_initial:invalid':
+			return m.field_box_size_invalid();
+		case 'box_no:invalid':
+			return m.field_box_no_invalid();
+		case 'lines:too_many_boxes':
+			return m.field_too_many_boxes();
+		case 'lines:too_long':
+			return m.field_too_many_lines();
+		case 'bullet_weight_tenths_gr:invalid':
+			return m.field_bullet_weight_invalid();
 		case 'lender:invalid':
 			return m.field_lender_invalid();
 		case 'ownership:invalid':

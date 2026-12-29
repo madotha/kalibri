@@ -1,0 +1,215 @@
+/* The shared look of the ammunition pages and forms (src/routes/ammo, src/lib/ammo). */
+.ammo a {
+	color: var(--primary);
+	overflow-wrap: anywhere;
+}
+.ammo .top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	margin-bottom: var(--space-2);
+}
+.ammo .top a,
+.ammo .link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--tap);
+	min-width: var(--tap);
+}
+.ammo h1 {
+	margin-bottom: var(--space-3);
+}
+.ammo h2 {
+	font-size: var(--text-body);
+}
+.ammo h3 {
+	margin: 0;
+	font-size: var(--text-body);
+}
+.ammo ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.ammo .stack,
+.ammo form,
+.ammo section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 0;
+}
+.ammo section,
+.ammo .part {
+	margin-bottom: var(--space-4);
+}
+.ammo .actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+.ammo .fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--space-3);
+}
+.ammo .fields > * {
+	flex: 1 1 10rem;
+}
+.ammo .pick {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--space-2);
+}
+.ammo .pick > :first-child {
+	flex: 1;
+}
+.ammo .pick > button {
+	margin-bottom: var(--space-1);
+}
+.ammo .rows {
+	padding: 0 var(--space-4);
+}
+.ammo .rows > li + li {
+	border-top: 1px solid var(--border);
+}
+.ammo .row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-3);
+	min-height: var(--tap);
+	padding: var(--space-2) 0;
+	color: var(--text);
+	text-decoration: none;
+	font-variant-numeric: tabular-nums;
+}
+.ammo .row .no {
+	min-width: 3.5rem;
+	font-weight: 600;
+}
+.ammo .row .main {
+	flex: 1;
+}
+.ammo .empty-box {
+	color: var(--muted);
+}
+.ammo .badge {
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-control);
+	background: var(--tint);
+	color: var(--primary);
+	font-size: var(--text-footnote);
+	font-weight: 600;
+}
+.ammo .badge.low {
+	background: var(--warn-bg);
+	color: var(--warn);
+}
+.ammo .muted,
+.ammo .hint {
+	color: var(--muted);
+	font-size: var(--text-footnote);
+}
+.ammo dl {
+	display: grid;
+	grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+	gap: var(--space-2) var(--space-3);
+	align-items: baseline;
+	margin: 0;
+}
+.ammo dt {
+	color: var(--muted);
+	font-size: var(--text-footnote);
+}
+.ammo dd {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+	font-variant-numeric: tabular-nums;
+}
+.ammo label.check {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: var(--tap);
+	cursor: pointer;
+}
+.ammo label.check input {
+	width: 1.375rem;
+	height: 1.375rem;
+	margin: 0;
+	accent-color: var(--primary);
+}
+.ammo summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--tap);
+	color: var(--primary);
+	font-weight: 600;
+	cursor: pointer;
+}
+.ammo select,
+.ammo textarea {
+	width: 100%;
+	min-height: var(--tap);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--field-border);
+	border-radius: var(--radius-control);
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+	font-size: var(--input-size);
+}
+.ammo textarea {
+	resize: vertical;
+}
+.ammo .area {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+.ammo .area label {
+	color: var(--muted);
+	font-size: var(--text-footnote);
+}
+.ammo .warning {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border-radius: var(--radius-control);
+	background: var(--warn-bg);
+	color: var(--warn);
+}
+.ammo .warning a {
+	color: var(--warn);
+	font-weight: 600;
+}
+.ammo .notice {
+	color: var(--ok);
+}
+.ammo .error,
+.ammo .message {
+	color: var(--danger);
+}
+.ammo .message {
+	margin-bottom: var(--space-3);
+}
+/* One primary action, at the bottom of the screen on the phone (concept/flows.md 1). */
+.ammo .bar {
+	position: sticky;
+	bottom: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-inline: calc(-1 * var(--space-4));
+	padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--safe-bottom));
+	border-top: 1px solid var(--border);
+	background: var(--bg);
+}
+.ammo .bar > * {
+	flex: 1 1 auto;
+}
