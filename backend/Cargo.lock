@@ -1364,7 +1364,7 @@ dependencies = [
 
 [[package]]
 name = "kalibri"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "argon2",
  "axum",
@@ -1397,11 +1397,11 @@ dependencies = [
 
 [[package]]
 name = "kalibri-calc"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "kalibri-crypto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chacha20poly1305",
  "hkdf",

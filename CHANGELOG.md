@@ -8,6 +8,13 @@ The version in `backend/Cargo.toml`, `frontend/package.json` and the top section
 (`scripts/repo-check.sh` checks it). While a release is in preparation the version ends in `-dev` and the top
 section is `[Unreleased]`; a release replaces `-dev` and renames that section to `[X.Y.Z] - date`.
 
+## [0.1.1] - 2026-12-29
+
+### Fixed
+
+- The backup container's health check failed now and then once two or more dumps were less than 26 hours old,
+  so the container showed as "unhealthy" although every dump had worked.
+
 ## [0.1.0] - 2026-12-28
 
 The first release (milestone M0): an empty app with sign-in, user administration, a hardened install with encrypted

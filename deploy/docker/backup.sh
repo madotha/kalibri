@@ -193,9 +193,10 @@ dump_with_retries() {
   done
 }
 
-# A daily dump younger than <minutes> exists.
+# A daily dump younger than <minutes> exists. (No pipe into `grep -q`: with pipefail, find
+# killed by SIGPIPE after grep's first match would fail the test whenever two dumps are recent.)
 recent_dump() {
-  [ -d "$DIR/daily" ] && find "$DIR/daily" -name "$PREFIX-*.dump.age" -mmin -"$1" | grep -q .
+  [ -d "$DIR/daily" ] && [ -n "$(find "$DIR/daily" -name "$PREFIX-*.dump.age" -mmin -"$1")" ]
 }
 
 run() {

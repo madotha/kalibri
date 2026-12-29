@@ -1068,6 +1068,13 @@ restore_check_run() { # <app image> <backup image>
   out="$(in_backup -- find /tmp -type f | sort | tr '\n' ' ')"
   [[ "$out" == "/tmp/backup-status /tmp/recipients " ]] && ok "/tmp (memory) holds only the public keys and the status" || bad "/tmp holds: $out"
   in_backup -- kalibri-backup health >/dev/null && ok "the health check says ok" || bad "the health check fails after a good dump"
+  # Several recent dumps (encrypted made-up bytes): the check must not depend on how many there are.
+  in_backup -- sh -c 'for d in 2099-01-01 2099-01-02 2099-01-03 2099-01-04 2099-01-05 2099-01-06 2099-01-07 2099-01-08; do
+    echo x | age -r "$KALIBRI_BACKUP_RECIPIENTS" -o daily/kalibri-$d.dump.age; done' || bad "could not add recent dumps"
+  out="$(in_backup -- sh -c 'n=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    kalibri-backup health >/dev/null || n=$((n + 1)); done; echo "$n"')"
+  [[ "$out" == 0 ]] && ok "the health check says ok 20 times with 9 recent dumps" || bad "the health check failed $out of 20 times with 9 recent dumps"
+  in_backup -- sh -c 'rm -f daily/kalibri-2099-*.dump.age' || bad "could not remove the recent dumps"
 
   echo "==> restore-check: restore into an empty database"
   # A second PostgreSQL (the install's image) in the same namespace, on port 5433.
