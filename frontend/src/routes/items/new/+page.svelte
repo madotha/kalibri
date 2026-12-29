@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { api, failureOf, redirectFor, type Item, type Lists } from '#lib/api/client.ts';
 	import { failureMessage } from '#lib/api/messages.ts';
 	import ItemForm from '#lib/items/ItemForm.svelte';
@@ -10,14 +11,22 @@
 
 	let { data } = $props();
 
-	/** Inventar → "Neuer Gegenstand" (concept/flows.md 5.1). */
+	/**
+	 * Inventar → "Neuer Gegenstand" (concept/flows.md 5.1); from a weapon's page "Neues Zubehör" with `?host=`, which
+	 * goes back there.
+	 */
+	const host = page.url.searchParams.get('host') ?? '';
+	const back = () => goto(host ? resolve('/items/[id]', { id: host }) : resolve('/items'));
 	let lists = $state<Lists | null>(null);
+	let weapons = $state<Item[]>([]);
 	let message = $state('');
 	let saved = $state<Item | null>(null);
 
 	async function load() {
 		try {
-			lists = await api.lists();
+			const [all, found] = await Promise.all([api.lists(), api.items({ kind: 'shooting' })]);
+			lists = all;
+			weapons = found.items;
 			message = '';
 		} catch (caught) {
 			const failure = failureOf(caught);
@@ -33,7 +42,7 @@
 
 	async function onsaved(item: Item, next: boolean) {
 		if (!next) {
-			await goto(resolve('/items/[id]', { id: item.id }));
+			await goto(resolve('/items/[id]', { id: host || item.id }));
 			return;
 		}
 		saved = item;
@@ -57,9 +66,11 @@
 			{lists}
 			item={null}
 			userId={data.me.id}
+			{weapons}
+			{host}
 			reload={load}
 			{onsaved}
-			oncancel={() => goto(resolve('/items'))}
+			oncancel={back}
 		/>
 	{:else if !message}
 		<p role="status">{m.setup_loading()}</p>

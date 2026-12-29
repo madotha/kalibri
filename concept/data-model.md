@@ -104,6 +104,29 @@ exchangeable barrel). For `kind = shooting` and `accessory`.
   opens a new one; disposing an item closes its open mounts;
 - `mounted_on` defaults to today, or to the purchase date when the accessory is recorded together with its weapon.
 
+Built in M1.7 (`mounts`, `api/mounts.rs`):
+- `note` is optional, up to 200 characters. A mount also has `ended_by_disposal_of` (the item whose disposal ended
+  it) and `created_at`. The database holds the composite references to both items, `removed_on >= mounted_on` and
+  the one open mount per accessory; the kinds are held by the app under the inventory's lock, which every write of
+  items takes. A new mount starts no earlier than the accessory's last one ended: its periods do not overlap.
+- Only an active accessory goes on an active weapon. A change names the weapon the page showed (`from_host_id`, or
+  `host_id` when removing); if it is elsewhere by now, `409 mount_changed`. Assigning and removing raise no item
+  `version`.
+- A disposal ends the item's open mounts on the disposal date, or on their start if that is later; a change of the
+  disposal date moves those ends. Accessories named in the request (`accessory_ids`) are disposed of with the
+  weapon: same kind, date, buyer and remark, no price; `returned` only for borrowed ones. Undoing a disposal reopens
+  the mounts a disposal ended where both items are active and the accessory was not assigned since; accessories that
+  went along are undone one by one.
+- The trash keeps mounts: while the accessory or the weapon is in it, the assignment does not show (the accessory
+  counts as free), and restoring brings it back. Assigning such an accessory elsewhere ends the hidden one then.
+  Deleted for good, an item takes its mounts with it.
+- An item with mounts, also ended ones, keeps a category of the same `kind`.
+- Value as configured (`GET /items/{id}/accessories`): paid price of the weapon and of the accessories assigned
+  now, own ones only (a borrowed item is in no value), with the count of own ones without a price. Quantity does
+  not multiply, as in the list totals.
+- Open task "Zubehör zuordnen": active accessories, own or borrowed, without a showing mount
+  (`unassigned_accessories` of `GET /items`, whatever its filter; `?unassigned=true` lists them).
+
 Derived per item: round count = `round_count_start` + sum of `shots` of its session lines; last used; shots per
 year; value as configured = own paid price + paid price of the accessories assigned now.
 
@@ -117,7 +140,7 @@ Rules:
   lines for leaving `shooting`, no mounts for leaving `accessory`).
 
 Built in M1.5 (`items`, `item_calibres`, the API under `/api/v1/items`; `purchase_id` comes with purchases in M1.8,
-`mounts` in M1.7):
+`mounts` came with M1.7):
 - Limits: model 100 characters, description 2000, label 30, article number 100, URL 500, quantity 1 to 1 000 000,
   up to 10 calibres; serial number 100, notes 2000, lender and buyer 100, disposal remark 1000. Prices and the
   preparation amount 0 to 2^53 − 1 Rappen. Line breaks only in description, notes and the disposal remark.

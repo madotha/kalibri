@@ -1704,6 +1704,15 @@
             "schema": {
               "$ref": "#/components/schemas/Ownership"
             }
+          },
+          {
+            "name": "unassigned",
+            "in": "query",
+            "description": "`true`: only accessories that are not assigned to a weapon (with `status` left out,\nthe open task \"Zubehör zuordnen\").",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1777,7 +1786,7 @@
             }
           },
           "404": {
-            "description": "`not_found`: a category, subcategory, manufacturer, vendor or calibre that is not one of this inventory",
+            "description": "`not_found`: a category, subcategory, manufacturer, vendor, calibre or weapon that is not one of this inventory",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1797,7 +1806,7 @@
             }
           },
           "422": {
-            "description": "`model`: `required`; any text: `too_long`, `invalid`; `label`: `taken`; `category_id` (not of items), `subcategory_id` (of another category), `calibre_ids` (not for this kind), `lender` (only borrowed), `serial_number`, amounts, `quantity`, `round_count_start`, `version`: `invalid`",
+            "description": "`model`: `required`; any text: `too_long`, `invalid`; `label`: `taken`; `category_id` (not of items), `subcategory_id` (of another category), `calibre_ids` (not for this kind), `lender` (only borrowed), `mount` (only for an accessory, on an active weapon), `serial_number`, amounts, `quantity`, `round_count_start`, `version`: `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2026,7 +2035,7 @@
             }
           },
           "422": {
-            "description": "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed)",
+            "description": "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments); `mount`: `invalid` (only for a new item)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2082,12 +2091,65 @@
         }
       }
     },
+    "/api/v1/items/{id}/accessories": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`GET /items/{id}/accessories`.",
+        "operationId": "list_item_accessories",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID of the weapon",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The accessories assigned now (none for another kind of item); no class A value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemAccessories"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/{id}/disposal": {
       "put": {
         "tags": [
           "items"
         ],
-        "summary": "`PUT /items/{id}/disposal`: disposes of the item (sold, given, returned, …), or changes\nits disposal. It leaves every picker and keeps its page. Audited without buyer or remark.",
+        "summary": "`PUT /items/{id}/disposal`: disposes of the item (sold, given, returned, …), or changes\nits disposal. It leaves every picker and keeps its page. Its assignments end on the\ndisposal date (on their start, if that is later); accessories named go with it. Audited without buyer or remark.",
         "operationId": "dispose_item",
         "parameters": [
           {
@@ -2143,7 +2205,7 @@
             }
           },
           "409": {
-            "description": "`version_conflict`, with the item as it is; `data_key_unavailable`: buyer or remark given while the data key is closed",
+            "description": "`version_conflict`, with the item as it is; `data_key_unavailable`: buyer or remark given while the data key is closed; `mount_changed`: one of `accessory_ids` is not assigned to this item",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2153,7 +2215,7 @@
             }
           },
           "422": {
-            "description": "`kind`: `invalid` (`returned` only for a borrowed item); `price_rappen`: `invalid`; `buyer`, `note`: `too_long`, `invalid`",
+            "description": "`kind`: `invalid` (`returned` only for a borrowed item); `accessory_ids` (`returned` only for borrowed ones), `price_rappen`: `invalid`; `buyer`, `note`: `too_long`, `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2168,7 +2230,7 @@
         "tags": [
           "items"
         ],
-        "summary": "`DELETE /items/{id}/disposal`: undoes the disposal (\"Rückgängig\"); the item is active\nagain and its disposal record, buyer and remark are gone. An active item stays as it is.",
+        "summary": "`DELETE /items/{id}/disposal`: undoes the disposal (\"Rückgängig\"); the item is active\nagain and its disposal record, buyer and remark are gone. An active item stays as it is.\nAn assignment its disposal ended is open again, unless the accessory was assigned since or\nthe other item is still disposed.",
         "operationId": "undo_item_disposal",
         "parameters": [
           {
@@ -2205,6 +2267,180 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{id}/mount": {
+      "put": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`PUT /items/{id}/mount`: assigns the accessory to a weapon, or moves it from another one.\nOn the named weapon already, nothing changes.",
+        "operationId": "mount_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID of the accessory",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The accessory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the accessory or the weapon is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`mount_changed`: it is not on `from_host_id` any more",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`item` (not an active accessory), `host_id` (not an active weapon): `invalid`; `on`: `invalid` (before the assignment so far started or the last one ended); `note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`DELETE /items/{id}/mount`: ends the assignment of the accessory to a weapon.",
+        "operationId": "unmount_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID of the accessory",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "host_id",
+            "in": "query",
+            "description": "The weapon it is removed from.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "on",
+            "in": "query",
+            "description": "Until when (`YYYY-MM-DD`; today if not named).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The accessory, now free",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`mount_changed`: it is not on `host_id` (any more)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`on`: `invalid` (before the assignment started); `query`: `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4468,6 +4704,14 @@
           "version"
         ],
         "properties": {
+          "accessory_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Assigned accessories that leave with the weapon: disposed of in the same way, date,\nbuyer and remark, without a price. The others stay. Either way their assignment ends."
+          },
           "buyer": {
             "type": [
               "string",
@@ -4721,11 +4965,17 @@
           "round_count_start",
           "history_unknown",
           "status",
+          "accessory_count",
           "version",
           "created_at",
           "updated_at"
         ],
         "properties": {
+          "accessory_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "For a weapon: how many accessories are assigned to it now."
+          },
           "article_no": {
             "type": [
               "string",
@@ -4827,6 +5077,17 @@
           "model": {
             "type": "string"
           },
+          "mount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mount",
+                "description": "For an accessory: the weapon it is assigned to now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ownership": {
             "$ref": "#/components/schemas/Ownership"
           },
@@ -4900,6 +5161,35 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ItemAccessories": {
+        "type": "object",
+        "description": "The accessories assigned to a weapon now.",
+        "required": [
+          "accessories",
+          "without_paid_price"
+        ],
+        "properties": {
+          "accessories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "value_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Value as configured: the paid price of the weapon and of the accessories, own ones\nonly. `null` when none of them has a price."
+          },
+          "without_paid_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Own ones (the weapon included) without a paid price."
           }
         }
       },
@@ -4978,6 +5268,17 @@
           },
           "model": {
             "type": "string"
+          },
+          "mount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewMount",
+                "description": "Only for a new accessory: the weapon it is assigned to at once."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notes": {
             "type": [
@@ -5081,7 +5382,8 @@
         "type": "object",
         "required": [
           "items",
-          "totals"
+          "totals",
+          "unassigned_accessories"
         ],
         "properties": {
           "items": {
@@ -5092,6 +5394,11 @@
           },
           "totals": {
             "$ref": "#/components/schemas/ItemTotals"
+          },
+          "unassigned_accessories": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active accessories of the whole inventory (whatever the filter) that are not assigned\nto a weapon: the open task \"Zubehör zuordnen\"."
           }
         }
       },
@@ -5401,6 +5708,68 @@
         },
         "additionalProperties": false
       },
+      "Mount": {
+        "type": "object",
+        "description": "The assignment of an accessory to a weapon, as it is now.",
+        "required": [
+          "host_id",
+          "mounted_on"
+        ],
+        "properties": {
+          "host_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The weapon."
+          },
+          "mounted_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MountInput": {
+        "type": "object",
+        "description": "Assigns the accessory to a weapon, or moves it there.",
+        "required": [
+          "host_id"
+        ],
+        "properties": {
+          "from_host_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The weapon it is on as the page showed it; `null`: free."
+          },
+          "host_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The weapon it goes on."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "From when (today if not named). The old assignment ends that day."
+          }
+        },
+        "additionalProperties": false
+      },
       "NewCalibre": {
         "type": "object",
         "required": [
@@ -5482,6 +5851,28 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewMount": {
+        "type": "object",
+        "description": "The assignment made with a new accessory.",
+        "required": [
+          "host_id"
+        ],
+        "properties": {
+          "host_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "From when; the purchase date if not named, else today."
           }
         },
         "additionalProperties": false

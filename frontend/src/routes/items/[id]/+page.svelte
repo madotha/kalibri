@@ -3,11 +3,20 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, failureOf, redirectFor, type Item, type Lists } from '#lib/api/client.ts';
+	import {
+		api,
+		failureOf,
+		redirectFor,
+		type Item,
+		type ItemAccessories,
+		type Lists
+	} from '#lib/api/client.ts';
 	import { failureMessage } from '#lib/api/messages.ts';
 	import { discreet, HIDDEN } from '#lib/discreet.svelte.ts';
+	import AccessorySection from '#lib/items/AccessorySection.svelte';
 	import { lastDeleted } from '#lib/items/deleted.svelte.ts';
 	import DisposalForm from '#lib/items/DisposalForm.svelte';
+	import MountSection from '#lib/items/MountSection.svelte';
 	import SensitiveValue from '#lib/items/SensitiveValue.svelte';
 	import { disposalLabel, hasCalibres, itemName } from '#lib/items/view.ts';
 	import { formatDate, formatMoney, formatNumber } from '#lib/number.ts';
@@ -25,6 +34,10 @@
 	let item = $state<Item | null>(null);
 	let lists = $state<Lists | null>(null);
 	let duplicates = $state<Item[]>([]);
+	/** A weapon: its accessories and the free ones. An accessory: the weapons. */
+	let assigned = $state<ItemAccessories | null>(null);
+	let free = $state<Item[]>([]);
+	let weapons = $state<Item[]>([]);
 	let message = $state('');
 	let notice = $state('');
 	let disposing = $state(false);
@@ -41,9 +54,17 @@
 	async function load(which: string = id) {
 		try {
 			const [found, all] = await Promise.all([api.item(which), api.lists()]);
+			const [on, unassigned, guns] = await Promise.all([
+				found.kind === 'shooting' ? api.accessories(which) : null,
+				found.kind === 'shooting' ? api.items({ kind: 'accessory', unassigned: true }) : null,
+				found.kind === 'accessory' ? api.items({ kind: 'shooting' }) : null
+			]);
 			if (which !== id) return;
 			item = found;
 			lists = all;
+			assigned = on;
+			free = unassigned?.items ?? [];
+			weapons = guns?.items ?? [];
 			message = '';
 			duplicates = await Promise.all(found.serial_duplicates.slice(0, 5).map((o) => api.item(o)));
 		} catch (caught) {
@@ -57,6 +78,7 @@
 		untrack(() => {
 			item = null;
 			duplicates = [];
+			assigned = null;
 			notice = '';
 			disposing = false;
 			confirmDelete = false;
@@ -78,6 +100,7 @@
 		message = '';
 		try {
 			item = await action();
+			await load();
 			notice = said;
 		} catch (caught) {
 			await failed(caught);
@@ -89,6 +112,7 @@
 	async function disposed(next: Item) {
 		item = next;
 		disposing = false;
+		await load();
 		notice = m.items_disposed();
 		await tick();
 		document.getElementById('notice')?.focus();
@@ -234,6 +258,16 @@
 			</dl>
 		</section>
 
+		{#if !item.disposal && data.me}
+			{#key item.id}
+				{#if item.kind === 'shooting' && assigned}
+					<AccessorySection {item} {lists} userId={data.me.id} {assigned} {free} reload={load} />
+				{:else if item.kind === 'accessory'}
+					<MountSection {item} {lists} userId={data.me.id} {weapons} reload={load} />
+				{/if}
+			{/key}
+		{/if}
+
 		{#if item.disposal}
 			<section class="card" aria-labelledby="disposal">
 				<h2 id="disposal">{m.items_disposal_title()}</h2>
@@ -263,6 +297,11 @@
 				<DisposalForm
 					{item}
 					userId={data.me.id}
+					accessories={(assigned?.accessories ?? []).map((a) => ({
+						id: a.id,
+						name: itemName(a, lists, discreet.on),
+						borrowed: a.ownership === 'borrowed'
+					}))}
 					ondone={disposed}
 					oncancel={() => (disposing = false)}
 					onconflict={() => load()}

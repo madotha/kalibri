@@ -148,7 +148,7 @@ Built in M1.6: the two parts are two sections of one page, "Was" and "Kauf" ("Le
 buttons "Speichern", "Speichern und nächster" (new items only) and "Abbrechen" stay at the bottom of the screen.
 "Speichern" opens the item's page. The Art is picked, not made from the picker (a new Art needs its behaviour: Listen);
 Unterklasse, Hersteller, Kaliber and Kaufort are made from their pickers. "Leihwaffe" is offered for an Art that
-behaves as a weapon. "Zugeordnet zu" comes with M1.7. A save that meets a change made elsewhere meanwhile
+behaves as a weapon. "Zugeordnet zu" came with M1.7. A save that meets a change made elsewhere meanwhile
 (`409 version_conflict`) says so and keeps what was typed: "Gespeicherte Fassung laden" or "Meine Eingaben behalten"
 (the next "Speichern" then replaces the other change, knowingly). Until the bottom bar comes, the start page has the
 button "Inventar".
@@ -163,7 +163,7 @@ many accessories are assigned.
 
 Built in M1.6: search, filters (Art, Unterklasse once an Art is chosen, Kaliber, "Zeigen": Aktiv, Aktiv und Archiv,
 Nur Archiv) and sorting by name, purchase date and price; last used and round count join with M2.5, the count of
-accessories with M1.7. The search and filters are not kept (memory only). Totals: "Eigene, aktive Gegenstände" with
+accessories came with M1.7. The search and filters are not kept (memory only). Totals: "Eigene, aktive Gegenstände" with
 the sum paid, those without a paid price, and "Nicht mitgezählt: Leihwaffen N, Archiv N". "Löschen" on an item's page
 asks first, moves it to the trash and offers "Rückgängig" on the list; the trash page comes with M1.14.
 
@@ -174,6 +174,11 @@ On the weapon's page the section "Zubehör" lists what is assigned now, with the
 with "ändern" (pick another weapon; the old assignment ends that day) and "entfernen". The dates are stored; a view
 of the history comes later.
 
+Built in M1.7: assigning, moving and removing ask for the day (today unless changed), assigning also for an optional
+remark. "+ Neues Zubehör" opens the form with the Art "Zubehör" and the weapon chosen, and returns to the weapon.
+The overview comes with M1.14; until then the open task "Zubehör zuordnen (N)" stands above the inventory list and
+narrows it to the free accessories (without the number in discreet mode). A weapon's row says "Zubehör: N".
+
 ### 5.4 Disposing of an item (R-41)
 
 "Veräussern" on the item: kind (sold, given, returned for a borrowed weapon, handed in, destroyed, lost, stolen),
@@ -181,7 +186,8 @@ date, price, buyer, remark. Buyer and remark are stored encrypted. The item move
 and its page, and leaves every picker. Assigned accessories are asked about: go with it, or stay (their assignment
 ends on that date). "Rückgängig" restores it.
 
-Built in M1.6 without the question about accessories (M1.7). A disposal that meets a change made meanwhile loads the
+The question about accessories (M1.7) is one tick per assigned accessory, "Geht mit", off at first: nothing leaves
+the inventory unless it is ticked. For "Zurückgegeben" only borrowed ones are offered. A disposal that meets a change made meanwhile loads the
 item again and asks to dispose of it once more.
 
 ### 5.5 Stock count (Inventur)

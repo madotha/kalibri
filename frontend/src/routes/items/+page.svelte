@@ -44,6 +44,9 @@
 	let status = $state<'active' | 'all' | 'disposed'>('active');
 	let sort = $state<Sort>('name');
 
+	/** The open task "Zubehör zuordnen": only the accessories on no weapon. */
+	let unassigned = $state(false);
+
 	/** The serial search: typed in memory only; its result narrows the list to these items. */
 	let serial = $state('');
 	let serialMatches = $state<string[] | null>(null);
@@ -58,7 +61,8 @@
 		category_id: categoryId,
 		subcategory_id: subcategoryId,
 		calibre_id: calibreId,
-		status
+		status,
+		unassigned
 	});
 
 	async function failed(caught: unknown) {
@@ -158,6 +162,23 @@
 	const filtered = $derived(
 		q.trim() !== '' || categoryId !== '' || calibreId !== '' || serialMatches !== null
 	);
+	/** Narrows the list to them, whatever was filtered before. */
+	function showUnassigned() {
+		q = '';
+		categoryId = subcategoryId = calibreId = '';
+		status = 'active';
+		serialMatches = null;
+		unassigned = true;
+	}
+	const detail = (item: Item) =>
+		[
+			itemDetail(item, lists),
+			item.accessory_count > 0 && !discreet.on
+				? m.accessories_count({ count: formatNumber(String(item.accessory_count)) })
+				: ''
+		]
+			.filter(Boolean)
+			.join(' · ');
 	const money = (rappen: number | null | undefined) =>
 		rappen == null ? '' : discreet.on ? HIDDEN : formatMoney(rappen);
 </script>
@@ -175,6 +196,22 @@
 		<div class="notice" role="status">
 			<p>{notice}</p>
 			{#if undoId}<Button variant="tinted" onclick={undoDelete}>{m.items_undo()}</Button>{/if}
+		</div>
+	{/if}
+
+	{#if unassigned}
+		<div class="task">
+			<Button variant="tinted" onclick={() => (unassigned = false)}>
+				{m.accessories_task_clear()}
+			</Button>
+		</div>
+	{:else if list && list.unassigned_accessories > 0}
+		<div class="task">
+			<Button variant="outline" onclick={showUnassigned}>
+				{discreet.on
+					? m.accessories_task_hidden()
+					: m.accessories_task({ count: formatNumber(String(list.unassigned_accessories)) })}
+			</Button>
 		</div>
 	{/if}
 
@@ -292,7 +329,7 @@
 												date: formatDate(item.disposal.date)
 											})}
 										{:else}
-											{itemDetail(item, lists)}
+											{detail(item)}
 										{/if}
 									</span>
 								</span>
@@ -353,6 +390,9 @@
 	}
 	h1 {
 		margin-bottom: var(--space-3);
+	}
+	.task {
+		margin-top: var(--space-3);
 	}
 	.filters {
 		display: flex;

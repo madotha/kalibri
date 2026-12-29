@@ -67,6 +67,8 @@ export function failureMessage(failure: Failure): string {
 					return m.error_target_is_admin();
 				case 'single_sign_on_only':
 					return m.error_single_sign_on_only();
+				case 'mount_changed':
+					return m.error_mount_changed();
 				case 'in_use':
 					return m.error_in_use();
 				case 'merge_mismatch':
@@ -140,6 +142,15 @@ export function fieldMessage(field: string, code: string): string {
 	switch (`${field}:${code}`) {
 		case 'label:taken':
 			return m.field_label_taken();
+		case 'category_id:mounted':
+			return m.field_category_mounted();
+		case 'host_id:invalid':
+		case 'mount:invalid':
+			return m.field_host_invalid();
+		case 'on:invalid':
+			return m.field_mount_date_invalid();
+		case 'accessory_ids:invalid':
+			return m.field_accessories_returned();
 		case 'quantity:invalid':
 			return m.field_quantity_invalid();
 		case 'round_count_start:invalid':

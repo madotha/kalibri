@@ -646,9 +646,22 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         .iter()
         .find(|c| c["kind"] == "shooting")
         .unwrap();
-    request(Method::POST, "/api/v1/items")
+    let weapon = request(Method::POST, "/api/v1/items")
         .token(&alice.token)
         .json(&json!({ "category_id": category["id"], "model": "M", "calibre_ids": [calibre] }))
+        .send(&app)
+        .await;
+    weapon.assert(StatusCode::CREATED);
+    let accessory = hers["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "accessory")
+        .unwrap();
+    request(Method::POST, "/api/v1/items")
+        .token(&alice.token)
+        .json(&json!({ "category_id": accessory["id"], "model": "A",
+                       "mount": { "host_id": weapon.json["id"] } }))
         .send(&app)
         .await
         .assert(StatusCode::CREATED);
@@ -665,6 +678,7 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         "calibre_accepts",
         "items",
         "item_calibres",
+        "mounts",
     ] {
         let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE inventory_id = $1"

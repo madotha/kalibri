@@ -28,7 +28,13 @@ const LENDER: &str = "DEMO Lender Club";
 const BUYER: &str = "DEMO Buyer";
 const REMARK: &str = "DEMO disposal remark";
 
-async fn call(app: &Router, user: &SignedIn, method: Method, path: &str, body: Value) -> Reply {
+pub(crate) async fn call(
+    app: &Router,
+    user: &SignedIn,
+    method: Method,
+    path: &str,
+    body: Value,
+) -> Reply {
     let mut call = request(method.clone(), &format!("/api/v1/items{path}")).token(&user.token);
     if !body.is_null() {
         call = call.json(&body);
@@ -36,31 +42,31 @@ async fn call(app: &Router, user: &SignedIn, method: Method, path: &str, body: V
     call.send(app).await
 }
 
-async fn get(app: &Router, user: &SignedIn, path: &str) -> Reply {
+pub(crate) async fn get(app: &Router, user: &SignedIn, path: &str) -> Reply {
     call(app, user, Method::GET, path, Value::Null).await
 }
 
-async fn create(app: &Router, user: &SignedIn, body: Value) -> Value {
+pub(crate) async fn create(app: &Router, user: &SignedIn, body: Value) -> Value {
     let reply = call(app, user, Method::POST, "", body).await;
     reply.assert(StatusCode::CREATED);
     reply.json
 }
 
-fn id(entry: &Value) -> String {
+pub(crate) fn id(entry: &Value) -> String {
     entry["id"].as_str().expect("an id").to_owned()
 }
 
 /// The IDs of the starting lists of a user, by name.
-struct Lists(Value);
+pub(crate) struct Lists(Value);
 
 impl Lists {
-    async fn of(app: &Router, user: &SignedIn) -> Self {
+    pub(crate) async fn of(app: &Router, user: &SignedIn) -> Self {
         let reply = get_as("/api/v1/lists", &user.token).send(app).await;
         reply.assert(StatusCode::OK);
         Self(reply.json)
     }
 
-    fn id(&self, list: &str, name: &str) -> String {
+    pub(crate) fn id(&self, list: &str, name: &str) -> String {
         self.0[list]
             .as_array()
             .unwrap()
@@ -69,12 +75,12 @@ impl Lists {
             .map_or_else(|| panic!("{name} in {list}"), id)
     }
 
-    fn firearm(&self) -> String {
+    pub(crate) fn firearm(&self) -> String {
         self.id("categories", "Schusswaffe")
     }
 }
 
-async fn list_entry(app: &Router, user: &SignedIn, list: &str, body: Value) -> String {
+pub(crate) async fn list_entry(app: &Router, user: &SignedIn, list: &str, body: Value) -> String {
     let reply = request(Method::POST, &format!("/api/v1/lists/{list}"))
         .token(&user.token)
         .json(&body)
@@ -84,7 +90,7 @@ async fn list_entry(app: &Router, user: &SignedIn, list: &str, body: Value) -> S
     id(&reply.json)
 }
 
-fn ids(value: &Value) -> Vec<String> {
+pub(crate) fn ids(value: &Value) -> Vec<String> {
     value
         .as_array()
         .unwrap()
@@ -97,7 +103,7 @@ fn ids(value: &Value) -> Vec<String> {
         .collect()
 }
 
-fn field_errors(reply: &Reply) -> Vec<String> {
+pub(crate) fn field_errors(reply: &Reply) -> Vec<String> {
     reply.assert(StatusCode::UNPROCESSABLE_ENTITY);
     reply.json["errors"]
         .as_array()
@@ -114,7 +120,7 @@ fn field_errors(reply: &Reply) -> Vec<String> {
 }
 
 /// The whole item as an update sends it, from the item as read.
-fn as_input(item: &Value) -> Value {
+pub(crate) fn as_input(item: &Value) -> Value {
     let mut input = json!({});
     for key in [
         "category_id",

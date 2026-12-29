@@ -33,6 +33,7 @@ function item(over: Partial<Item>): Item {
 		ownership: 'own',
 		has_serial_number: false,
 		serial_duplicates: [],
+		accessory_count: 0,
 		has_notes: false,
 		has_lender: false,
 		round_count_start: 0,
@@ -146,5 +147,22 @@ describe('the form', () => {
 		expect(values.paid_price).toBe('850.00');
 		expect(values.history_unknown).toBe('yes');
 		expect(Object.keys(values)).not.toContain('serial_number');
+	});
+});
+
+describe('a new accessory on a weapon', () => {
+	const values = { ...itemValues(null), category_id: 'c', model: 'Demo Scope', mount_host_id: 'w' };
+
+	it('is assigned from its purchase date', () => {
+		const dated = { ...values, purchase_date: '2026-03-01' };
+		expect(itemInput(dated, {}, 'accessory', true).input.mount).toEqual({
+			host_id: 'w',
+			on: '2026-03-01'
+		});
+	});
+
+	it('is not sent for another Art or an item that exists', () => {
+		expect(itemInput(values, {}, 'tool', true).input.mount).toBeUndefined();
+		expect(itemInput(values, {}, 'accessory', false).input.mount).toBeUndefined();
 	});
 });

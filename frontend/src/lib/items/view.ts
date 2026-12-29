@@ -107,6 +107,8 @@ export interface ItemValues extends Record<string, string> {
 	paid_price: string;
 	purchase_url: string;
 	article_no: string;
+	/** A new accessory only: the weapon it is assigned to at once. */
+	mount_host_id: string;
 }
 
 /** The class A fields of the form: never in `ItemValues`, never in a draft. */
@@ -137,7 +139,8 @@ export function itemValues(item: Item | null): ItemValues {
 		list_price: rappenText(item?.list_price_rappen),
 		paid_price: rappenText(item?.paid_price_rappen),
 		purchase_url: item?.purchase_url ?? '',
-		article_no: item?.article_no ?? ''
+		article_no: item?.article_no ?? '',
+		mount_host_id: ''
 	};
 }
 
@@ -211,6 +214,10 @@ export function itemInput(
 		article_no: text(values.article_no)
 	};
 	if (!isNew) input.version = Number(values.version);
+	// From the purchase date, or from today (concept/data-model.md 3).
+	if (isNew && kind === 'accessory' && values.mount_host_id) {
+		input.mount = { host_id: values.mount_host_id, on: text(values.purchase_date) ?? today() };
+	}
 	if (!input.category_id) errors.category_id = 'required';
 	if (!input.model) errors.model = 'required';
 	for (const field of ['serial_number', 'notes'] as const) {

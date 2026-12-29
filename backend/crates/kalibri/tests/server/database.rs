@@ -32,6 +32,7 @@ async fn migrations_create_exactly_these_tables(pool: PgPool) {
             "login_flows",
             "login_known_networks",
             "manufacturers",
+            "mounts",
             "sessions",
             "subcategories",
             "totp_credentials",

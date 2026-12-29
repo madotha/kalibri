@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mounts m SET removed_on = greatest($3, m.mounted_on), ended_by_disposal_of = $1\n         WHERE m.inventory_id = $2\n           AND ((m.removed_on IS NULL AND (m.accessory_item_id = $1 OR m.host_item_id = $1))\n                OR ($4 AND m.ended_by_disposal_of = $1\n                    AND NOT EXISTS (SELECT 1 FROM mounts n\n                                    WHERE n.accessory_item_id = m.accessory_item_id\n                                      AND n.created_at > m.created_at)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c26443aac89883e9bad5099e03bb91dce9363a9e016da11d227f77013cd9efee"
+}

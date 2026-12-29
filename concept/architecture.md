@@ -130,7 +130,7 @@ Added in M0.15 ([security-and-privacy.md](security-and-privacy.md) 5):
 
 | Topic | Decision |
 |---|---|
-| API | JSON under `/api/v1`; resources: `items`, `mounts`, `ammo-types`, `ammo-boxes`, `purchases`, `movements`, `sessions`, `events`, the lists, `import`, `export`, `stats`, plus Gefuel's `auth`, `me`, `admin` |
+| API | JSON under `/api/v1`; resources: `items` (with `accessories` and `mount` under an item), `ammo-types`, `ammo-boxes`, `purchases`, `movements`, `sessions`, `events`, the lists, `import`, `export`, `stats`, plus Gefuel's `auth`, `me`, `admin` |
 | Contract | OpenAPI document generated from the code (`utoipa`) and committed as `backend/openapi.json`; TypeScript types generated from it (`openapi-typescript`); `./dev openapi` writes both; a unit test (`./dev test`) fails when the document differs from the code, and `./dev check` when the types differ from the document. The app does not serve the document (Gefuel does, publicly): nothing at runtime needs it, and it would be one more public route |
 | Database access | `sqlx` with compile-time checked queries and migrations; query metadata committed for offline builds |
 | Transactions | Every booking (purchase, session, adjustment, import batch) is one transaction. Order of locks: product row, then boxes by ID, so two bookings cannot deadlock |

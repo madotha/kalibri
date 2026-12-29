@@ -12,6 +12,10 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Accessories on weapons: assign an accessory to a weapon, move it to another one or remove it, from both pages,
+  with the date; the section "Zubehör" of a weapon with the value as configured; a new accessory directly from the
+  weapon; "Assigned to" when an accessory is recorded; the open task "Zubehör zuordnen" on the inventory list;
+  disposing of a weapon asks which accessories go with it.
 - Inventory pages (start page → Inventar): the list with search, filters by category, subcategory, calibre and
   status, sorting, groups by category with "Leihwaffen" and "Archiv" of their own, and totals of the own, active
   items; an item's page; the form in two parts ("Was" and "Kauf") with "Save and next", pickers that create

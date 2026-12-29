@@ -10,6 +10,7 @@
 test first-run core
 test items     -
 test lists     -
+test mounts    -
 test pages     -
 test pwa       core
 
@@ -25,16 +26,17 @@ when backend/crates/calc/* backend/crates/kalibri/tests/* : none
 # The installed app's own files (pwa runs anyway).
 when frontend/static/* frontend/scripts/* : none
 # The drafts: every form that keeps one.
-when frontend/src/lib/draft* : first-run pages lists items
+when frontend/src/lib/draft* : first-run pages lists items mounts
 # The items: their pages, the masked values, discreet mode and their routes.
-when frontend/src/routes/items/* frontend/src/lib/items/* frontend/src/lib/discreet* frontend/src/lib/ui/DiscreetSwitch.svelte : items
-when backend/crates/kalibri/src/api/items.rs backend/crates/kalibri/src/db/items.rs : items
+when frontend/src/routes/items/* frontend/src/lib/items/* frontend/src/lib/discreet* frontend/src/lib/ui/DiscreetSwitch.svelte : items mounts
+when backend/crates/kalibri/src/api/items.rs backend/crates/kalibri/src/db/items.rs : items mounts
+when backend/crates/kalibri/src/api/mounts.rs backend/crates/kalibri/src/db/mounts.rs : mounts
 # The lists: their page, the picker and their routes.
-when frontend/src/routes/lists/* frontend/src/lib/lists/* frontend/src/lib/ui/Picker.svelte : lists items
+when frontend/src/routes/lists/* frontend/src/lib/lists/* frontend/src/lib/ui/Picker.svelte : lists items mounts
 when backend/crates/kalibri/src/lists/* backend/crates/kalibri/src/api/lists.rs backend/crates/kalibri/src/db/lists.rs : lists items
 # The app's pages, their texts and their headers.
-when frontend/src/* frontend/messages/* backend/crates/kalibri/src/security.rs : pages lists items
+when frontend/src/* frontend/messages/* backend/crates/kalibri/src/security.rs : pages lists items mounts
 # The rest of the server: the first run covers it here.
 when backend/* : first-run
 
-else first-run pages lists items
+else first-run pages lists items mounts

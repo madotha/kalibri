@@ -14,8 +14,10 @@
 	import { FormDraft } from '#lib/draft.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button, ChoiceGroup, NumberInput, Picker, TextField } from '#lib/ui/index.ts';
+	import { discreet } from '#lib/discreet.svelte.ts';
 	import {
 		hasCalibres,
+		itemName,
 		itemInput,
 		itemValues,
 		nextValues,
@@ -28,6 +30,10 @@
 		/** The item to edit; null for a new one. */
 		item: Item | null;
 		userId: string;
+		/** A new item: the weapons an accessory can be assigned to. */
+		weapons?: Item[];
+		/** A new item started from a weapon's page: an accessory on it. */
+		host?: string;
 		/** Loads the lists again (after a picker made an entry). */
 		reload: () => Promise<void>;
 		/** Saved; `next`: "Speichern und nächster", the form stays for the next item. */
@@ -35,7 +41,7 @@
 		oncancel: () => void;
 	}
 
-	let { lists, item, userId, reload, onsaved, oncancel }: Props = $props();
+	let { lists, item, userId, weapons = [], host = '', reload, onsaved, oncancel }: Props = $props();
 
 	/**
 	 * The item form in two parts, "Was" and "Kauf" (concept/flows.md 5.1). What is typed is kept as a draft on this
@@ -44,11 +50,23 @@
 	 * stays as it is unless something is typed, or it is loaded into the field to change or clear it.
 	 */
 	let current = $state(untrack(() => item));
-	const form = untrack(() => (item ? `item.${item.id}` : 'item.new'));
+	const form = untrack(() =>
+		item ? `item.${item.id}` : host ? `item.new.on.${host}` : 'item.new'
+	);
+	/** From a weapon's page: the first Art that is an accessory, on that weapon. */
+	const start = untrack(() =>
+		item || !host
+			? itemValues(item)
+			: {
+					...itemValues(null),
+					category_id: lists.categories.find((c) => c.kind === 'accessory' && !c.hidden)?.id ?? '',
+					mount_host_id: host
+				}
+	);
 	const draft = new FormDraft<ItemValues>(
 		untrack(() => userId),
 		form,
-		untrack(() => itemValues(item)),
+		start,
 		// A draft typed over an older version would undo what was saved since.
 		(stored, initial) => stored.version === initial.version
 	);
@@ -431,6 +449,18 @@
 					hint={chosenCalibres.length > 1 ? m.items_calibre_primary_hint() : undefined}
 				/>
 			</fieldset>
+		{/if}
+		{#if current === null && kind === 'accessory'}
+			<div class="pick">
+				<Picker
+					label={optional(m.mount_title())}
+					options={weapons.map((w) => ({ id: w.id, label: itemName(w, lists, discreet.on) }))}
+					selected={values.mount_host_id}
+					onpick={(picked) => (values.mount_host_id = picked)}
+					error={errors.mount ? fieldMessage('mount', errors.mount) : undefined}
+				/>
+				{@render clearable(m.mount_title(), 'mount_host_id')}
+			</div>
 		{/if}
 		{@render secret('serial_number', m.items_f_serial(), false)}
 		{#if duplicates.length > 0}

@@ -100,6 +100,9 @@ export type DisposalInput = Schemas['DisposalInput'];
 export type ItemSensitive = Schemas['ItemSensitive'];
 export type Revealed = Schemas['Revealed'];
 export type SerialMatches = Schemas['SerialMatches'];
+/** The accessories assigned to a weapon now, with the value as configured. */
+export type ItemAccessories = Schemas['ItemAccessories'];
+export type MountInput = Schemas['MountInput'];
 
 /** The filter of the items list (all optional; `status` is `active` when not named). */
 export interface ItemFilter {
@@ -110,6 +113,8 @@ export interface ItemFilter {
 	kind?: ItemKind;
 	status?: 'active' | 'disposed' | 'all';
 	ownership?: Ownership;
+	/** Only accessories that are on no weapon. */
+	unassigned?: boolean;
 }
 
 export type Failure =
@@ -400,7 +405,9 @@ export const api = {
 	/** The items of the filter with their totals; class A only as `has_…`. */
 	items: (filter: ItemFilter = {}) => {
 		const query = new URLSearchParams(
-			Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1]))
+			Object.entries(filter)
+				.filter(([, value]) => Boolean(value))
+				.map(([name, value]) => [name, String(value)])
 		).toString();
 		return request<ItemList>('GET', query ? `/api/v1/items?${query}` : '/api/v1/items');
 	},
@@ -417,6 +424,15 @@ export const api = {
 	/** The class A values of one item (`no-store`, 30 a minute). Never kept beyond the moment they are shown. */
 	itemSensitive: (id: string) => request<ItemSensitive>('GET', itemPath(id, '/sensitive')),
 	/** Items with this full serial number: in the body, never in a URL that a log or the history keeps. */
+	accessories: (id: string) => request<ItemAccessories>('GET', itemPath(id, '/accessories')),
+	/** Assigns or moves; refused (409 mount_changed) when it is not on `from_host_id` any more. */
+	mount: (id: string, body: MountInput) => request<Item>('PUT', itemPath(id, '/mount'), body),
+	/** Ends the assignment to `hostId` on `on`. */
+	unmount: (id: string, hostId: string, on: string) =>
+		request<Item>(
+			'DELETE',
+			itemPath(id, `/mount?${new URLSearchParams({ host_id: hostId, on }).toString()}`)
+		),
 	serialSearch: (serialNumber: string) =>
 		request<SerialMatches>('POST', '/api/v1/items/serial-search', {
 			serial_number: serialNumber

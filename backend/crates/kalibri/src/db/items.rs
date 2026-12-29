@@ -109,6 +109,17 @@ pub struct Disposal {
     pub has_note: bool,
 }
 
+/// The assignment of an accessory to a weapon, as it is now.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Mount {
+    /// The weapon.
+    pub host_id: Uuid,
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub mounted_on: Date,
+    pub note: Option<String>,
+}
+
 /// An item as lists and details show it. Class A (serial number, notes, lender, buyer and
 /// remark of a disposal) is never part of it: `has_…` only says whether a value is stored.
 #[allow(clippy::struct_excessive_bools)] // flags of the answer, not states of a machine
@@ -152,6 +163,10 @@ pub struct Item {
     pub prep_rate_rappen: Option<i64>,
     pub status: ItemStatus,
     pub disposal: Option<Disposal>,
+    /// For an accessory: the weapon it is assigned to now.
+    pub mount: Option<Mount>,
+    /// For a weapon: how many accessories are assigned to it now.
+    pub accessory_count: i64,
     /// Only for an item in the trash: since when (it is gone for good 30 days later).
     #[serde(with = "time::serde::rfc3339::option")]
     pub deleted_at: Option<OffsetDateTime>,
@@ -190,6 +205,9 @@ pub struct ItemFilter {
     /// `active` (default), `disposed` or `all`.
     pub status: Option<StatusFilter>,
     pub ownership: Option<Ownership>,
+    /// `true`: only accessories that are not assigned to a weapon (with `status` left out,
+    /// the open task "Zubehör zuordnen").
+    pub unassigned: Option<bool>,
 }
 
 /// Which rows [`select`] reads.
@@ -200,6 +218,8 @@ pub struct Selection<'a> {
     /// Items in the trash (not older than 30 days) instead of live ones.
     pub trash: bool,
     pub filter: Option<&'a ItemFilter>,
+    /// The accessories assigned to this weapon now.
+    pub host: Option<Uuid>,
 }
 
 /// `pattern` for ILIKE: the text anywhere, `%`, `_` and `\` taken literally.
@@ -250,6 +270,10 @@ struct Row {
     disposal_price_rappen: Option<i64>,
     has_disposal_buyer: bool,
     has_disposal_note: bool,
+    mount_host_id: Option<Uuid>,
+    mounted_on: Option<Date>,
+    mount_note: Option<String>,
+    accessory_count: i64,
     deleted_at: Option<OffsetDateTime>,
     version: i32,
     created_at: OffsetDateTime,
@@ -295,6 +319,15 @@ impl From<Row> for Item {
                     has_buyer: row.has_disposal_buyer,
                     has_note: row.has_disposal_note,
                 }),
+            mount: row
+                .mount_host_id
+                .zip(row.mounted_on)
+                .map(|(host_id, mounted_on)| Mount {
+                    host_id,
+                    mounted_on,
+                    note: row.mount_note,
+                }),
+            accessory_count: row.accessory_count,
             deleted_at: row.deleted_at,
             version: row.version,
             created_at: row.created_at,
@@ -345,10 +378,20 @@ pub async fn select(
                   i.disposal_price_rappen,
                   i.disposal_buyer_enc IS NOT NULL AS "has_disposal_buyer!",
                   i.disposal_note_enc IS NOT NULL AS "has_disposal_note!",
+                  mo.host_item_id AS "mount_host_id?", mo.mounted_on AS "mounted_on?",
+                  mo.note AS "mount_note?",
+                  (SELECT count(*) FROM mounts x
+                   JOIN items a ON a.id = x.accessory_item_id AND a.deleted_at IS NULL
+                   WHERE x.host_item_id = i.id AND x.removed_on IS NULL) AS "accessory_count!",
                   i.deleted_at, i.version, i.created_at, i.updated_at
            FROM items i
            JOIN categories c ON c.id = i.category_id
            LEFT JOIN manufacturers m ON m.id = i.manufacturer_id
+           LEFT JOIN LATERAL (
+               SELECT x.host_item_id, x.mounted_on, x.note FROM mounts x
+               JOIN items h ON h.id = x.host_item_id AND h.deleted_at IS NULL
+               WHERE x.accessory_item_id = i.id AND x.removed_on IS NULL
+           ) mo ON true
            WHERE i.inventory_id = $1
              AND ($2::uuid IS NULL OR i.id = $2)
              AND CASE WHEN $3 THEN i.deleted_at > now() - interval '30 days'
@@ -362,6 +405,8 @@ pub async fn select(
              AND ($8::text IS NULL OR c.kind = $8)
              AND ($9::text IS NULL OR i.status = $9)
              AND ($10::text IS NULL OR i.ownership = $10)
+             AND (NOT $11 OR (c.kind = 'accessory' AND mo.host_item_id IS NULL))
+             AND ($12::uuid IS NULL OR mo.host_item_id = $12)
            ORDER BY CASE WHEN $3 THEN i.deleted_at END DESC,
                     lower(coalesce(m.name, '')), lower(i.model), i.id"#,
         scope.get(),
@@ -374,6 +419,8 @@ pub async fn select(
         filter.and_then(|f| f.kind) as Option<ItemKind>,
         status as Option<ItemStatus>,
         filter.and_then(|f| f.ownership) as Option<Ownership>,
+        filter.and_then(|f| f.unassigned).unwrap_or(false),
+        selection.host,
     )
     .fetch_all(executor)
     .await?;

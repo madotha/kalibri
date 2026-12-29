@@ -654,6 +654,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/accessories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /items/{id}/accessories`. */
+        get: operations["list_item_accessories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/disposal": {
         parameters: {
             query?: never;
@@ -664,15 +681,39 @@ export interface paths {
         get?: never;
         /**
          * `PUT /items/{id}/disposal`: disposes of the item (sold, given, returned, …), or changes
-         *     its disposal. It leaves every picker and keeps its page. Audited without buyer or remark.
+         *     its disposal. It leaves every picker and keeps its page. Its assignments end on the
+         *     disposal date (on their start, if that is later); accessories named go with it. Audited without buyer or remark.
          */
         put: operations["dispose_item"];
         post?: never;
         /**
          * `DELETE /items/{id}/disposal`: undoes the disposal ("Rückgängig"); the item is active
          *     again and its disposal record, buyer and remark are gone. An active item stays as it is.
+         *     An assignment its disposal ended is open again, unless the accessory was assigned since or
+         *     the other item is still disposed.
          */
         delete: operations["undo_item_disposal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/mount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * `PUT /items/{id}/mount`: assigns the accessory to a weapon, or moves it from another one.
+         *     On the named weapon already, nothing changes.
+         */
+        put: operations["mount_item"];
+        post?: never;
+        /** `DELETE /items/{id}/mount`: ends the assignment of the accessory to a weapon. */
+        delete: operations["unmount_item"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1412,6 +1453,11 @@ export interface components {
          *     [`ItemInput`]: left out, they stay (an item not yet disposed has none).
          */
         DisposalInput: {
+            /**
+             * @description Assigned accessories that leave with the weapon: disposed of in the same way, date,
+             *     buyer and remark, without a price. The others stay. Either way their assignment ends.
+             */
+            accessory_ids?: string[];
             /** @description Class A. */
             buyer?: string | null;
             /** Format: date */
@@ -1514,6 +1560,11 @@ export interface components {
          *     remark of a disposal) is never part of it: `has_…` only says whether a value is stored.
          */
         Item: {
+            /**
+             * Format: int64
+             * @description For a weapon: how many accessories are assigned to it now.
+             */
+            accessory_count: number;
             article_no?: string | null;
             /** @description The primary calibre first. */
             calibre_ids: string[];
@@ -1545,6 +1596,7 @@ export interface components {
             /** Format: uuid */
             manufacturer_id?: string | null;
             model: string;
+            mount?: components["schemas"]["Mount"] | null;
             ownership: components["schemas"]["Ownership"];
             /** Format: int64 */
             paid_price_rappen?: number | null;
@@ -1581,6 +1633,21 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description The accessories assigned to a weapon now. */
+        ItemAccessories: {
+            accessories: components["schemas"]["Item"][];
+            /**
+             * Format: int64
+             * @description Value as configured: the paid price of the weapon and of the accessories, own ones
+             *     only. `null` when none of them has a price.
+             */
+            value_rappen?: number | null;
+            /**
+             * Format: int64
+             * @description Own ones (the weapon included) without a paid price.
+             */
+            without_paid_price: number;
+        };
         /**
          * @description A new item (`POST`), or the whole item (`PUT`, with `version`). The class A fields
          *     (`serial_number`, `notes`, `lender`): left out, they stay as they are (a new item has
@@ -1606,6 +1673,7 @@ export interface components {
             /** Format: uuid */
             manufacturer_id?: string | null;
             model: string;
+            mount?: components["schemas"]["NewMount"] | null;
             /** @description Class A: private notes. */
             notes?: string | null;
             ownership?: components["schemas"]["Ownership"];
@@ -1650,6 +1718,12 @@ export interface components {
         ItemList: {
             items: components["schemas"]["Item"][];
             totals: components["schemas"]["ItemTotals"];
+            /**
+             * Format: int64
+             * @description Active accessories of the whole inventory (whatever the filter) that are not assigned
+             *     to a weapon: the open task "Zubehör zuordnen".
+             */
+            unassigned_accessories: number;
         };
         /** @description The class A values of one item. A field is `null` when nothing is stored. */
         ItemSensitive: {
@@ -1773,6 +1847,36 @@ export interface components {
              */
             into_id: string;
         };
+        /** @description The assignment of an accessory to a weapon, as it is now. */
+        Mount: {
+            /**
+             * Format: uuid
+             * @description The weapon.
+             */
+            host_id: string;
+            /** Format: date */
+            mounted_on: string;
+            note?: string | null;
+        };
+        /** @description Assigns the accessory to a weapon, or moves it there. */
+        MountInput: {
+            /**
+             * Format: uuid
+             * @description The weapon it is on as the page showed it; `null`: free.
+             */
+            from_host_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The weapon it goes on.
+             */
+            host_id: string;
+            note?: string | null;
+            /**
+             * Format: date
+             * @description From when (today if not named). The old assignment ends that day.
+             */
+            on?: string | null;
+        };
         NewCalibre: {
             accepts?: string[];
             aliases?: string[];
@@ -1791,6 +1895,16 @@ export interface components {
         };
         NewManufacturer: {
             name: string;
+        };
+        /** @description The assignment made with a new accessory. */
+        NewMount: {
+            /** Format: uuid */
+            host_id: string;
+            /**
+             * Format: date
+             * @description From when; the purchase date if not named, else today.
+             */
+            on?: string | null;
         };
         NewSubcategory: {
             /** Format: uuid */
@@ -3562,6 +3676,11 @@ export interface operations {
                 /** @description `active` (default), `disposed` or `all`. */
                 status?: components["schemas"]["StatusFilter"];
                 ownership?: components["schemas"]["Ownership"];
+                /**
+                 * @description `true`: only accessories that are not assigned to a weapon (with `status` left out,
+                 *     the open task "Zubehör zuordnen").
+                 */
+                unassigned?: boolean;
             };
             header?: never;
             path?: never;
@@ -3629,7 +3748,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `not_found`: a category, subcategory, manufacturer, vendor or calibre that is not one of this inventory */
+            /** @description `not_found`: a category, subcategory, manufacturer, vendor, calibre or weapon that is not one of this inventory */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3647,7 +3766,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `model`: `required`; any text: `too_long`, `invalid`; `label`: `taken`; `category_id` (not of items), `subcategory_id` (of another category), `calibre_ids` (not for this kind), `lender` (only borrowed), `serial_number`, amounts, `quantity`, `round_count_start`, `version`: `invalid` */
+            /** @description `model`: `required`; any text: `too_long`, `invalid`; `label`: `taken`; `category_id` (not of items), `subcategory_id` (of another category), `calibre_ids` (not for this kind), `lender` (only borrowed), `mount` (only for an accessory, on an active weapon), `serial_number`, amounts, `quantity`, `round_count_start`, `version`: `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3831,7 +3950,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed) */
+            /** @description As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments); `mount`: `invalid` (only for a new item) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3871,6 +3990,47 @@ export interface operations {
                 };
             };
             /** @description `not_found` (also when it is in the trash already) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_item_accessories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID of the weapon */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accessories assigned now (none for another kind of item); no class A value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemAccessories"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3924,7 +4084,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `version_conflict`, with the item as it is; `data_key_unavailable`: buyer or remark given while the data key is closed */
+            /** @description `version_conflict`, with the item as it is; `data_key_unavailable`: buyer or remark given while the data key is closed; `mount_changed`: one of `accessory_ids` is not assigned to this item */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3933,7 +4093,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `kind`: `invalid` (`returned` only for a borrowed item); `price_rappen`: `invalid`; `buyer`, `note`: `too_long`, `invalid` */
+            /** @description `kind`: `invalid` (`returned` only for a borrowed item); `accessory_ids` (`returned` only for borrowed ones), `price_rappen`: `invalid`; `buyer`, `note`: `too_long`, `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3976,6 +4136,133 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mount_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID of the accessory */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MountInput"];
+            };
+        };
+        responses: {
+            /** @description The accessory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: the accessory or the weapon is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `mount_changed`: it is not on `from_host_id` any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `item` (not an active accessory), `host_id` (not an active weapon): `invalid`; `on`: `invalid` (before the assignment so far started or the last one ended); `note`: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unmount_item: {
+        parameters: {
+            query: {
+                /** @description The weapon it is removed from. */
+                host_id: string;
+                /** @description Until when (`YYYY-MM-DD`; today if not named). */
+                on?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Item ID of the accessory */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accessory, now free */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `mount_changed`: it is not on `host_id` (any more) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `on`: `invalid` (before the assignment started); `query`: `invalid` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

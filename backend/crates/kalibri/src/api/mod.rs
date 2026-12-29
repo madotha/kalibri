@@ -26,6 +26,7 @@ mod invitations;
 pub mod items;
 pub mod lists;
 pub mod me;
+pub mod mounts;
 mod oidc;
 pub mod recovery_kit;
 pub mod totp;
@@ -126,6 +127,8 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(items::sensitive))
         .routes(routes!(items::dispose, items::undo_disposal))
         .routes(routes!(items::restore))
+        .routes(routes!(mounts::accessories))
+        .routes(routes!(mounts::mount, mounts::unmount))
 }
 
 /// Routes for instance admins, all under `/admin`; handlers take

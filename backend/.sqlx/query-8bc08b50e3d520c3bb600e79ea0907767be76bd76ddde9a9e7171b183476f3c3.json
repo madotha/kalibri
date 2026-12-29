@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO mounts (inventory_id, accessory_item_id, host_item_id, mounted_on, note)\n         VALUES ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8bc08b50e3d520c3bb600e79ea0907767be76bd76ddde9a9e7171b183476f3c3"
+}

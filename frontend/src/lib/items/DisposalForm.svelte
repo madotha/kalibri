@@ -20,6 +20,8 @@
 	interface Props {
 		item: Item;
 		userId: string;
+		/** A weapon's accessories: each one goes with it or stays. */
+		accessories?: { id: string; name: string; borrowed: boolean }[];
 		/** Disposed: the item as it is now. */
 		ondone: (item: Item) => void;
 		oncancel: () => void;
@@ -27,7 +29,7 @@
 		onconflict: () => Promise<void>;
 	}
 
-	let { item, userId, ondone, oncancel, onconflict }: Props = $props();
+	let { item, userId, accessories = [], ondone, oncancel, onconflict }: Props = $props();
 
 	/**
 	 * "Veräussern" (concept/flows.md 5.4): kind, date, price, buyer and remark. Buyer and remark are class A: held in
@@ -36,7 +38,7 @@
 	const draft = new FormDraft(
 		untrack(() => userId),
 		untrack(() => `item.${item.id}.disposal`),
-		{ kind: '', date: today(), price: '' }
+		{ kind: '', date: today(), price: '', going: '' }
 	);
 	const values = $derived(draft.values);
 	let buyer = $state('');
@@ -56,6 +58,14 @@
 			(kind) => ({ value: kind, label: disposalLabel(kind) })
 		)
 	);
+
+	/** Only a borrowed item goes back, the accessories along with it too. */
+	const offered = $derived(accessories.filter((a) => values.kind !== 'returned' || a.borrowed));
+	const going = $derived(values.going.split(',').filter((id) => offered.some((a) => a.id === id)));
+	const toggle = (accessory: string, on: boolean) =>
+		(values.going = [...going.filter((id) => id !== accessory), ...(on ? [accessory] : [])].join(
+			','
+		));
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -78,6 +88,7 @@
 				price_rappen: price,
 				buyer: buyer.trim() || null,
 				note: remark.trim() || null,
+				accessory_ids: going,
 				version: item.version
 			});
 			draft.discard();
@@ -89,6 +100,11 @@
 			const to = redirectFor(failure);
 			if (to) {
 				await goto(resolve(to), { invalidateAll: true });
+				return;
+			}
+			if (failure.kind === 'problem' && failure.code === 'mount_changed') {
+				await onconflict();
+				message = failureMessage(failure);
 				return;
 			}
 			if (failure.kind === 'problem' && failure.code === 'version_conflict') {
@@ -156,6 +172,22 @@
 		{#if errors.remark}<p class="error">{error('remark')}</p>{/if}
 		<p id="{id}-remark-hint" class="hint">{m.items_secret_hint()}</p>
 	</div>
+	{#if offered.length > 0}
+		<fieldset aria-describedby="{id}-going-hint">
+			<legend>{m.items_disposal_accessories()}</legend>
+			{#each offered as accessory (accessory.id)}
+				<label class="check">
+					<input
+						type="checkbox"
+						checked={going.includes(accessory.id)}
+						onchange={(event) => toggle(accessory.id, event.currentTarget.checked)}
+					/>
+					<span>{m.items_disposal_goes({ name: accessory.name })}</span>
+				</label>
+			{/each}
+			<p id="{id}-going-hint" class="hint">{m.items_disposal_accessories_hint()}</p>
+		</fieldset>
+	{/if}
 	{#if message}<p class="error" role="alert">{message}</p>{/if}
 	<div class="actions">
 		<Button type="submit" variant="danger" disabled={busy}>{m.items_disposal_submit()}</Button>
@@ -177,9 +209,36 @@
 		font-size: var(--text-title);
 	}
 	label,
+	legend,
 	.hint {
 		font-size: var(--text-footnote);
 		color: var(--muted);
+	}
+	fieldset {
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	legend {
+		padding: 0;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: var(--tap);
+		color: var(--text);
+		font-size: var(--text-body);
+		cursor: pointer;
+		overflow-wrap: anywhere;
+	}
+	.check input {
+		flex: none;
+		width: 1.375rem;
+		height: 1.375rem;
+		margin: 0;
+		accent-color: var(--primary);
 	}
 	textarea {
 		width: 100%;

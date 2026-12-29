@@ -14,6 +14,7 @@ mod inventories;
 mod invitations;
 mod items;
 mod lists;
+mod mounts;
 mod oidc;
 mod password_change;
 mod plain_http;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.category_id, c.kind AS \"kind!: ItemKind\", i.subcategory_id,\n                  i.manufacturer_id, i.model, i.description, i.label, i.quantity,\n                  ARRAY(SELECT x.calibre_id FROM item_calibres x\n                        JOIN calibres k ON k.id = x.calibre_id\n                        WHERE x.item_id = i.id\n                        ORDER BY x.is_primary DESC, k.name_key) AS \"calibre_ids!\",\n                  i.ownership AS \"ownership: Ownership\",\n                  i.serial_number_enc IS NOT NULL AS \"has_serial_number!\",\n                  ARRAY(SELECT o.id FROM items o\n                        WHERE o.inventory_id = i.inventory_id AND o.serial_bidx = i.serial_bidx\n                          AND o.id <> i.id AND o.deleted_at IS NULL\n                        ORDER BY o.id) AS \"serial_duplicates!\",\n                  i.notes_enc IS NOT NULL AS \"has_notes!\",\n                  i.lender_enc IS NOT NULL AS \"has_lender!\",\n                  i.list_price_rappen, i.paid_price_rappen, i.purchase_date, i.vendor_id,\n                  i.purchase_url, i.article_no, i.condition AS \"condition: Condition\",\n                  i.round_count_start, i.history_unknown, i.prep_rate_rappen,\n                  i.status AS \"status: ItemStatus\",\n                  i.disposal_kind AS \"disposal_kind: DisposalKind\", i.disposal_date,\n                  i.disposal_price_rappen,\n                  i.disposal_buyer_enc IS NOT NULL AS \"has_disposal_buyer!\",\n                  i.disposal_note_enc IS NOT NULL AS \"has_disposal_note!\",\n                  i.deleted_at, i.version, i.created_at, i.updated_at\n           FROM items i\n           JOIN categories c ON c.id = i.category_id\n           LEFT JOIN manufacturers m ON m.id = i.manufacturer_id\n           WHERE i.inventory_id = $1\n             AND ($2::uuid IS NULL OR i.id = $2)\n             AND CASE WHEN $3 THEN i.deleted_at > now() - interval '30 days'\n                      ELSE i.deleted_at IS NULL END\n             AND ($4::text IS NULL OR m.name ILIKE $4 OR i.model ILIKE $4\n                  OR i.description ILIKE $4 OR i.label ILIKE $4)\n             AND ($5::uuid IS NULL OR i.category_id = $5)\n             AND ($6::uuid IS NULL OR i.subcategory_id = $6)\n             AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM item_calibres x\n                                              WHERE x.item_id = i.id AND x.calibre_id = $7))\n             AND ($8::text IS NULL OR c.kind = $8)\n             AND ($9::text IS NULL OR i.status = $9)\n             AND ($10::text IS NULL OR i.ownership = $10)\n           ORDER BY CASE WHEN $3 THEN i.deleted_at END DESC,\n                    lower(coalesce(m.name, '')), lower(i.model), i.id",
+  "query": "SELECT i.id, i.category_id, c.kind AS \"kind!: ItemKind\", i.subcategory_id,\n                  i.manufacturer_id, i.model, i.description, i.label, i.quantity,\n                  ARRAY(SELECT x.calibre_id FROM item_calibres x\n                        JOIN calibres k ON k.id = x.calibre_id\n                        WHERE x.item_id = i.id\n                        ORDER BY x.is_primary DESC, k.name_key) AS \"calibre_ids!\",\n                  i.ownership AS \"ownership: Ownership\",\n                  i.serial_number_enc IS NOT NULL AS \"has_serial_number!\",\n                  ARRAY(SELECT o.id FROM items o\n                        WHERE o.inventory_id = i.inventory_id AND o.serial_bidx = i.serial_bidx\n                          AND o.id <> i.id AND o.deleted_at IS NULL\n                        ORDER BY o.id) AS \"serial_duplicates!\",\n                  i.notes_enc IS NOT NULL AS \"has_notes!\",\n                  i.lender_enc IS NOT NULL AS \"has_lender!\",\n                  i.list_price_rappen, i.paid_price_rappen, i.purchase_date, i.vendor_id,\n                  i.purchase_url, i.article_no, i.condition AS \"condition: Condition\",\n                  i.round_count_start, i.history_unknown, i.prep_rate_rappen,\n                  i.status AS \"status: ItemStatus\",\n                  i.disposal_kind AS \"disposal_kind: DisposalKind\", i.disposal_date,\n                  i.disposal_price_rappen,\n                  i.disposal_buyer_enc IS NOT NULL AS \"has_disposal_buyer!\",\n                  i.disposal_note_enc IS NOT NULL AS \"has_disposal_note!\",\n                  mo.host_item_id AS \"mount_host_id?\", mo.mounted_on AS \"mounted_on?\",\n                  mo.note AS \"mount_note?\",\n                  (SELECT count(*) FROM mounts x\n                   JOIN items a ON a.id = x.accessory_item_id AND a.deleted_at IS NULL\n                   WHERE x.host_item_id = i.id AND x.removed_on IS NULL) AS \"accessory_count!\",\n                  i.deleted_at, i.version, i.created_at, i.updated_at\n           FROM items i\n           JOIN categories c ON c.id = i.category_id\n           LEFT JOIN manufacturers m ON m.id = i.manufacturer_id\n           LEFT JOIN LATERAL (\n               SELECT x.host_item_id, x.mounted_on, x.note FROM mounts x\n               JOIN items h ON h.id = x.host_item_id AND h.deleted_at IS NULL\n               WHERE x.accessory_item_id = i.id AND x.removed_on IS NULL\n           ) mo ON true\n           WHERE i.inventory_id = $1\n             AND ($2::uuid IS NULL OR i.id = $2)\n             AND CASE WHEN $3 THEN i.deleted_at > now() - interval '30 days'\n                      ELSE i.deleted_at IS NULL END\n             AND ($4::text IS NULL OR m.name ILIKE $4 OR i.model ILIKE $4\n                  OR i.description ILIKE $4 OR i.label ILIKE $4)\n             AND ($5::uuid IS NULL OR i.category_id = $5)\n             AND ($6::uuid IS NULL OR i.subcategory_id = $6)\n             AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM item_calibres x\n                                              WHERE x.item_id = i.id AND x.calibre_id = $7))\n             AND ($8::text IS NULL OR c.kind = $8)\n             AND ($9::text IS NULL OR i.status = $9)\n             AND ($10::text IS NULL OR i.ownership = $10)\n             AND (NOT $11 OR (c.kind = 'accessory' AND mo.host_item_id IS NULL))\n             AND ($12::uuid IS NULL OR mo.host_item_id = $12)\n           ORDER BY CASE WHEN $3 THEN i.deleted_at END DESC,\n                    lower(coalesce(m.name, '')), lower(i.model), i.id",
   "describe": {
     "columns": [
       {
@@ -311,6 +311,45 @@
       },
       {
         "ordinal": 31,
+        "name": "mount_host_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mounts",
+            "name": "host_item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "mounted_on?",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "mounts",
+            "name": "mounted_on"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "mount_note?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mounts",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "accessory_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 35,
         "name": "deleted_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -321,7 +360,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 36,
         "name": "version",
         "type_info": "Int4",
         "origin": {
@@ -332,7 +371,7 @@
         }
       },
       {
-        "ordinal": 33,
+        "ordinal": 37,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -343,7 +382,7 @@
         }
       },
       {
-        "ordinal": 34,
+        "ordinal": 38,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -365,7 +404,9 @@
         "Uuid",
         "Text",
         "Text",
-        "Text"
+        "Text",
+        "Bool",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -400,11 +441,15 @@
       true,
       null,
       null,
+      false,
+      false,
+      true,
+      null,
       true,
       false,
       false,
       false
     ]
   },
-  "hash": "5b8b35ca3dc8afe05204eefe45904f0d7b1519c79965a0f9c594432560380204"
+  "hash": "14a9d8a7d5e9052fd4d73b4b7ade49b87419939e0ce6fe24f837cd90af5a283e"
 }

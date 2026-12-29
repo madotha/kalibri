@@ -30,7 +30,10 @@ use uuid::Uuid;
 
 use crate::{
     access::{CurrentInventory, InventoryId},
-    api::extract::{ApiJson, ApiPath, ApiQuery},
+    api::{
+        extract::{ApiJson, ApiPath, ApiQuery},
+        mounts,
+    },
     client_ip::ClientIp,
     db::{
         self,
@@ -113,8 +116,21 @@ pub struct ItemInput {
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     pub lender: Change,
+    /// Only for a new accessory: the weapon it is assigned to at once.
+    pub mount: Option<NewMount>,
     /// Required for an update (the version that was read); not for a new item.
     pub version: Option<i32>,
+}
+
+/// The assignment made with a new accessory.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewMount {
+    pub host_id: Uuid,
+    /// From when; the purchase date if not named, else today.
+    #[serde(default, with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    pub on: Option<Date>,
 }
 
 /// Disposing of an item, or changing its disposal. `buyer` and `note` (class A) as in
@@ -135,6 +151,10 @@ pub struct DisposalInput {
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     pub note: Change,
+    /// Assigned accessories that leave with the weapon: disposed of in the same way, date,
+    /// buyer and remark, without a price. The others stay. Either way their assignment ends.
+    #[serde(default)]
+    pub accessory_ids: Vec<Uuid>,
     pub version: i32,
 }
 
@@ -178,6 +198,9 @@ pub struct ItemTotals {
 pub struct ItemList {
     pub items: Vec<Item>,
     pub totals: ItemTotals,
+    /// Active accessories of the whole inventory (whatever the filter) that are not assigned
+    /// to a weapon: the open task "Zubehör zuordnen".
+    pub unassigned_accessories: i64,
 }
 
 /// The class A values of one item. A field is `null` when nothing is stored.
@@ -500,6 +523,22 @@ fn same_version(current: &Item, sent: i32) -> Result<(), ApiError> {
     Err(ApiError::VersionConflict(Box::new(current)))
 }
 
+/// An item with assignments (also ended ones) keeps its kind: they are those of a weapon or
+/// of an accessory (data-model 3).
+async fn kind_may_change(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    id: Uuid,
+    kind: ItemKind,
+    category_id: Uuid,
+) -> Result<(), ApiError> {
+    let category = one(db::lists::categories(&mut *tx, scope, Some(category_id)).await?)?;
+    if category.kind != Some(kind) && db::mounts::any(&mut *tx, scope, id).await? {
+        return Err(ApiError::field("category_id", "mounted"));
+    }
+    Ok(())
+}
+
 async fn label_free(
     tx: &mut PgConnection,
     scope: InventoryId,
@@ -625,7 +664,12 @@ pub async fn list(
     };
     let items = db::items::select(&state.pool, inventory.id(), &selection).await?;
     let totals = totals(&items)?;
-    Ok(Json(ItemList { items, totals }))
+    let unassigned_accessories = db::mounts::unassigned_count(&state.pool, inventory.id()).await?;
+    Ok(Json(ItemList {
+        items,
+        totals,
+        unassigned_accessories,
+    }))
 }
 
 /// `POST /items`.
@@ -638,9 +682,9 @@ pub async fn list(
     responses(
         (status = 201, description = "The new item", body = Item),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 404, description = "`not_found`: a category, subcategory, manufacturer, vendor or calibre that is not one of this inventory", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 404, description = "`not_found`: a category, subcategory, manufacturer, vendor, calibre or weapon that is not one of this inventory", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 409, description = "`data_key_unavailable`: a sensitive field is given while the data key is closed", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 422, description = "`model`: `required`; any text: `too_long`, `invalid`; `label`: `taken`; `category_id` (not of items), `subcategory_id` (of another category), `calibre_ids` (not for this kind), `lender` (only borrowed), `serial_number`, amounts, `quantity`, `round_count_start`, `version`: `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`model`: `required`; any text: `too_long`, `invalid`; `label`: `taken`; `category_id` (not of items), `subcategory_id` (of another category), `calibre_ids` (not for this kind), `lender` (only borrowed), `mount` (only for an accessory, on an active weapon), `serial_number`, amounts, `quantity`, `round_count_start`, `version`: `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn create(
@@ -651,6 +695,7 @@ pub async fn create(
     if input.version.is_some() {
         return Err(ApiError::field("version", "invalid"));
     }
+    let new_mount = input.mount;
     let fields = Fields::new(input)?;
     let keys = keys_if(&state, fields.writes_secrets()).await?;
     let keys = keys.as_deref().map(|unlocked| &unlocked.fields);
@@ -701,6 +746,17 @@ pub async fn create(
     .execute(&mut *tx)
     .await?;
     write_calibres(&mut tx, scope, id, &fields.calibre_ids).await?;
+    if let Some(mount) = new_mount {
+        if reload(&mut tx, scope, id).await?.kind != ItemKind::Accessory {
+            return Err(ApiError::field("mount", "invalid"));
+        }
+        mounts::weapon(&mut tx, scope, mount.host_id, "mount").await?;
+        let on = mount
+            .on
+            .or(fields.purchase_date)
+            .unwrap_or_else(mounts::today);
+        db::mounts::insert(&mut *tx, scope, id, mount.host_id, on, None).await?;
+    }
     let item = reload(&mut tx, scope, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(item)))
@@ -744,7 +800,7 @@ pub async fn get(
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: the item, or a list entry named, is not one of this inventory", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 409, description = "`version_conflict`, with the item as it is; `data_key_unavailable`: a sensitive field is given while the data key is closed", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 422, description = "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed)", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments); `mount`: `invalid` (only for a new item)", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn update(
@@ -756,6 +812,9 @@ pub async fn update(
     let Some(version) = input.version else {
         return Err(ApiError::field("version", "required"));
     };
+    if input.mount.is_some() {
+        return Err(ApiError::field("mount", "invalid"));
+    }
     let mut fields = Fields::new(input)?;
     if fields.ownership == Ownership::Own {
         fields.lender = Change::Clear;
@@ -770,6 +829,9 @@ pub async fn update(
         .ok_or(ApiError::NotFound)?;
     same_version(&current, version)?;
     fields.check_references(&mut tx, scope).await?;
+    if fields.category_id != current.category_id {
+        kind_may_change(&mut tx, scope, id, current.kind, fields.category_id).await?;
+    }
     if fields.ownership == Ownership::Own
         && current
             .disposal
@@ -1039,8 +1101,94 @@ pub async fn serial_search(
     Ok(Json(SerialMatches { item_ids }))
 }
 
+/// The accessories that leave with the weapon: each one assigned to it now, else `409
+/// mount_changed`; only a borrowed one is `returned`.
+async fn going_along(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    weapon: Uuid,
+    kind: DisposalKind,
+    ids: &[Uuid],
+) -> Result<Vec<Uuid>, ApiError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let selection = Selection {
+        host: Some(weapon),
+        ..Selection::default()
+    };
+    let assigned = db::items::select(tx, scope, &selection).await?;
+    let mut going: Vec<Uuid> = Vec::new();
+    for id in ids {
+        let accessory = assigned
+            .iter()
+            .find(|a| a.id == *id)
+            .ok_or(ApiError::Conflict("mount_changed"))?;
+        if kind == DisposalKind::Returned && accessory.ownership != Ownership::Borrowed {
+            return Err(ApiError::field("accessory_ids", "invalid"));
+        }
+        if !going.contains(id) {
+            going.push(*id);
+        }
+    }
+    Ok(going)
+}
+
+/// What the accessories leaving with a weapon share with its disposal.
+struct Along {
+    kind: DisposalKind,
+    date: Date,
+    buyer: Change,
+    note: Change,
+}
+
+/// Disposes of each accessory going along: the same kind, date, buyer and remark (sealed for
+/// its own row), no price.
+async fn dispose_along(
+    tx: &mut PgConnection,
+    inventory: &CurrentInventory,
+    client: ClientIp,
+    keys: Option<&FieldKeys>,
+    along: &Along,
+    accessories: Vec<Uuid>,
+) -> Result<(), ApiError> {
+    let scope = inventory.id();
+    for accessory in accessories {
+        let seal = |column: Column, change: &Change| {
+            sealed_value(column, change, None, keys, accessory, scope)
+        };
+        let buyer = seal(sensitive::DISPOSAL_BUYER, &along.buyer)?;
+        let note = seal(sensitive::DISPOSAL_NOTE, &along.note)?;
+        sqlx::query!(
+            "UPDATE items SET status = 'disposed', disposal_kind = $3, disposal_date = $4,
+                    disposal_buyer_enc = $5, disposal_note_enc = $6, version = version + 1,
+                    updated_at = now()
+             WHERE id = $1 AND inventory_id = $2",
+            accessory,
+            scope.get(),
+            along.kind as DisposalKind,
+            along.date,
+            buyer,
+            note,
+        )
+        .execute(&mut *tx)
+        .await?;
+        db::audit::record(
+            tx,
+            Some(inventory.user.id()),
+            Action::ItemDisposed,
+            Some(("item", accessory)),
+            Some(client.0),
+            json!({ "kind": along.kind, "changed": false }),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// `PUT /items/{id}/disposal`: disposes of the item (sold, given, returned, …), or changes
-/// its disposal. It leaves every picker and keeps its page. Audited without buyer or remark.
+/// its disposal. It leaves every picker and keeps its page. Its assignments end on the
+/// disposal date (on their start, if that is later); accessories named go with it. Audited without buyer or remark.
 #[utoipa::path(
     put,
     path = "/items/{id}/disposal",
@@ -1052,8 +1200,8 @@ pub async fn serial_search(
         (status = 200, description = "The disposed item", body = Item),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 409, description = "`version_conflict`, with the item as it is; `data_key_unavailable`: buyer or remark given while the data key is closed", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 422, description = "`kind`: `invalid` (`returned` only for a borrowed item); `price_rappen`: `invalid`; `buyer`, `note`: `too_long`, `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`version_conflict`, with the item as it is; `data_key_unavailable`: buyer or remark given while the data key is closed; `mount_changed`: one of `accessory_ids` is not assigned to this item", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`kind`: `invalid` (`returned` only for a borrowed item); `accessory_ids` (`returned` only for borrowed ones), `price_rappen`: `invalid`; `buyer`, `note`: `too_long`, `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn dispose(
@@ -1081,13 +1229,14 @@ pub async fn dispose(
         return Err(ApiError::field("kind", "invalid"));
     }
     let changed = current.status == ItemStatus::Disposed;
+    let going = going_along(&mut tx, scope, id, input.kind, &input.accessory_ids).await?;
     // Kept values belong to the earlier disposal only.
     let (buyer_now, note_now) = if changed {
         (sealed.disposal_buyer, sealed.disposal_note)
     } else {
         (None, None)
     };
-    let buyer = sealed_value(
+    let buyer_sealed = sealed_value(
         sensitive::DISPOSAL_BUYER,
         &buyer,
         buyer_now,
@@ -1095,7 +1244,7 @@ pub async fn dispose(
         id,
         scope,
     )?;
-    let note = sealed_value(sensitive::DISPOSAL_NOTE, &note, note_now, keys, id, scope)?;
+    let note_sealed = sealed_value(sensitive::DISPOSAL_NOTE, &note, note_now, keys, id, scope)?;
     sqlx::query!(
         "UPDATE items SET status = 'disposed', disposal_kind = $3, disposal_date = $4,
                 disposal_price_rappen = $5, disposal_buyer_enc = $6, disposal_note_enc = $7,
@@ -1106,8 +1255,8 @@ pub async fn dispose(
         input.kind as DisposalKind,
         input.date,
         price,
-        buyer,
-        note,
+        buyer_sealed,
+        note_sealed,
     )
     .execute(&mut *tx)
     .await?;
@@ -1120,6 +1269,14 @@ pub async fn dispose(
         json!({ "kind": input.kind, "changed": changed }),
     )
     .await?;
+    let along = Along {
+        kind: input.kind,
+        date: input.date,
+        buyer,
+        note,
+    };
+    dispose_along(&mut tx, &inventory, client, keys, &along, going).await?;
+    db::mounts::close_for_disposal(&mut tx, scope, id, input.date, changed).await?;
     let item = reload(&mut tx, scope, id).await?;
     tx.commit().await?;
     Ok(Json(item))
@@ -1127,6 +1284,8 @@ pub async fn dispose(
 
 /// `DELETE /items/{id}/disposal`: undoes the disposal ("Rückgängig"); the item is active
 /// again and its disposal record, buyer and remark are gone. An active item stays as it is.
+/// An assignment its disposal ended is open again, unless the accessory was assigned since or
+/// the other item is still disposed.
 #[utoipa::path(
     delete,
     path = "/items/{id}/disposal",
@@ -1161,6 +1320,7 @@ pub async fn undo_disposal(
     )
     .execute(&mut *tx)
     .await?;
+    db::mounts::reopen_after_undo(&mut tx, scope, id).await?;
     db::audit::record(
         &mut tx,
         Some(inventory.user.id()),

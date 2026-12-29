@@ -492,6 +492,14 @@ Decided in M1.6 (the items pages):
   `disposal_note`) are never written to the device, whatever a form hands over; the item and disposal forms also
   keep them outside the values that the draft sees.
 
+Decided in M1.7 (accessories on weapons):
+
+- Classes (new table `mounts`): `accessory_item_id`, `host_item_id`, `mounted_on`, `removed_on` and `note` (free
+  text like an item's description) are **B**; `id`, `inventory_id`, `ended_by_disposal_of` and `created_at` are
+  **C**. No class A field. Accessories that leave with a weapon get their own sealed copy of the buyer and remark
+  (class A, bound to their row). Assigning and removing are ordinary edits and are not audited; each item disposed
+  of is.
+
 ### 4.4 Instance settings
 
 The account system comes from Gefuel and stays as it is (one user is the normal case; more accounts are not

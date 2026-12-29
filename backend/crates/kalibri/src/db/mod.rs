@@ -21,6 +21,7 @@ pub mod items;
 pub mod key_slots;
 pub mod lists;
 pub mod login_failures;
+pub mod mounts;
 pub mod oidc;
 pub mod sessions;
 pub mod totp;
