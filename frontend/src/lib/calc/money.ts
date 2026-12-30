@@ -19,7 +19,8 @@ export type CalcErrorCode =
 	| 'no_weight'
 	| 'chosen_sum'
 	| 'chosen_twice'
-	| 'defective';
+	| 'defective'
+	| 'reference';
 
 export class CalcError extends RangeError {
 	readonly code: CalcErrorCode;
@@ -36,10 +37,10 @@ function whole(value: number, min: number, max: number, code: CalcErrorCode): bi
 	return BigInt(value);
 }
 
-const amount = (value: number) => whole(value, 0, MAX_RAPPEN, 'amount');
+export const amount = (value: number) => whole(value, 0, MAX_RAPPEN, 'amount');
 const boxSize = (value: number) => whole(value, 1, MAX_COUNT, 'box_size');
 
-function result(value: bigint): number {
+export function result(value: bigint): number {
 	if (value > BigInt(MAX_RAPPEN)) throw new CalcError('amount');
 	return Number(value);
 }
@@ -49,7 +50,7 @@ function quotient(numerator: bigint, denominator: bigint): bigint {
 	return numerator / denominator;
 }
 
-const roundHalfUp = (numerator: bigint, denominator: bigint) =>
+export const roundHalfUp = (numerator: bigint, denominator: bigint) =>
 	quotient(2n * numerator + denominator, 2n * denominator);
 
 /** The cost of `rounds` rounds of a box, after `before` rounds of it have been counted already. */

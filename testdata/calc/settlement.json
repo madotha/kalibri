@@ -1,0 +1,910 @@
+[
+	{
+		"name": "the reference event (data-model 7.3)",
+		"participants": 4,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 3160, "size": 20},
+			{"price": 1250, "size": 50},
+			{"price": 3000, "size": 50},
+			{"price": 2500, "size": 50},
+			{"price": 2625, "size": 50},
+			{"price": 2625, "size": 50}
+		],
+		"lines": [
+			{"participant": 0, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 1, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 0, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 1, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 2, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 0, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 1, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 2, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 0, "shots": 5, "takes": [[3, 5]]},
+			{"participant": 1, "shots": 3, "takes": [[3, 3]]},
+			{"participant": 2, "shots": 2, "takes": [[3, 2]]},
+			{"participant": 0, "shots": 40, "takes": [[4, 40]]},
+			{"participant": 1, "shots": 30, "takes": [[4, 10], [5, 20]]},
+			{"participant": 2, "shots": 20, "takes": [[5, 20]]}
+		],
+		"prepRates": [1500, 1500, 1500, 1500, 1500],
+		"costLines": [
+			{"section": "service", "quantity": 1500, "unitPrice": 12000, "split": "equal", "included": [true, true, true, false]}
+		],
+		"result": {
+			"shots": [68, 56, 37, 0],
+			"boxes": [
+				{"rounds": [8, 8, 0, 0], "withoutPrice": false, "total": 2528, "shares": [1264, 1264, 0, 0], "checksum": 0},
+				{"rounds": [10, 10, 10, 0], "withoutPrice": false, "total": 750, "shares": [250, 250, 250, 0], "checksum": 0},
+				{"rounds": [5, 5, 5, 0], "withoutPrice": false, "total": 900, "shares": [300, 300, 300, 0], "checksum": 0},
+				{"rounds": [5, 3, 2, 0], "withoutPrice": false, "total": 500, "shares": [250, 150, 100, 0], "checksum": 0},
+				{"rounds": [40, 10, 0, 0], "withoutPrice": false, "total": 2625, "shares": [2100, 525, 0, 0], "checksum": 0},
+				{"rounds": [0, 20, 20, 0], "withoutPrice": false, "total": 2100, "shares": [0, 1050, 1050, 0], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": {"total": 7500, "shares": [3168, 2609, 1723, 0], "checksum": 0},
+			"costLines": [
+				{"total": 18000, "shares": [6000, 6000, 6000, 0], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 9403, "shares": [4164, 3539, 1700, 0]}, "preparation": {"total": 7500, "shares": [3168, 2609, 1723, 0]}, "services": {"total": 18000, "shares": [6000, 6000, 6000, 0]}, "other": {"total": 0, "shares": [0, 0, 0, 0]}},
+			"total": {"total": 34903, "shares": [13332, 12148, 9423, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "the reference event, \"mich einbeziehen\" off",
+		"participants": 4,
+		"self": 0,
+		"includeSelf": false,
+		"boxes": [
+			{"price": 3160, "size": 20},
+			{"price": 1250, "size": 50},
+			{"price": 3000, "size": 50},
+			{"price": 2500, "size": 50},
+			{"price": 2625, "size": 50},
+			{"price": 2625, "size": 50}
+		],
+		"lines": [
+			{"participant": 0, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 1, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 0, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 1, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 2, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 0, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 1, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 2, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 0, "shots": 5, "takes": [[3, 5]]},
+			{"participant": 1, "shots": 3, "takes": [[3, 3]]},
+			{"participant": 2, "shots": 2, "takes": [[3, 2]]},
+			{"participant": 0, "shots": 40, "takes": [[4, 40]]},
+			{"participant": 1, "shots": 30, "takes": [[4, 10], [5, 20]]},
+			{"participant": 2, "shots": 20, "takes": [[5, 20]]}
+		],
+		"prepRates": [1500, 1500, 1500, 1500, 1500],
+		"costLines": [
+			{"section": "service", "quantity": 1500, "unitPrice": 12000, "split": "equal", "included": [true, true, true, false]}
+		],
+		"result": {
+			"shots": [68, 56, 37, 0],
+			"boxes": [
+				{"rounds": [8, 8, 0, 0], "withoutPrice": false, "total": 2528, "shares": [1264, 1264, 0, 0], "checksum": 0},
+				{"rounds": [10, 10, 10, 0], "withoutPrice": false, "total": 750, "shares": [250, 250, 250, 0], "checksum": 0},
+				{"rounds": [5, 5, 5, 0], "withoutPrice": false, "total": 900, "shares": [300, 300, 300, 0], "checksum": 0},
+				{"rounds": [5, 3, 2, 0], "withoutPrice": false, "total": 500, "shares": [250, 150, 100, 0], "checksum": 0},
+				{"rounds": [40, 10, 0, 0], "withoutPrice": false, "total": 2625, "shares": [2100, 525, 0, 0], "checksum": 0},
+				{"rounds": [0, 20, 20, 0], "withoutPrice": false, "total": 2100, "shares": [0, 1050, 1050, 0], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": {"total": 7500, "shares": [0, 4516, 2984, 0], "checksum": 0},
+			"costLines": [
+				{"total": 18000, "shares": [6000, 6000, 6000, 0], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 9403, "shares": [4164, 3539, 1700, 0]}, "preparation": {"total": 7500, "shares": [0, 4516, 2984, 0]}, "services": {"total": 18000, "shares": [6000, 6000, 6000, 0]}, "other": {"total": 0, "shares": [0, 0, 0, 0]}},
+			"total": {"total": 34903, "shares": [10164, 14055, 10684, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "the reference event, the range rent by shots",
+		"participants": 4,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 3160, "size": 20},
+			{"price": 1250, "size": 50},
+			{"price": 3000, "size": 50},
+			{"price": 2500, "size": 50},
+			{"price": 2625, "size": 50},
+			{"price": 2625, "size": 50}
+		],
+		"lines": [
+			{"participant": 0, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 1, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 0, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 1, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 2, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 0, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 1, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 2, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 0, "shots": 5, "takes": [[3, 5]]},
+			{"participant": 1, "shots": 3, "takes": [[3, 3]]},
+			{"participant": 2, "shots": 2, "takes": [[3, 2]]},
+			{"participant": 0, "shots": 40, "takes": [[4, 40]]},
+			{"participant": 1, "shots": 30, "takes": [[4, 10], [5, 20]]},
+			{"participant": 2, "shots": 20, "takes": [[5, 20]]}
+		],
+		"prepRates": [1500, 1500, 1500, 1500, 1500],
+		"costLines": [
+			{"section": "service", "quantity": 1500, "unitPrice": 12000, "split": "by_shots"}
+		],
+		"result": {
+			"shots": [68, 56, 37, 0],
+			"boxes": [
+				{"rounds": [8, 8, 0, 0], "withoutPrice": false, "total": 2528, "shares": [1264, 1264, 0, 0], "checksum": 0},
+				{"rounds": [10, 10, 10, 0], "withoutPrice": false, "total": 750, "shares": [250, 250, 250, 0], "checksum": 0},
+				{"rounds": [5, 5, 5, 0], "withoutPrice": false, "total": 900, "shares": [300, 300, 300, 0], "checksum": 0},
+				{"rounds": [5, 3, 2, 0], "withoutPrice": false, "total": 500, "shares": [250, 150, 100, 0], "checksum": 0},
+				{"rounds": [40, 10, 0, 0], "withoutPrice": false, "total": 2625, "shares": [2100, 525, 0, 0], "checksum": 0},
+				{"rounds": [0, 20, 20, 0], "withoutPrice": false, "total": 2100, "shares": [0, 1050, 1050, 0], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": {"total": 7500, "shares": [3168, 2609, 1723, 0], "checksum": 0},
+			"costLines": [
+				{"total": 18000, "shares": [7602, 6261, 4137, 0], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 9403, "shares": [4164, 3539, 1700, 0]}, "preparation": {"total": 7500, "shares": [3168, 2609, 1723, 0]}, "services": {"total": 18000, "shares": [7602, 6261, 4137, 0]}, "other": {"total": 0, "shares": [0, 0, 0, 0]}},
+			"total": {"total": 34903, "shares": [14934, 12409, 7560, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "a participant with 0 shots pays an equal share when ticked",
+		"participants": 4,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 3160, "size": 20},
+			{"price": 1250, "size": 50},
+			{"price": 3000, "size": 50},
+			{"price": 2500, "size": 50},
+			{"price": 2625, "size": 50},
+			{"price": 2625, "size": 50}
+		],
+		"lines": [
+			{"participant": 0, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 1, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 0, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 1, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 2, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 0, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 1, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 2, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 0, "shots": 5, "takes": [[3, 5]]},
+			{"participant": 1, "shots": 3, "takes": [[3, 3]]},
+			{"participant": 2, "shots": 2, "takes": [[3, 2]]},
+			{"participant": 0, "shots": 40, "takes": [[4, 40]]},
+			{"participant": 1, "shots": 30, "takes": [[4, 10], [5, 20]]},
+			{"participant": 2, "shots": 20, "takes": [[5, 20]]}
+		],
+		"prepRates": [1500, 1500, 1500, 1500, 1500],
+		"costLines": [
+			{"section": "service", "quantity": 1500, "unitPrice": 12000, "split": "equal", "included": [true, true, true, true]}
+		],
+		"result": {
+			"shots": [68, 56, 37, 0],
+			"boxes": [
+				{"rounds": [8, 8, 0, 0], "withoutPrice": false, "total": 2528, "shares": [1264, 1264, 0, 0], "checksum": 0},
+				{"rounds": [10, 10, 10, 0], "withoutPrice": false, "total": 750, "shares": [250, 250, 250, 0], "checksum": 0},
+				{"rounds": [5, 5, 5, 0], "withoutPrice": false, "total": 900, "shares": [300, 300, 300, 0], "checksum": 0},
+				{"rounds": [5, 3, 2, 0], "withoutPrice": false, "total": 500, "shares": [250, 150, 100, 0], "checksum": 0},
+				{"rounds": [40, 10, 0, 0], "withoutPrice": false, "total": 2625, "shares": [2100, 525, 0, 0], "checksum": 0},
+				{"rounds": [0, 20, 20, 0], "withoutPrice": false, "total": 2100, "shares": [0, 1050, 1050, 0], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": {"total": 7500, "shares": [3168, 2609, 1723, 0], "checksum": 0},
+			"costLines": [
+				{"total": 18000, "shares": [4500, 4500, 4500, 4500], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 9403, "shares": [4164, 3539, 1700, 0]}, "preparation": {"total": 7500, "shares": [3168, 2609, 1723, 0]}, "services": {"total": 18000, "shares": [4500, 4500, 4500, 4500]}, "other": {"total": 0, "shares": [0, 0, 0, 0]}},
+			"total": {"total": 34903, "shares": [11832, 10648, 7923, 4500]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "the reference event without preparation amounts",
+		"participants": 4,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 3160, "size": 20},
+			{"price": 1250, "size": 50},
+			{"price": 3000, "size": 50},
+			{"price": 2500, "size": 50},
+			{"price": 2625, "size": 50},
+			{"price": 2625, "size": 50}
+		],
+		"lines": [
+			{"participant": 0, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 1, "shots": 8, "takes": [[0, 8]]},
+			{"participant": 0, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 1, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 2, "shots": 10, "takes": [[1, 10]]},
+			{"participant": 0, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 1, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 2, "shots": 5, "takes": [[2, 5]]},
+			{"participant": 0, "shots": 5, "takes": [[3, 5]]},
+			{"participant": 1, "shots": 3, "takes": [[3, 3]]},
+			{"participant": 2, "shots": 2, "takes": [[3, 2]]},
+			{"participant": 0, "shots": 40, "takes": [[4, 40]]},
+			{"participant": 1, "shots": 30, "takes": [[4, 10], [5, 20]]},
+			{"participant": 2, "shots": 20, "takes": [[5, 20]]}
+		],
+		"prepRates": [],
+		"costLines": [
+			{"section": "service", "quantity": 1500, "unitPrice": 12000, "split": "equal", "included": [true, true, true, false]}
+		],
+		"result": {
+			"shots": [68, 56, 37, 0],
+			"boxes": [
+				{"rounds": [8, 8, 0, 0], "withoutPrice": false, "total": 2528, "shares": [1264, 1264, 0, 0], "checksum": 0},
+				{"rounds": [10, 10, 10, 0], "withoutPrice": false, "total": 750, "shares": [250, 250, 250, 0], "checksum": 0},
+				{"rounds": [5, 5, 5, 0], "withoutPrice": false, "total": 900, "shares": [300, 300, 300, 0], "checksum": 0},
+				{"rounds": [5, 3, 2, 0], "withoutPrice": false, "total": 500, "shares": [250, 150, 100, 0], "checksum": 0},
+				{"rounds": [40, 10, 0, 0], "withoutPrice": false, "total": 2625, "shares": [2100, 525, 0, 0], "checksum": 0},
+				{"rounds": [0, 20, 20, 0], "withoutPrice": false, "total": 2100, "shares": [0, 1050, 1050, 0], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [
+				{"total": 18000, "shares": [6000, 6000, 6000, 0], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 9403, "shares": [4164, 3539, 1700, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0, 0]}, "services": {"total": 18000, "shares": [6000, 6000, 6000, 0]}, "other": {"total": 0, "shares": [0, 0, 0, 0]}},
+			"total": {"total": 27403, "shares": [10164, 9539, 7700, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "nobody shot: a line by shots cannot be split",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 1, "shots": 0, "takes": []}
+		],
+		"prepRates": [],
+		"costLines": [
+			{"section": "service", "quantity": 1000, "unitPrice": 5000, "split": "by_shots"},
+			{"section": "other", "quantity": 1000, "unitPrice": 900, "split": "equal", "included": [true, true, true]}
+		],
+		"result": {
+			"shots": [0, 0, 0],
+			"boxes": [],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [
+				{"total": 5000, "shares": [0, 0, 0], "checksum": -5000, "error": "no_weight"},
+				{"total": 900, "shares": [300, 300, 300], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 5000, "shares": [0, 0, 0]}, "other": {"total": 900, "shares": [300, 300, 300]}},
+			"total": {"total": 5900, "shares": [300, 300, 300]},
+			"checksum": -5000,
+			"complete": false
+		}
+	},
+	{
+		"name": "\"mich einbeziehen\" off and only the user shot: the preparation cannot be split",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": false,
+		"boxes": [],
+		"lines": [
+			{"participant": 0, "shots": 30, "foreign": true, "price": null}
+		],
+		"prepRates": [1500],
+		"costLines": [],
+		"result": {
+			"shots": [30, 0, 0],
+			"boxes": [],
+			"foreign": [
+				{"line": 0, "total": 0, "shares": [0, 0, 0], "checksum": 0}
+			],
+			"preparation": {"total": 1500, "shares": [0, 0, 0], "checksum": -1500, "error": "no_weight"},
+			"costLines": [],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 1500, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 1500, "shares": [0, 0, 0]},
+			"checksum": -1500,
+			"complete": false
+		}
+	},
+	{
+		"name": "the same with the switch on",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 0, "shots": 30, "foreign": true, "price": null}
+		],
+		"prepRates": [1500],
+		"costLines": [],
+		"result": {
+			"shots": [30, 0, 0],
+			"boxes": [],
+			"foreign": [
+				{"line": 0, "total": 0, "shares": [0, 0, 0], "checksum": 0}
+			],
+			"preparation": {"total": 1500, "shares": [1500, 0, 0], "checksum": 0},
+			"costLines": [],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 1500, "shares": [1500, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 1500, "shares": [1500, 0, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "nobody ticked for an equal split",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [
+			{"section": "other", "quantity": 1000, "unitPrice": 3000, "split": "equal", "included": [false, false, false]}
+		],
+		"result": {
+			"shots": [0, 0, 0],
+			"boxes": [],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [
+				{"total": 3000, "shares": [0, 0, 0], "checksum": -3000, "error": "no_weight"}
+			],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 3000, "shares": [0, 0, 0]}},
+			"total": {"total": 3000, "shares": [0, 0, 0]},
+			"checksum": -3000,
+			"complete": false
+		}
+	},
+	{
+		"name": "no weight is an error also for a total of 0",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [
+			{"section": "other", "quantity": 0, "unitPrice": 3000, "split": "by_shots"}
+		],
+		"result": {
+			"shots": [0, 0, 0],
+			"boxes": [],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [
+				{"total": 0, "shares": [0, 0, 0], "checksum": 0, "error": "no_weight"}
+			],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 0, "shares": [0, 0, 0]},
+			"checksum": 0,
+			"complete": false
+		}
+	},
+	{
+		"name": "defective rounds: the shooter pays them, they carry no weight",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 2500, "size": 50}
+		],
+		"lines": [
+			{"participant": 0, "shots": 8, "takes": [[0, 10]]},
+			{"participant": 1, "shots": 10, "takes": [[0, 10]]}
+		],
+		"prepRates": [1000],
+		"costLines": [],
+		"result": {
+			"shots": [8, 10, 0],
+			"boxes": [
+				{"rounds": [10, 10, 0], "withoutPrice": false, "total": 1000, "shares": [500, 500, 0], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": {"total": 1000, "shares": [444, 556, 0], "checksum": 0},
+			"costLines": [],
+			"subtotals": {"ammunition": {"total": 1000, "shares": [500, 500, 0]}, "preparation": {"total": 1000, "shares": [444, 556, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 2000, "shares": [944, 1056, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "a box counted from 0: three single rounds of a box of 3",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 100, "size": 3}
+		],
+		"lines": [
+			{"participant": 0, "shots": 1, "takes": [[0, 1]]},
+			{"participant": 1, "shots": 1, "takes": [[0, 1]]},
+			{"participant": 2, "shots": 1, "takes": [[0, 1]]}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"result": {
+			"shots": [1, 1, 1],
+			"boxes": [
+				{"rounds": [1, 1, 1], "withoutPrice": false, "total": 100, "shares": [34, 33, 33], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [],
+			"subtotals": {"ammunition": {"total": 100, "shares": [34, 33, 33]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 100, "shares": [34, 33, 33]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "part of a box: its cost from 0, split by rounds, ties to the earlier participant",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 100, "size": 3}
+		],
+		"lines": [
+			{"participant": 2, "shots": 1, "takes": [[0, 1]]},
+			{"participant": 1, "shots": 1, "takes": [[0, 1]]}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"result": {
+			"shots": [0, 1, 1],
+			"boxes": [
+				{"rounds": [0, 1, 1], "withoutPrice": false, "total": 67, "shares": [0, 34, 33], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [],
+			"subtotals": {"ammunition": {"total": 67, "shares": [0, 34, 33]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 67, "shares": [0, 34, 33]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "a box without price costs 0 and is flagged",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": null, "size": 50},
+			{"price": null, "size": 50},
+			{"price": 0, "size": 50}
+		],
+		"lines": [
+			{"participant": 0, "shots": 5, "takes": [[0, 5], [2, 5]]},
+			{"participant": 2, "shots": 7, "takes": [[0, 7]]}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"result": {
+			"shots": [5, 0, 7],
+			"boxes": [
+				{"rounds": [5, 0, 7], "withoutPrice": true, "total": 0, "shares": [0, 0, 0], "checksum": 0},
+				{"rounds": [0, 0, 0], "withoutPrice": false, "total": 0, "shares": [0, 0, 0], "checksum": 0},
+				{"rounds": [5, 0, 0], "withoutPrice": false, "total": 0, "shares": [0, 0, 0], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 0, "shares": [0, 0, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "a line across two boxes, rounds put in the order they came",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 2450, "size": 50},
+			{"price": 2600, "size": 50}
+		],
+		"lines": [
+			{"participant": 1, "shots": 30, "takes": [[0, 20], [1, 10]]},
+			{"participant": 0, "shots": 15, "takes": [[1, 15]]}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"result": {
+			"shots": [15, 30, 0],
+			"boxes": [
+				{"rounds": [0, 20, 0], "withoutPrice": false, "total": 980, "shares": [0, 980, 0], "checksum": 0},
+				{"rounds": [15, 10, 0], "withoutPrice": false, "total": 1300, "shares": [780, 520, 0], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [],
+			"subtotals": {"ammunition": {"total": 2280, "shares": [780, 1500, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 2280, "shares": [780, 1500, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "foreign ammunition: its price to the line's participant, its shots count",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 2, "shots": 20, "foreign": true, "price": 900},
+			{"participant": 1, "shots": 10, "foreign": true, "price": null}
+		],
+		"prepRates": [],
+		"costLines": [
+			{"section": "service", "quantity": 1000, "unitPrice": 100, "split": "by_shots"}
+		],
+		"result": {
+			"shots": [0, 10, 20],
+			"boxes": [],
+			"foreign": [
+				{"line": 0, "total": 900, "shares": [0, 0, 900], "checksum": 0},
+				{"line": 1, "total": 0, "shares": [0, 0, 0], "checksum": 0}
+			],
+			"preparation": null,
+			"costLines": [
+				{"total": 100, "shares": [0, 33, 67], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 900, "shares": [0, 0, 900]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 100, "shares": [0, 33, 67]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 1000, "shares": [0, 33, 967]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "amounts typed per participant",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [
+			{"section": "other", "split": "direct", "amounts": [500, 0, 250]}
+		],
+		"result": {
+			"shots": [0, 0, 0],
+			"boxes": [],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [
+				{"total": 750, "shares": [500, 0, 250], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 750, "shares": [500, 0, 250]}},
+			"total": {"total": 750, "shares": [500, 0, 250]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "quantity times price, a half Rappen upwards",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 0, "shots": 1, "foreign": true, "price": null}
+		],
+		"prepRates": [],
+		"costLines": [
+			{"section": "service", "quantity": 1500, "unitPrice": 3333, "split": "by_shots"},
+			{"section": "service", "quantity": 1250, "unitPrice": 3333, "split": "by_shots"},
+			{"section": "other", "quantity": 333, "unitPrice": 1, "split": "by_shots"}
+		],
+		"result": {
+			"shots": [1, 0, 0],
+			"boxes": [],
+			"foreign": [
+				{"line": 0, "total": 0, "shares": [0, 0, 0], "checksum": 0}
+			],
+			"preparation": null,
+			"costLines": [
+				{"total": 5000, "shares": [5000, 0, 0], "checksum": 0},
+				{"total": 4166, "shares": [4166, 0, 0], "checksum": 0},
+				{"total": 0, "shares": [0, 0, 0], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 9166, "shares": [9166, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 9166, "shares": [9166, 0, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "one participant, the user",
+		"participants": 1,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 1999, "size": 7}
+		],
+		"lines": [
+			{"participant": 0, "shots": 6, "takes": [[0, 6]]}
+		],
+		"prepRates": [1500, 0],
+		"costLines": [
+			{"section": "service", "quantity": 2000, "unitPrice": 4550, "split": "by_shots"}
+		],
+		"result": {
+			"shots": [6],
+			"boxes": [
+				{"rounds": [6], "withoutPrice": false, "total": 1713, "shares": [1713], "checksum": 0}
+			],
+			"foreign": [],
+			"preparation": {"total": 1500, "shares": [1500], "checksum": 0},
+			"costLines": [
+				{"total": 9100, "shares": [9100], "checksum": 0}
+			],
+			"subtotals": {"ammunition": {"total": 1713, "shares": [1713]}, "preparation": {"total": 1500, "shares": [1500]}, "services": {"total": 9100, "shares": [9100]}, "other": {"total": 0, "shares": [0]}},
+			"total": {"total": 12313, "shares": [12313]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "an empty event",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [],
+		"result": {
+			"shots": [0, 0, 0],
+			"boxes": [],
+			"foreign": [],
+			"preparation": null,
+			"costLines": [],
+			"subtotals": {"ammunition": {"total": 0, "shares": [0, 0, 0]}, "preparation": {"total": 0, "shares": [0, 0, 0]}, "services": {"total": 0, "shares": [0, 0, 0]}, "other": {"total": 0, "shares": [0, 0, 0]}},
+			"total": {"total": 0, "shares": [0, 0, 0]},
+			"checksum": 0,
+			"complete": true
+		}
+	},
+	{
+		"name": "no participants",
+		"participants": 0,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [],
+		"error": "reference"
+	},
+	{
+		"name": "the user not among the participants",
+		"participants": 3,
+		"self": 3,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [],
+		"error": "reference"
+	},
+	{
+		"name": "a line of a participant not in the event",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 3, "shots": 1, "foreign": true, "price": null}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"error": "reference"
+	},
+	{
+		"name": "a box not in the event",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 0, "shots": 1, "takes": [[0, 1]]}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"error": "reference"
+	},
+	{
+		"name": "ticks for another number of participants",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [
+			{"section": "other", "quantity": 1000, "unitPrice": 1, "split": "equal", "included": [true, true]}
+		],
+		"error": "reference"
+	},
+	{
+		"name": "amounts for another number of participants",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [
+			{"section": "other", "split": "direct", "amounts": [1, 2, 3, 4]}
+		],
+		"error": "reference"
+	},
+	{
+		"name": "more rounds from a box than it holds",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 100, "size": 10}
+		],
+		"lines": [
+			{"participant": 0, "shots": 6, "takes": [[0, 6]]},
+			{"participant": 1, "shots": 5, "takes": [[0, 5]]}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"error": "rounds"
+	},
+	{
+		"name": "a take of 0 rounds",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 100, "size": 10}
+		],
+		"lines": [
+			{"participant": 0, "shots": 0, "takes": [[0, 0]]}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"error": "rounds"
+	},
+	{
+		"name": "negative shots",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 0, "shots": -1, "foreign": true, "price": null}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"error": "rounds"
+	},
+	{
+		"name": "the shots of a participant above the largest count",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 0, "shots": 2147483647, "foreign": true, "price": null},
+			{"participant": 0, "shots": 1, "foreign": true, "price": null}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"error": "rounds"
+	},
+	{
+		"name": "a negative box price",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": -1, "size": 10}
+		],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [],
+		"error": "amount"
+	},
+	{
+		"name": "a box of 0",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [
+			{"price": 100, "size": 0}
+		],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [],
+		"error": "box_size"
+	},
+	{
+		"name": "a negative foreign price",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [
+			{"participant": 0, "shots": 1, "foreign": true, "price": -5}
+		],
+		"prepRates": [],
+		"costLines": [],
+		"error": "amount"
+	},
+	{
+		"name": "a negative preparation amount",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [1500, -1],
+		"costLines": [],
+		"error": "amount"
+	},
+	{
+		"name": "a negative typed amount",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [
+			{"section": "other", "split": "direct", "amounts": [1, -1, 0]}
+		],
+		"error": "amount"
+	},
+	{
+		"name": "a negative quantity",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [
+			{"section": "other", "quantity": -1000, "unitPrice": 100, "split": "by_shots"}
+		],
+		"error": "amount"
+	},
+	{
+		"name": "a line total above the largest amount",
+		"participants": 3,
+		"self": 0,
+		"includeSelf": true,
+		"boxes": [],
+		"lines": [],
+		"prepRates": [],
+		"costLines": [
+			{"section": "other", "quantity": 9007199254740991, "unitPrice": 2000, "split": "by_shots"}
+		],
+		"error": "amount"
+	}
+]

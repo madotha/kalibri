@@ -16,6 +16,9 @@ export of past sessions, and an overview with the last sessions, their cost and 
 
 ### Added
 
+- The calculation of an event's settlement (ammunition per box, preparation with and without "mich einbeziehen",
+  cost lines by shots, equal or typed, subtotals, totals and checksum), in the server and the browser alike; the
+  pages follow with the events.
 - The overview shows the last five sessions with date, place, shots, defective rounds and cost ("unvollständig" when
   a box has no price or rounds are unallocated), and an open task for every session with rounds that no box could
   give, leading to its edit page, and for a new session that was started on this device and not saved. Discreet mode

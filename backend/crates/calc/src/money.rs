@@ -29,6 +29,8 @@ pub enum CalcError {
     ChosenTwice,
     /// A line consumes fewer rounds than it names as defective.
     Defective,
+    /// A participant or box that is not in the event, or a list per participant of another length.
+    Reference,
 }
 
 impl CalcError {
@@ -43,6 +45,7 @@ impl CalcError {
             Self::ChosenSum => "chosen_sum",
             Self::ChosenTwice => "chosen_twice",
             Self::Defective => "defective",
+            Self::Reference => "reference",
         }
     }
 }
@@ -55,7 +58,7 @@ impl std::fmt::Display for CalcError {
 
 impl std::error::Error for CalcError {}
 
-fn amount(value: i64) -> Result<i128, CalcError> {
+pub(crate) fn amount(value: i64) -> Result<i128, CalcError> {
     if (0..=MAX_RAPPEN).contains(&value) {
         Ok(value.into())
     } else {
@@ -71,7 +74,7 @@ fn box_size(value: i64) -> Result<i128, CalcError> {
     }
 }
 
-fn result(value: i128) -> Result<i64, CalcError> {
+pub(crate) fn result(value: i128) -> Result<i64, CalcError> {
     match i64::try_from(value) {
         Ok(value) if value <= MAX_RAPPEN => Ok(value),
         _ => Err(CalcError::Amount),
@@ -79,7 +82,7 @@ fn result(value: i128) -> Result<i64, CalcError> {
 }
 
 /// `numerator / denominator` to the nearest whole number, a half upwards; neither is negative.
-fn round_half_up(numerator: i128, denominator: i128) -> i128 {
+pub(crate) fn round_half_up(numerator: i128, denominator: i128) -> i128 {
     (2 * numerator + denominator) / (2 * denominator)
 }
 

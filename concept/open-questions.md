@@ -17,14 +17,14 @@ Asked in German; the English is for the repository. A follow-up was sent on 2026
 | F-39 | Starting round count (was F-22): how many shots did each weapon have before the list? | A starting value per weapon, plus the mark "Vorgeschichte unbekannt" for second-hand weapons; the count then reads "N Schuss seit Erfassung (Vorgeschichte unbekannt)" | M1.5, M2.5 |
 | F-40 | The old usage log (was F-23): was every row of it also deducted in "Verschleiss" of the boxes? | Assumed yes, or at least that Verschleiss is the truth: the log is imported as history only (it counts for the weapons, it does not change the stock) | M2.7 |
 | F-41 | Preparation and cleaning: one amount for every weapon, or an amount per weapon? | A default amount per weapon (on the item), editable per event | M1.5, M3.2 |
-| F-42 | Range rent: split by shots or equally? His sample sheet split it equally among three; his answer F-25 says by shots for every line | The split is chosen per cost line; the default is by shots | M3.1 |
+| F-42 | Range rent: split by shots or equally? His sample sheet split it equally among three; his answer F-25 says by shots for every line | The split is chosen per cost line; the default is by shots (built so in M3.1) | M3.1 |
 | F-43 | His server: which hardware and system, is Docker installed, is it reachable from outside (VPN) or only at home, is the disk encrypted? | Any machine with Docker (amd64 or arm64); home network only; the install guide asks for disk encryption | M0.14, M0.19, M1.14 |
 | F-44 | Phone: iPhone or Android, which browser? | Both are tested; the first real trial is on his model | M0.17 |
 | F-45 | Wish list (was F-37): what did he always want from the Excel list and never get? | Nothing assumed | M1 |
 | F-46 | New numbers after the import. His old boxes are numbered per brand and calibre, new ones per product. A new box of load A can then get a number that an old box of load B (same brand and calibre) already carries. Is that fine (the box also says which load it is), or should each product continue after the highest number of its old brand-and-calibre group? | As he decided: each product continues after its own highest number | M1.12 |
-| F-47 | "Mich einbeziehen": does the switch apply to the preparation only, or to every cost that is split by shots (rent too)? | Preparation only; he always carries his part of the rent and his own ammunition | M3.1 |
+| F-47 | "Mich einbeziehen": does the switch apply to the preparation only, or to every cost that is split by shots (rent too)? | Preparation only; he always carries his part of the rent and his own ammunition (built so in M3.1) | M3.1 |
 | F-48 | Which weapons count for the preparation amount: only his own, or also borrowed weapons and a participant's own gun? | Every weapon of his inventory used at the event, own or borrowed (a borrowed one with amount 0 unless he sets one); a foreign weapon typed as text never counts | M3.2 |
-| F-49 | Preparation split: the total over all weapons by each participant's total shots (as answered), or each weapon's amount by the shots with that weapon? | The total by total shots | M3.1 |
+| F-49 | Preparation split: the total over all weapons by each participant's total shots (as answered), or each weapon's amount by the shots with that weapon? | The total by total shots (built so in M3.1) | M3.1 |
 
 ## Open: for the owner
 

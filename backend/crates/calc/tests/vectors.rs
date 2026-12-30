@@ -1,10 +1,11 @@
 //! The vectors of `testdata/calc/`, which the browser's copy runs too (`frontend/src/lib/calc/money.test.ts`).
 
 use kalibri_calc::{
-    CalcError, LineAllocation, LineDemand, StockBox, allocate, box_price, consumed, cost_of_rounds,
-    ledger_costs, older_box, price_per_round, split, total,
+    AmmoSource, CalcError, CostLine, Event, LineAllocation, LineDemand, Section, Settlement,
+    SettlementBox, Shares, ShotLine, Split, StockBox, Sum, allocate, box_price, consumed,
+    cost_of_rounds, ledger_costs, older_box, price_per_round, settle, split, total,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn read(name: &str) -> Vec<Value> {
     let path = format!(
@@ -233,6 +234,210 @@ fn a_box_taken_by_sessions_costs_its_price_whatever_the_parts() {
                     price,
                     "price {price}, size {size}"
                 );
+            }
+        }
+    }
+}
+
+fn index(value: &Value) -> usize {
+    usize::try_from(value.as_u64().expect("a place in a list")).expect("a place")
+}
+
+/// The event of a settlement vector (the shape of `frontend/src/lib/calc/settlement.ts`).
+fn event(v: &Value) -> Event {
+    let list = |key: &str| v[key].as_array().expect(key).clone();
+    Event {
+        participants: index(&v["participants"]),
+        self_index: index(&v["self"]),
+        include_self: v["includeSelf"].as_bool().expect("includeSelf"),
+        boxes: list("boxes")
+            .iter()
+            .map(|b| SettlementBox {
+                price_rappen: b["price"].as_i64(),
+                size: int(b, "size"),
+            })
+            .collect(),
+        lines: list("lines")
+            .iter()
+            .map(|l| ShotLine {
+                participant: index(&l["participant"]),
+                shots: int(l, "shots"),
+                source: match l.get("takes") {
+                    Some(takes) => AmmoSource::Stock(
+                        takes
+                            .as_array()
+                            .expect("takes")
+                            .iter()
+                            .map(|t| (index(&t[0]), t[1].as_i64().expect("rounds")))
+                            .collect(),
+                    ),
+                    None => AmmoSource::Foreign(l["price"].as_i64()),
+                },
+            })
+            .collect(),
+        prep_rates: ints(&v["prepRates"]),
+        cost_lines: list("costLines")
+            .iter()
+            .map(|c| CostLine {
+                section: match c["section"].as_str() {
+                    Some("service") => Section::Service,
+                    Some("other") => Section::Other,
+                    other => panic!("section {other:?}"),
+                },
+                quantity_milli: c["quantity"].as_i64().unwrap_or(0),
+                unit_price_rappen: c["unitPrice"].as_i64().unwrap_or(0),
+                split: match c["split"].as_str() {
+                    Some("by_shots") => Split::ByShots,
+                    Some("equal") => Split::Equal(
+                        c["included"]
+                            .as_array()
+                            .expect("included")
+                            .iter()
+                            .map(|t| t.as_bool().expect("a tick"))
+                            .collect(),
+                    ),
+                    Some("direct") => Split::Direct(ints(&c["amounts"])),
+                    other => panic!("split {other:?}"),
+                },
+            })
+            .collect(),
+    }
+}
+
+fn shares_json(l: &Shares) -> serde_json::Map<String, Value> {
+    let mut map = serde_json::Map::new();
+    map.insert("total".into(), json!(l.total));
+    map.insert("shares".into(), json!(l.shares));
+    map.insert("checksum".into(), json!(l.checksum));
+    if let Some(error) = l.error {
+        map.insert("error".into(), json!(error.code()));
+    }
+    map
+}
+
+fn sum_json(s: &Sum) -> Value {
+    json!({"total": s.total, "shares": s.shares})
+}
+
+/// A settlement in the shape of the vectors.
+fn settlement_json(s: &Settlement) -> Value {
+    json!({
+        "shots": s.shots,
+        "boxes": s.boxes.iter().map(|b| {
+            let mut map = serde_json::Map::new();
+            map.insert("rounds".into(), json!(b.rounds));
+            map.insert("withoutPrice".into(), json!(b.without_price));
+            map.extend(shares_json(&b.line));
+            Value::Object(map)
+        }).collect::<Vec<_>>(),
+        "foreign": s.foreign.iter().map(|(at, l)| {
+            let mut map = serde_json::Map::new();
+            map.insert("line".into(), json!(at));
+            map.extend(shares_json(l));
+            Value::Object(map)
+        }).collect::<Vec<_>>(),
+        "preparation": s.preparation.as_ref().map(|l| Value::Object(shares_json(l))),
+        "costLines": s.cost_lines.iter().map(|l| Value::Object(shares_json(l))).collect::<Vec<_>>(),
+        "subtotals": {
+            "ammunition": sum_json(&s.subtotals.ammunition),
+            "preparation": sum_json(&s.subtotals.preparation),
+            "services": sum_json(&s.subtotals.services),
+            "other": sum_json(&s.subtotals.other),
+        },
+        "total": sum_json(&s.total),
+        "checksum": s.checksum,
+        "complete": s.complete,
+    })
+}
+
+#[test]
+fn settlement_follows_the_vectors() {
+    for v in read("settlement") {
+        let got = settle(&event(&v)).map(|s| settlement_json(&s));
+        check(&v, got, || v["result"].clone());
+    }
+}
+
+#[test]
+fn the_reference_settlement_matches_the_concept() {
+    // data-model.md 7.3, worked out by hand: Self, B, C, D.
+    let v = &read("settlement")[0];
+    let s = settle(&event(v)).unwrap();
+    assert_eq!(s.shots, [68, 56, 37, 0]);
+    assert_eq!(s.subtotals.ammunition.total, 9403);
+    assert_eq!(s.subtotals.ammunition.shares, [4164, 3539, 1700, 0]);
+    assert_eq!(s.cost_lines[0].shares, [6000, 6000, 6000, 0]);
+    assert_eq!(s.preparation.unwrap().shares, [3168, 2609, 1723, 0]);
+    assert_eq!(s.total.total, 34903);
+    assert_eq!(s.total.shares, [13332, 12148, 9423, 0]);
+    assert_eq!(s.checksum, 0);
+}
+
+#[test]
+fn every_line_of_a_settlement_adds_up() {
+    // Boxes of awkward prices and sizes, shots and ticks in many mixes: every line that could be
+    // split has a checksum of 0, and so has the whole.
+    for price in [0, 1, 7, 99, 1999, 3333] {
+        for size in [1, 3, 7, 50] {
+            for mix in 0..64_i64 {
+                let shots: Vec<i64> = (0..4).map(|p| (mix >> p) % 3 * (p + 1)).collect();
+                let lines = shots
+                    .iter()
+                    .enumerate()
+                    .filter(|&(_, &n)| n > 0)
+                    .map(|(p, &n)| ShotLine {
+                        participant: p,
+                        shots: n,
+                        source: AmmoSource::Stock(vec![(0, n.min(size / 4).max(1))]),
+                    })
+                    .collect::<Vec<_>>();
+                let event = Event {
+                    participants: 4,
+                    self_index: usize::try_from(mix % 4).unwrap(),
+                    include_self: mix % 2 == 0,
+                    boxes: vec![SettlementBox {
+                        price_rappen: Some(price),
+                        size,
+                    }],
+                    lines,
+                    prep_rates: vec![price, 1500],
+                    cost_lines: vec![
+                        CostLine {
+                            section: Section::Service,
+                            quantity_milli: 1333,
+                            unit_price_rappen: price,
+                            split: Split::ByShots,
+                        },
+                        CostLine {
+                            section: Section::Other,
+                            quantity_milli: 1000,
+                            unit_price_rappen: price + 1,
+                            split: Split::Equal((0..4).map(|p| (mix >> p) & 1 == 1).collect()),
+                        },
+                    ],
+                };
+                // More rounds than a small box holds: refused, nothing to add up.
+                let Ok(s) = settle(&event) else {
+                    continue;
+                };
+                let lines = s
+                    .boxes
+                    .iter()
+                    .map(|b| &b.line)
+                    .chain(s.preparation.iter())
+                    .chain(&s.cost_lines);
+                for l in lines {
+                    if l.error.is_none() {
+                        assert_eq!(l.shares.iter().sum::<i64>(), l.total, "{event:?}");
+                        assert_eq!(l.checksum, 0);
+                    } else {
+                        assert_eq!(l.checksum, -l.total);
+                    }
+                }
+                if s.complete {
+                    assert_eq!(s.checksum, 0, "{event:?}");
+                    assert_eq!(s.total.shares.iter().sum::<i64>(), s.total.total);
+                }
             }
         }
     }

@@ -505,24 +505,53 @@ at least 1 round. Anything outside is refused, never cut off.
 
 "Shots of a participant" = the sum of `shots` of all lines of the event with that participant, foreign ammunition
 included. Defective rounds (5.4) are not shots: they are part of the participant's `consumed`, so the participant
-pays them as ammunition, but they carry no weight where a line is split by shots. Open for M3: whether a
+pays them as ammunition, but they carry no weight where a line is split by shots (built so in M3.1). Open: whether a
 participant may hand the cost of a bad batch back to the owner of the ammunition (for now: no, they pay like the
-rest).
+rest; a later answer can add a line of type `direct` that credits it).
 
 | Line | Total | Shares |
 |---|---|---|
-| Ammunition, per box | `cost(box, rounds consumed from it at the event)` | Split by each participant's `consumed` from that box |
+| Ammunition, per box | `cost(box, rounds consumed from it at the event)`, counted from 0 (7.1) | Split by each participant's `consumed` from that box (the rounds of the line's movements, defective ones included) |
 | Ammunition, foreign | `foreign_price_rappen` of the line, or 0 | To the line's participant |
-| Preparation | Sum of `event_prep_rates.rate_rappen` | Split by shots. With `prep_include_self` off, the user's weight is 0 and the others carry all of it. Error when nobody with a weight shot |
-| Cost line, `by_shots` (default) | `quantity × unit price` | Split by shots of all participants |
+| Preparation | Sum of `event_prep_rates.rate_rappen` | Split by shots. With `prep_include_self` off, the user's weight is 0 and the others carry all of it. No line when the event has no amount row |
+| Cost line, `by_shots` (default) | `round_half_up(quantity × unit price)`, the quantity in thousandths | Split by shots of all participants |
 | Cost line, `equal` | same | Equal weights for the participants ticked as included |
 | Cost line, `direct` | Sum of the amounts | Typed amounts |
 
-Subtotals per section and participant; total per participant. Checksum per line and overall = sum of shares −
-total = 0. No rounding beyond whole Rappen.
+Every split is the largest remainder of 7.2: the shares of a line add up to its total exactly, the Rappen left over
+go to the largest remainders, ties to the earlier participant in the event's order. "Mich einbeziehen" changes the
+preparation only (F-47 as defaulted); the user always carries his part of the rent and his own ammunition.
 
-Reference vector (`testdata/calc/settlement.json`), built on an invented event with three participants. The numbers below are
-worked out by hand; the first run of the `calc` tests confirms them.
+Subtotals per section (Munition, Material bereitstellen / Reinigung, Dienstleistungen, Sonstiges) and participant;
+total per participant. Checksum per line and overall = sum of shares − total = 0. No rounding beyond whole Rappen.
+
+Built in M3.1 as `calc::settle` (Rust) and `settle` in `frontend/src/lib/calc/settlement.ts`, both run
+`testdata/calc/settlement.json`; participants and boxes are named by their place in the event's lists.
+
+- Weights that add up to 0 (nobody with a weight shot, "mich einbeziehen" off and only the user shot, nobody
+  ticked) are an error of that line only (`no_weight`), also for a total of 0 as in 7.2: its shares are 0, its
+  checksum shows the amount nobody carries, the settlement is not complete, and the page asks for another split
+  (flows 4). There is no silent fallback to another split. Everything else outside the bounds (a participant or box
+  not in the event, more rounds from a box than it holds, negative amounts) refuses the whole settlement.
+- A box without price costs 0 and is flagged (`without_price`) when the event took rounds from it; the user types a
+  price for the event or accepts 0. A box the event took nothing from gives a row of 0.
+- The ammunition is counted from 0 per box and event, not by the place of the event's movements in the box's ledger
+  (O-20 is the cost of a session in the stock view): the event's total for a box then does not depend on other
+  sessions, and it is frozen when final. The two may differ by a Rappen per box.
+- Unallocated rounds of a line have no box and so no cost here; M3.2 flags them with the event.
+
+Reference vector (the first entry of `testdata/calc/settlement.json`), built on an invented event with three
+participants who shoot and a fourth, D, who does not. The numbers below were worked out by hand; the `calc` tests of
+M3.1 confirm them to the Rappen in Rust and TypeScript.
+
+| Box | Size, price | Rounds Self, B, C | Cost | Self | B | C |
+|---|---|---|---|---|---|---|
+| 1 | 20, 31.60 | 8, 8, 0 | 25.28 | 12.64 | 12.64 | 0.00 |
+| 2 | 50, 12.50 | 10, 10, 10 | 7.50 | 2.50 | 2.50 | 2.50 |
+| 3 | 50, 30.00 | 5, 5, 5 | 9.00 | 3.00 | 3.00 | 3.00 |
+| 4 | 50, 25.00 | 5, 3, 2 | 5.00 | 2.50 | 1.50 | 1.00 |
+| 5 | 50, 26.25 | 40, 10, 0 | 26.25 | 21.00 | 5.25 | 0.00 |
+| 6 | 50, 26.25 | 0, 20, 20 | 21.00 | 0.00 | 10.50 | 10.50 |
 
 | Part | Total | Self | B | C | D |
 |---|---|---|---|---|---|
@@ -539,6 +568,10 @@ Variants in the same file:
 | Preparation 75.00 with "mich einbeziehen" off (weights 0 : 56 : 37 : 0) | 0.00 | 45.16 | 29.84 | 0.00 |
 | Total with that | 101.64 | 140.55 | 106.84 | 0.00 |
 | Standmiete 180.00 split `by_shots` instead | 76.02 | 62.61 | 41.37 | 0.00 |
+
+The file also holds a participant with 0 shots ticked for an equal split, the lines that cannot be split, defective
+rounds, single rounds of a box of 3, boxes without price, foreign ammunition, typed amounts, the rounding of
+quantity × price, and every error.
 
 The preparation of the old sheet (5 h × 15.00 by shots) has the same total and the same shares as the first table,
 so the vector also checks against the old sheet; the sheet's own formula is off by one Rappen there (75.01),
