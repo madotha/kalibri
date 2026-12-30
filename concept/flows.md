@@ -94,17 +94,24 @@ is no offline booking and no sync: what was not typed at the range is typed at h
 
 ### 3.2 On the desktop, many lines quickly
 
-For long sessions and for catching up at home. The same form, drawn as a table.
+For long sessions and for catching up at home. The same form, drawn as a table: `/sessions/new` and
+`/sessions/<id>/edit` show the table in a window of 64 rem (1024 px) or more, cards below. The width decides, not the
+device; the draft is the same, so a window that changes its width keeps what is typed.
 
 | # | Step | The app |
 |---|---|---|
-| 1 | Schiessen → "+": date, place, facility in one row | Date accepts `26.12.` and arrow keys; place and facility with type-ahead |
-| 2 | Type a row: weapon, ammunition, shots, remark; Tab moves on, Enter adds the next row | Weapon and ammunition complete from a few letters; the next row starts with the weapon of the row above; the boxes that will be used show at the end of the row |
-| 3 | Optional per row: a key opens "Schachteln wählen", another toggles "ungefähr" | |
-| 4 | Ctrl+Enter saves; "Speichern und nächstes Schiessen" keeps place and facility for the next date | |
+| 1 | Schiessen → "+": date, place, facility in one row | The focus starts on the date, which accepts `26.12.` (the last such day, never a future one), `26.12.26` and `26.12.2026`; arrow up and down change the day. Place and facility with type-ahead |
+| 2 | Type a row: weapon, ammunition, shots, remark; Tab moves on, Enter adds the next row | Weapon and ammunition complete from a few letters, Tab takes the match; the next row starts with the weapon of the row above (alone, it is not saved); the boxes that will be used show at the end of the row |
+| 3 | Optional per row: a key opens "Schachteln wählen", another toggles "ungefähr" | Alt+S opens the boxes below the row (Escape closes), Alt+C marks "ungefähr", Alt+Shift+Delete removes the row. The keys are written above the table |
+| 4 | Ctrl+Enter saves; "Speichern und nächstes Schiessen" keeps place and facility for the next date | Also Ctrl+Shift+Enter. The date stays filled in and marked, to type the next one or step on from it. Only for a new session. ⌘ works like Ctrl |
+
+Arrows move between the cells: up and down in the column, left and right from the end of a field or when all of it is
+marked (as after moving in). Enter in a row that is not the last goes one down, Shift+Enter one up. An open list takes
+the arrows and Enter; it opens on typing or with Alt and arrow down. Enter never saves by itself.
 
 Twenty rows are typed without touching the mouse. Pasting rows from a spreadsheet is not part of it (that is the
-import).
+import). Built in M2.4; the table (`lib/ui/EditableTable.svelte`, an ARIA grid) is made to serve later desktop entry
+too.
 
 ### 3.3 Edge cases
 

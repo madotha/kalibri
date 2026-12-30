@@ -1,22 +1,27 @@
 <script lang="ts">
 	import type { AmmoType, Item, Lists } from '#lib/api/client.ts';
 	import type { StockBox } from '#lib/calc/allocation.ts';
-	import { countOf, productName, productOption } from '#lib/ammo/view.ts';
-	import { discreet, HIDDEN } from '#lib/discreet.svelte.ts';
-	import { itemName } from '#lib/items/view.ts';
-	import { formatCount, formatDate } from '#lib/number.ts';
+	import { countOf } from '#lib/ammo/view.ts';
+	import { discreet } from '#lib/discreet.svelte.ts';
+	import { formatCount } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button, NumberInput, Picker, Stepper, TextField } from '#lib/ui/index.ts';
+	import { Button, Picker, Stepper, TextField } from '#lib/ui/index.ts';
+	import BoxChoice from './BoxChoice.svelte';
+	import {
+		boxesOf,
+		calibreOptions,
+		pickedAmmo,
+		productOptions,
+		takenText,
+		weaponOptions
+	} from './choices.ts';
 	import {
 		changed,
 		chosenOf,
 		fits,
 		FOREIGN,
-		olderThan,
 		roundsOf,
 		SHOT_CHIPS,
-		sortProducts,
-		sortWeapons,
 		type LinePreview,
 		type LineValues
 	} from './form.ts';
@@ -60,60 +65,11 @@
 
 	const weapon = $derived(weapons.find((w) => w.id === line.weapon));
 	const type = $derived(types.find((t) => t.id === line.ammo));
-	const nameOfWeapon = (item: Item) => {
-		const name = itemName(item, lists, discreet.on);
-		return item.ownership === 'borrowed' ? m.ses_weapon_borrowed({ name }) : name;
-	};
-	const weaponOptions = $derived([
-		...sortWeapons(weapons, recentWeapons, nameOfWeapon).map((item) => ({
-			id: item.id,
-			label: nameOfWeapon(item)
-		})),
-		// A weapon that went to the trash since the session was saved stays on its line.
-		...(line.weapon && line.weapon !== FOREIGN && !weapon
-			? [{ id: line.weapon, label: m.ses_weapon_trashed() }]
-			: []),
-		{ id: FOREIGN, label: m.ses_weapon_foreign() }
-	]);
-
-	const count = (value: number) => (discreet.on ? HIDDEN : formatCount(value));
-	const productOptions = $derived([
-		...sortProducts(
-			types.filter((t) => !t.hidden || t.id === line.ammo),
-			weapon,
-			lists,
-			recentProducts,
-			(t) => productName(t, lists)
-		).map((t) => {
-			const option = productOption(t, lists);
-			return t.rounds > 0
-				? {
-						...option,
-						label: m.ses_ammo_stock({
-							product: option.label,
-							rounds: count(t.rounds),
-							boxes: count(t.boxes)
-						}),
-						aliases: [option.label, ...option.aliases]
-					}
-				: option;
-		}),
-		{ id: FOREIGN, label: m.ses_ammo_foreign() }
-	]);
-	const calibres = $derived(
-		lists.calibres
-			.filter((c) => !c.hidden || c.id === line.foreignCalibre)
-			.map((c) => ({ id: c.id, label: c.name, aliases: c.aliases }))
+	const options = $derived(weaponOptions(line.weapon, weapons, lists, recentWeapons, discreet.on));
+	const products = $derived(
+		productOptions(line.ammo, weapon, types, lists, recentProducts, discreet.on)
 	);
-
-	function pickProduct(id: string) {
-		// Foreign ammunition is most likely in the weapon's calibre.
-		set(
-			id === FOREIGN
-				? { ammo: id, foreignCalibre: line.foreignCalibre || (weapon?.calibre_ids[0] ?? '') }
-				: { ammo: id }
-		);
-	}
+	const calibres = $derived(calibreOptions(line.foreignCalibre, lists));
 
 	/** The rounds of a box of the product: its usual size, else that of the next box. */
 	const wholeBox = $derived(
@@ -124,39 +80,11 @@
 			: null
 	);
 
-	const ofProduct = $derived(
-		stock
-			.filter((b) => b.product === line.ammo && b.available > 0)
-			.sort(
-				(a, b) =>
-					Number(a.available >= a.size) - Number(b.available >= b.size) ||
-					a.purchased.localeCompare(b.purchased) ||
-					a.boxNo - b.boxNo
-			)
-	);
-	/** Per chosen box: the number of an older one that was not chosen. */
-	const older = $derived(
-		new Map(
-			ofProduct.flatMap((box) => {
-				const number = olderThan(stock, line, box.id);
-				return number === null ? [] : [[box.id, number] as const];
-			})
-		)
-	);
+	const ofProduct = $derived(boxesOf(stock, line.ammo));
 	const rounds = $derived(roundsOf(line, types));
 	const choice = $derived(chosenOf(line));
 	const choosing = $derived(choice.chosen.length > 0 || choice.sum === null);
-	const taken = $derived(
-		(preview?.takes ?? [])
-			.map((t) =>
-				m.ses_from_box({
-					number: `#${t.box.boxNo}`,
-					rounds: formatCount(t.rounds),
-					held: formatCount(t.held)
-				})
-			)
-			.join(', ')
-	);
+	const taken = $derived(takenText(preview));
 	const id = $props.id();
 </script>
 
@@ -164,7 +92,7 @@
 	<h2>{m.ses_line({ number: String(number) })}</h2>
 	<Picker
 		label={m.ses_weapon()}
-		options={weaponOptions}
+		{options}
 		selected={line.weapon}
 		onpick={(picked) => set({ weapon: picked })}
 		error={error('item_id')}
@@ -180,9 +108,9 @@
 	{/if}
 	<Picker
 		label={m.ses_ammo()}
-		options={productOptions}
+		options={products}
 		selected={line.ammo}
-		onpick={pickProduct}
+		onpick={(picked) => set(pickedAmmo(picked, line.foreignCalibre, weapon))}
 		error={error('ammo_type_id')}
 	/>
 	{#if type && !fits(type, weapon, lists)}
@@ -238,38 +166,14 @@
 		<details open={choosing || error('boxes') !== undefined}>
 			<summary>{m.ses_choose()}</summary>
 			<div class="stack">
-				<p class="muted">{m.ses_choose_auto()}</p>
-				{#each ofProduct as box (box.id)}
-					<div>
-						<NumberInput
-							label={m.ses_choose_box({ number: `#${box.boxNo}` })}
-							mode="numeric"
-							decimals={0}
-							hint={m.ses_choose_box_info({
-								left: formatCount(box.available),
-								date: formatDate(box.purchased)
-							})}
-							bind:value={
-								() => line.chosen[box.id] ?? '',
-								(value) => set({ chosen: { ...line.chosen, [box.id]: value } })
-							}
-						/>
-						{#if older.has(box.id)}
-							<p class="warning" role="status">
-								{m.ses_older({ number: `#${older.get(box.id)}` })}
-							</p>
-						{/if}
-					</div>
-				{/each}
-				{#if choosing && rounds !== null}
-					<p class={{ muted: choice.sum === rounds, error: choice.sum !== rounds }} role="status">
-						{m.ses_choose_sum({
-							chosen: formatCount(choice.sum ?? 0),
-							total: formatCount(rounds)
-						})}
-					</p>
-				{/if}
-				{#if error('boxes')}<p class="error">{error('boxes')}</p>{/if}
+				<BoxChoice
+					{line}
+					{stock}
+					boxes={ofProduct}
+					{rounds}
+					error={error('boxes')}
+					onchosen={(chosen) => set({ chosen })}
+				/>
 			</div>
 		</details>
 	{/if}

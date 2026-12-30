@@ -45,6 +45,8 @@ export interface LineValues {
 	/** The user accepted that the rounds the stock lacks stay unallocated. */
 	keep: boolean;
 	note: string;
+	/** The weapon was taken over from the row above (desktop): alone it is not a line yet. */
+	carried: boolean;
 }
 
 /** A version 4 UUID; `crypto.randomUUID` needs a secure context, and the app also runs over plain HTTP. */
@@ -69,7 +71,16 @@ export const emptyLine = (key: string = newId()): LineValues => ({
 	approximate: false,
 	chosen: {},
 	keep: false,
-	note: ''
+	note: '',
+	carried: false
+});
+
+/** The next row of the desktop's table: it starts with the weapon of the row above (concept/flows.md 3.2). */
+export const nextLine = (above: LineValues): LineValues => ({
+	...emptyLine(),
+	weapon: above.weapon,
+	foreignWeapon: above.foreignWeapon,
+	carried: above.weapon !== ''
 });
 
 /** The lines of a stored draft; one that does not read is one empty line. */
@@ -85,11 +96,16 @@ export function readLines(text: string): LineValues[] {
 
 /** Nothing was typed or picked: left out when saving. */
 export const isBlank = (line: LineValues): boolean =>
-	!line.weapon && !line.ammo && !line.shots.trim() && !line.note.trim() && !line.approximate;
+	(!line.weapon || line.carried) &&
+	!line.ammo &&
+	!line.shots.trim() &&
+	!line.note.trim() &&
+	!line.approximate;
 
 /** A change of a line; other rounds or ammunition ask about a shortage again. */
 export function changed(line: LineValues, part: Partial<LineValues>): LineValues {
 	const next = { ...line, ...part };
+	if ('weapon' in part || 'foreignWeapon' in part) next.carried = false;
 	if (next.ammo !== line.ammo) {
 		next.chosen = {};
 		next.lost = '';

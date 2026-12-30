@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addDays,
+	dateOf,
+	dateText,
 	dayOf,
 	decimalText,
 	fitsDecimals,
@@ -106,5 +109,34 @@ describe('dayOf', () => {
 		const at = new Date(2026, 11, 26, 23, 30);
 		expect(dayOf(at.toISOString())).toBe('2026-12-26');
 		expect(() => dayOf('yesterday')).toThrow(RangeError);
+	});
+});
+
+describe('a typed day', () => {
+	const read = (typed: string) => dateOf(typed, '2026-12-30');
+
+	it('takes day and month with and without a year', () => {
+		expect(read('26.12.')).toBe('2026-12-26');
+		expect(read('26.12')).toBe('2026-12-26');
+		expect(read(' 1/3 ')).toBe('2026-03-01');
+		expect(read('26.12.25')).toBe('2025-12-26');
+		expect(read('26.12.2024')).toBe('2024-12-26');
+		expect(read('2026-02-03')).toBe('2026-02-03');
+	});
+
+	it('means last year for a day that is still to come', () => {
+		expect(dateOf('30.12.', '2026-12-30')).toBe('2026-12-30');
+		expect(dateOf('31.12.', '2027-01-02')).toBe('2026-12-31');
+	});
+
+	it('refuses what is no day', () => {
+		for (const typed of ['', '26', '31.02.2026', '1.13.', '26.12.2', 'heute'])
+			expect(read(typed), typed).toBeNull();
+	});
+
+	it('is shown as typed back, and steps over month and year ends', () => {
+		expect(dateText('2026-12-26')).toBe('26.12.2026');
+		expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+		expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
 	});
 });

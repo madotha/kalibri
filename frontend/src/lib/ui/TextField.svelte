@@ -9,9 +9,19 @@
 		error?: string;
 		/** Help text below the input. */
 		hint?: string;
+		/** The label is there for assistive technology only (a table has a column header). */
+		hideLabel?: boolean;
 	}
 
-	let { label, value = $bindable(''), error, hint, type = 'text', ...rest }: Props = $props();
+	let {
+		label,
+		value = $bindable(''),
+		error,
+		hint,
+		type = 'text',
+		hideLabel = false,
+		...rest
+	}: Props = $props();
 
 	const id = $props.id();
 	const describedBy = $derived(
@@ -22,7 +32,7 @@
 
 <!-- Label above the input: long labels and long values both fit on a narrow phone. -->
 <div class="field">
-	<label for={id}>{label}</label>
+	<label for={id} class={{ 'visually-hidden': hideLabel }}>{label}</label>
 	<input
 		{id}
 		{type}

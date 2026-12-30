@@ -22,6 +22,10 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   note when an older one has rounds left), and asks what to do when the stock does not suffice. "Wie letztes Mal"
   takes over weapons and ammunition of the last visit. The draft stays on the device until it is saved, also
   without a connection. A list of the sessions, each with its boxes and cost, to edit or move to the trash.
+- Logging shooting on the computer: in a wide window the session form is a table for the keyboard. Type the date as
+  "26.12.", then a row per weapon and ammunition: a few letters pick them, Tab moves on, Enter adds the next row
+  with the same weapon. Keys open the box choice, mark "ungefähr", remove a row and save; "Speichern und nächstes
+  Schiessen" keeps place and facility for the next date.
 - The trash page lists deleted sessions too: restore them or delete them for good.
 - Shooting sessions in the API (`/api/v1/range-sessions`): a session has a date, a place and
   facility, a remark and its lines; a line names a weapon of the inventory (own or borrowed) or a foreign one, and

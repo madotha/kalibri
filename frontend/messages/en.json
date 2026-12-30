@@ -894,5 +894,14 @@
 	"field_boxes_sum": "The boxes do not add up to the rounds of the line.",
 	"ses_older_than": "An older box than {number} is still in stock",
 	"ses_lines_one": "1 line",
-	"ses_lines": "{count} lines"
+	"ses_lines": "{count} lines",
+	"ses_table": "Lines",
+	"ses_keys": "Tab: next · Enter: new line · arrows: other cell · Alt+S: choose boxes · Alt+C: approximately · Alt+Shift+Del: remove line · Ctrl+Enter: save",
+	"ses_boxes": "Boxes",
+	"ses_actions": "Actions",
+	"ses_choose_line": "Line {number}: choose boxes",
+	"ses_approximate_line": "approx. (approximately), line {number}",
+	"ses_approximately_short": "approx.",
+	"ses_date_hint": "For example 26.12.; arrow up and down change the day.",
+	"ses_save_next": "Save and next session"
 }

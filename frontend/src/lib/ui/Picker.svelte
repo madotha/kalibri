@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { nameKey } from '#lib/lists/name-key.ts';
 
@@ -20,9 +21,26 @@
 		oncreate?: (name: string) => Promise<string | null>;
 		error?: string;
 		hint?: string;
+		/**
+		 * For keyboard entry in a row or table (concept/flows.md 3.2): the list opens on typing (or Alt and arrow down),
+		 * so that the arrows can move between fields, Tab takes the match, and the list lies over what follows.
+		 */
+		keyboard?: boolean;
+		/** The label is there for assistive technology only (a table has a column header). */
+		hideLabel?: boolean;
 	}
 
-	let { label, options, selected, onpick, oncreate, error, hint }: Props = $props();
+	let {
+		label,
+		options,
+		selected,
+		onpick,
+		oncreate,
+		error,
+		hint,
+		keyboard = false,
+		hideLabel = false
+	}: Props = $props();
 
 	/**
 	 * A field with type-ahead over a list (combobox of WAI-ARIA): arrows and Enter pick, Escape closes, and a name that
@@ -33,6 +51,9 @@
 	let open = $state(false);
 	let active = $state(0);
 	let busy = $state(false);
+	/** The arrows chose an option: Tab takes it even with nothing typed. */
+	let moved = false;
+	let input = $state<HTMLInputElement>();
 
 	const key = $derived(nameKey(query));
 	const found = $derived(
@@ -60,6 +81,14 @@
 		open = false;
 		query = '';
 		active = 0;
+		moved = false;
+	}
+
+	/** After a pick the field shows it, marked, so that typing replaces it. */
+	async function mark() {
+		if (!keyboard) return;
+		await tick();
+		if (document.activeElement === input) input?.select();
 	}
 
 	function show() {
@@ -74,6 +103,7 @@
 		if (index < found.length) {
 			onpick(found[index].id);
 			close();
+			void mark();
 			return;
 		}
 		if (!creatable || !oncreate) return;
@@ -87,14 +117,25 @@
 	}
 
 	function keydown(event: KeyboardEvent) {
-		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+		if (event.key === 'Tab' && keyboard) {
+			// The focus moves on; what was typed for is taken along.
+			if (open && (query !== '' || moved) && active < found.length) void choose(active);
+		} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+			if (keyboard && !open && !event.altKey) return;
 			event.preventDefault();
+			moved = open;
 			if (!open) return show();
 			const step = event.key === 'ArrowDown' ? 1 : -1;
 			if (count > 0) active = (active + step + count) % count;
 		} else if (event.key === 'Enter') {
 			// Never the form around it while the list is open.
 			if (!open) return;
+			// Ctrl or ⌘ with Enter saves the form, with what was typed for.
+			if (keyboard && (event.ctrlKey || event.metaKey)) {
+				if (query !== '') void choose(active);
+				close();
+				return;
+			}
 			event.preventDefault();
 			void choose(active);
 		} else if (event.key === 'Escape' && open) {
@@ -110,9 +151,10 @@
 	});
 </script>
 
-<div class="field">
-	<label for={id}>{label}</label>
+<div class={['field', keyboard && 'keyboard']}>
+	<label for={id} class={{ 'visually-hidden': hideLabel }}>{label}</label>
 	<input
+		bind:this={input}
 		{id}
 		type="text"
 		role="combobox"
@@ -126,7 +168,7 @@
 		aria-invalid={error ? 'true' : undefined}
 		aria-describedby={describedBy}
 		value={shown}
-		onfocus={show}
+		onfocus={(event) => (keyboard ? event.currentTarget.select() : show())}
 		onclick={show}
 		onblur={close}
 		oninput={(event) => {
@@ -144,7 +186,7 @@
 		hidden={!open}
 		onmousedown={(event) => event.preventDefault()}
 	>
-		{#each found as option, index (option.id)}
+		{#each open || !keyboard ? found : [] as option, index (option.id)}
 			<!-- svelte-ignore a11y_click_events_have_key_events (the field has the keyboard) -->
 			<li
 				id="{id}-{index}"
@@ -225,6 +267,20 @@
 	li[aria-selected='true'] {
 		background: var(--tint);
 		color: var(--primary);
+	}
+	.keyboard {
+		position: relative;
+	}
+	/* Over what follows, so that the rows stay where they are while something is typed. */
+	.keyboard ul {
+		position: absolute;
+		z-index: 2;
+		top: 100%;
+		left: 0;
+		width: max-content;
+		min-width: 100%;
+		max-width: 28rem;
+		box-shadow: var(--shadow);
 	}
 	.create {
 		color: var(--primary);

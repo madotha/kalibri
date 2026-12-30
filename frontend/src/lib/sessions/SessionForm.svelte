@@ -21,8 +21,12 @@
 	import PlacePicker from '#lib/lists/PlacePicker.svelte';
 	import { formatCount, formatMoney } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button, TextField } from '#lib/ui/index.ts';
+	import { Button, DateInput, EditableTable, TextField } from '#lib/ui/index.ts';
+	import BoxChoice from './BoxChoice.svelte';
+	import { boxesOf } from './choices.ts';
+	import { desk } from './desk.ts';
 	import {
+		changed,
 		copyLines,
 		emptyLine,
 		fixShortage,
@@ -32,6 +36,7 @@
 		lastUsed,
 		LINES_MAX,
 		newId,
+		nextLine,
 		preview,
 		readLines,
 		roundsOf,
@@ -43,6 +48,7 @@
 		type SessionValues
 	} from './form.ts';
 	import LineCard from './LineCard.svelte';
+	import LineRow from './LineRow.svelte';
 	import ShortageDialog from './ShortageDialog.svelte';
 
 	interface Props {
@@ -58,7 +64,8 @@
 		userId: string;
 		/** Loads the lists, weapons and stock again; what is typed stays. */
 		reload: () => Promise<void>;
-		onsaved: (saved: RangeSession) => Promise<void>;
+		/** `next`: the form stays, for the next session (desktop). */
+		onsaved: (saved: RangeSession, next: boolean) => Promise<void>;
 		oncancel: () => void;
 	}
 
@@ -79,6 +86,9 @@
 	 * The session form (concept/flows.md 3.1): date, place and facility (the last ones at first), lines of weapon,
 	 * ammunition and shots with the boxes they will take, and one button that saves it all. Kept as a draft on the
 	 * device until it is saved or discarded; without a connection it waits there.
+	 *
+	 * On a wide window the lines are a table for the keyboard (3.2), else cards: the same draft and the same rules, so a
+	 * window that changes its width keeps what is typed.
 	 */
 	const start = (): SessionValues =>
 		untrack(() => {
@@ -170,12 +180,78 @@
 	}
 
 	let form = $state<HTMLFormElement>();
+	let table = $state<ReturnType<typeof EditableTable<LineValues>>>();
+	let dateField = $state<ReturnType<typeof DateInput>>();
+
 	async function addLine(line: LineValues = emptyLine(), after = lines.length - 1) {
 		setLines([...lines.slice(0, after + 1), line, ...lines.slice(after + 1)]);
 		await tick();
+		if (desk.current) return table?.focusRow(after + 1);
 		const card = form?.querySelectorAll('section.card')[after + 1];
 		card?.scrollIntoView({ block: 'start' });
 	}
+
+	/** Enter in the last row: a new one with the same weapon. An empty row gets no follower. */
+	function nextRow() {
+		const above = lines[lines.length - 1];
+		if (lines.length < LINES_MAX && !isBlank(above)) void addLine(nextLine(above));
+	}
+
+	/** The last line stays, emptied. */
+	function removeLine(index: number) {
+		setLines(lines.length > 1 ? lines.filter((_, i) => i !== index) : [emptyLine()]);
+		errors = {};
+	}
+
+	/** The rows with "Schachteln wählen" open, by the line's key. */
+	let opened = $state<Record<string, boolean>>({});
+	const boxesOpen = (line: LineValues, index: number) =>
+		boxesOf(stock, line.ammo).length > 0 &&
+		(opened[line.key] ??
+			(Object.values(line.chosen).some((typed) => typed.trim() !== '') ||
+				error(`lines[${index}].boxes`) !== undefined));
+
+	async function choose(index: number) {
+		const line = lines[index];
+		const open = !boxesOpen(line, index);
+		if (boxesOf(stock, line.ammo).length === 0) return;
+		opened[line.key] = open;
+		await tick();
+		if (!open) return table?.focusRow(index, 'shots');
+		const below = form?.querySelectorAll('table > tbody')[index];
+		below?.querySelector<HTMLInputElement>('tr + tr input')?.focus();
+	}
+
+	/** Alt with S opens the boxes, with C marks "ungefähr"; by the key's place, as Option types other letters. */
+	function shortcut(event: KeyboardEvent, index: number): boolean {
+		// Escape below the row closes the boxes again.
+		if (event.key === 'Escape' && !(event.target as Element).closest('[data-col]')) {
+			void choose(index);
+			return true;
+		}
+		if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+		if (event.code === 'KeyS') void choose(index);
+		else if (event.code === 'KeyC')
+			change(index, changed(lines[index], { approximate: !lines[index].approximate }));
+		else return false;
+		return true;
+	}
+
+	/** Ctrl or ⌘ with Enter saves from anywhere in the form; with Shift, and goes on to the next session. */
+	function saveKey(event: KeyboardEvent) {
+		if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+		if (!form?.contains(event.target as Node)) return;
+		event.preventDefault();
+		const next = event.shiftKey && !session && desk.current;
+		form.requestSubmit(
+			form.querySelector<HTMLButtonElement>(`button[type="submit"][value="${next ? 'next' : ''}"]`)
+		);
+	}
+
+	// Typing starts with the day.
+	onMount(() => {
+		if (desk.current && !session) dateField?.focus();
+	});
 
 	async function likeLast() {
 		if (!last) return;
@@ -212,6 +288,7 @@
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy) return;
+		const next = event.submitter?.getAttribute('value') === 'next';
 		const built = sessionInput(values, types);
 		errors = built.errors;
 		message = '';
@@ -232,8 +309,24 @@
 					})
 				: await create(built.input);
 			if (saved) {
-				draft.saved(start());
-				await onsaved(saved);
+				// Place and facility stay for the next one, and the day, to step on from it.
+				draft.saved(
+					next
+						? {
+								...start(),
+								date: saved.date,
+								place: saved.place_id ?? '',
+								facility: saved.facility_id ?? '',
+								lines: JSON.stringify([emptyLine()])
+							}
+						: start()
+				);
+				opened = {};
+				await onsaved(saved, next);
+				if (next) {
+					await tick();
+					dateField?.focus();
+				}
 			}
 		} catch (caught) {
 			if (failureOf(caught).kind === 'network') {
@@ -263,17 +356,42 @@
 		oncancel();
 	}
 
+	const columns = $derived([
+		{ key: 'weapon', label: m.ses_weapon(), width: 'mid' as const },
+		{ key: 'ammo', label: m.ses_ammo(), width: 'wide' as const },
+		{ key: 'shots', label: m.ses_shots(), width: 'narrow' as const },
+		{ key: 'note', label: m.ses_note(), width: 'mid' as const },
+		{ key: 'boxes', label: m.ses_boxes(), width: 'mid' as const },
+		{ key: 'tools', label: m.ses_actions(), width: 'tools' as const }
+	]);
+
 	const id = $props.id();
 </script>
 
-<svelte:window onoffline={() => (online = false)} ononline={() => (online = true)} />
+<svelte:window
+	onoffline={() => (online = false)}
+	ononline={() => (online = true)}
+	onkeydown={saveKey}
+/>
 
 {#if !online}<p class="warning" role="status">{m.ses_offline()}</p>{/if}
 
 <form onsubmit={submit} novalidate bind:this={form}>
-	<section aria-label={m.ses_date()}>
-		<TextField label={m.ses_date()} type="date" bind:value={values.date} error={error('date')} />
+	<section class={{ head: desk.current }} aria-label={m.ses_date()}>
+		{#if desk.current}
+			<DateInput
+				bind:this={dateField}
+				label={m.ses_date()}
+				today={today()}
+				hint={m.ses_date_hint()}
+				bind:value={values.date}
+				error={error('date')}
+			/>
+		{:else}
+			<TextField label={m.ses_date()} type="date" bind:value={values.date} error={error('date')} />
+		{/if}
 		<PlacePicker
+			keyboard={desk.current}
 			places={lists.places}
 			facilities={lists.facilities}
 			place={values.place || null}
@@ -300,32 +418,84 @@
 		{/if}
 	</section>
 
-	{#each lines as line, index (line.key)}
-		<LineCard
-			number={index + 1}
-			{line}
-			{lists}
-			{weapons}
-			{types}
-			{stock}
-			{recentWeapons}
-			{recentProducts}
-			preview={previews[index]}
-			error={(field) => error(`lines[${index}].${field}`)}
-			onchange={(next) => change(index, next)}
-			onduplicate={lines.length < LINES_MAX
-				? () => addLine({ ...line, key: newId(), id: '', chosen: {}, keep: false }, index)
-				: undefined}
-			onremove={lines.length > 1
-				? () => {
-						setLines(lines.filter((_, i) => i !== index));
-						errors = {};
-					}
-				: undefined}
-		/>
-	{/each}
-	{#if lines.length < LINES_MAX}
-		<Button variant="tinted" onclick={() => addLine()}>{m.ses_line_add()}</Button>
+	{#if desk.current}
+		<EditableTable
+			bind:this={table}
+			label={m.ses_table()}
+			hint={m.ses_keys()}
+			{columns}
+			rows={lines}
+			rowLabel={(index) => m.ses_line({ number: String(index + 1) })}
+			hasDetail={boxesOpen}
+			onadd={nextRow}
+			onremove={removeLine}
+			onshortcut={shortcut}
+		>
+			{#snippet cells(line, index)}
+				<LineRow
+					number={index + 1}
+					{line}
+					{lists}
+					{weapons}
+					{types}
+					{stock}
+					{recentWeapons}
+					{recentProducts}
+					preview={previews[index]}
+					error={(field) => error(`lines[${index}].${field}`)}
+					onchange={(next) => change(index, next)}
+					choosing={boxesOpen(line, index)}
+					onchoose={() => choose(index)}
+					onremove={() => removeLine(index)}
+				/>
+			{/snippet}
+			{#snippet detail(line, index)}
+				<div
+					class="stack"
+					role="group"
+					aria-label={m.ses_choose_line({ number: String(index + 1) })}
+				>
+					<BoxChoice
+						{line}
+						{stock}
+						boxes={boxesOf(stock, line.ammo)}
+						rounds={roundsOf(line, types)}
+						error={error(`lines[${index}].boxes`)}
+						onchosen={(chosen) => change(index, changed(line, { chosen }))}
+					/>
+				</div>
+			{/snippet}
+		</EditableTable>
+		{#if lines.length < LINES_MAX}
+			<div class="actions">
+				<Button variant="tinted" onclick={() => addLine(nextLine(lines[lines.length - 1]))}>
+					{m.ses_line_add()}
+				</Button>
+			</div>
+		{/if}
+	{:else}
+		{#each lines as line, index (line.key)}
+			<LineCard
+				number={index + 1}
+				{line}
+				{lists}
+				{weapons}
+				{types}
+				{stock}
+				{recentWeapons}
+				{recentProducts}
+				preview={previews[index]}
+				error={(field) => error(`lines[${index}].${field}`)}
+				onchange={(next) => change(index, next)}
+				onduplicate={lines.length < LINES_MAX
+					? () => addLine({ ...line, key: newId(), id: '', chosen: {}, keep: false }, index)
+					: undefined}
+				onremove={lines.length > 1 ? () => removeLine(index) : undefined}
+			/>
+		{/each}
+		{#if lines.length < LINES_MAX}
+			<Button variant="tinted" onclick={() => addLine()}>{m.ses_line_add()}</Button>
+		{/if}
 	{/if}
 
 	<div class="area">
@@ -350,7 +520,12 @@
 				<span class="muted">({m.ses_without_price()})</span>
 			{/if}
 		</p>
-		<Button type="submit" disabled={busy}>{m.items_save()}</Button>
+		<Button type="submit" value="" disabled={busy}>{m.items_save()}</Button>
+		{#if desk.current && !session}
+			<Button type="submit" value="next" variant="outline" disabled={busy}>
+				{m.ses_save_next()}
+			</Button>
+		{/if}
 		<Button variant="plain" onclick={oncancel}>{m.action_back()}</Button>
 	</div>
 </form>
@@ -358,6 +533,19 @@
 <ShortageDialog {shortage} onfix={fix} oncancel={() => (asking = false)} />
 
 <style>
+	/* Date, place and facility in one row. */
+	form > section.head {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+	.head > :global(*) {
+		flex: 0 1 16rem;
+	}
+	.head > :global(button) {
+		flex: none;
+		margin-top: 1.5rem;
+	}
 	.total {
 		flex-basis: 100%;
 		margin: 0;

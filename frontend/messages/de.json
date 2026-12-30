@@ -894,5 +894,14 @@
 	"field_boxes_sum": "Die Schachteln ergeben nicht die Schusszahl der Zeile.",
 	"ses_older_than": "Es liegt noch eine ältere Schachtel als {number} an Lager",
 	"ses_lines_one": "1 Zeile",
-	"ses_lines": "{count} Zeilen"
+	"ses_lines": "{count} Zeilen",
+	"ses_table": "Zeilen",
+	"ses_keys": "Tab: weiter · Enter: neue Zeile · Pfeile: Zelle wechseln · Alt+S: Schachteln wählen · Alt+C: ungefähr · Alt+Umschalt+Entf: Zeile entfernen · Strg+Enter: speichern",
+	"ses_boxes": "Schachteln",
+	"ses_actions": "Aktionen",
+	"ses_choose_line": "Zeile {number}: Schachteln wählen",
+	"ses_approximate_line": "ca. (ungefähr), Zeile {number}",
+	"ses_approximately_short": "ca.",
+	"ses_date_hint": "Zum Beispiel 26.12.; Pfeil auf und ab wechseln den Tag.",
+	"ses_save_next": "Speichern und nächstes Schiessen"
 }

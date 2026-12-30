@@ -7,6 +7,8 @@ import {
 	fixShortage,
 	isSaved,
 	newId,
+	nextLine,
+	isBlank,
 	preview,
 	sessionInput,
 	sortProducts,
@@ -113,5 +115,16 @@ describe('newId', () => {
 		expect(newId()).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 		);
+	});
+});
+
+describe('the next row of the table', () => {
+	it('starts with the weapon above, which alone is not a line until something is chosen', () => {
+		const next = nextLine(line({ weapon: 'w', ammo: 'p', shots: '5' }));
+		expect(next).toMatchObject({ weapon: 'w', ammo: '', shots: '' });
+		expect(isBlank(next)).toBe(true);
+		expect(isBlank(changed(next, { shots: '1' }))).toBe(false);
+		// Picked by hand, the weapon counts: the line is asked for the rest.
+		expect(isBlank(changed(next, { weapon: 'x' }))).toBe(false);
 	});
 });

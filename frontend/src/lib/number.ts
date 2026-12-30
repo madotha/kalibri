@@ -116,3 +116,35 @@ export function dayOf(timestamp: string): string {
 	const pad = (n: number) => String(n).padStart(2, '0');
 	return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
+
+const DAY = 86_400_000;
+const isoOf = (at: Date) => at.toISOString().slice(0, 10);
+
+/**
+ * A typed day as `YYYY-MM-DD`, or null when it is none: "26.12.", "26.12.26", "26.12.2026" (also with "/") or the ISO
+ * form. Without a year it is the last such day up to `today`: sessions are written down after they happened.
+ */
+export function dateOf(typed: string, today: string): string | null {
+	const text = typed.replace(/\s/g, '');
+	const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+	const short = /^(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|\d{4})?)?$/.exec(text);
+	if (!iso && !short) return null;
+	const [day, month] = iso ? [+iso[3], +iso[2]] : [+short![1], +short![2]];
+	const year = iso ? iso[1] : short![3];
+	const on = (y: number) => {
+		const at = new Date(Date.UTC(y, month - 1, day));
+		return at.getUTCMonth() === month - 1 && at.getUTCDate() === day ? isoOf(at) : null;
+	};
+	if (year !== undefined) return on(year.length === 2 ? 2000 + Number(year) : Number(year));
+	const now = Number(today.slice(0, 4));
+	const here = on(now);
+	return here !== null && here <= today ? here : on(now - 1);
+}
+
+/** A day as the desktop's date field shows it ("26.12.2026", read back by `dateOf`). */
+export const dateText = (iso: string): string =>
+	/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : iso;
+
+/** The day `days` later (negative: earlier). */
+export const addDays = (iso: string, days: number): string =>
+	isoOf(new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY));

@@ -15,9 +15,11 @@
 		onpick: (place: string | null, facility: string | null) => void;
 		/** Loads the lists again, after an entry was made. */
 		reload: () => Promise<void>;
+		/** See Picker: for keyboard entry in a row. */
+		keyboard?: boolean;
 	}
 
-	let { places, facilities, place, facility, onpick, reload }: Props = $props();
+	let { places, facilities, place, facility, onpick, reload, keyboard = false }: Props = $props();
 
 	/**
 	 * Ort and Anlage with type-ahead and "Neu anlegen" (M2.1), for the session and event forms: the facility is one of
@@ -48,6 +50,7 @@
 
 <Picker
 	label={m.picker_place()}
+	{keyboard}
 	options={pickable(places, place)}
 	selected={place ?? undefined}
 	onpick={(picked) => onpick(picked, picked === place ? facility : null)}
@@ -58,6 +61,7 @@
 	{#key place}
 		<Picker
 			label={m.picker_facility()}
+			{keyboard}
 			options={pickable(facilitiesOf(facilities, place), facility)}
 			selected={facility ?? undefined}
 			onpick={(picked) => onpick(place, picked)}

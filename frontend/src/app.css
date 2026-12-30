@@ -158,6 +158,11 @@ input {
 		calc(var(--space-6) + var(--safe-bottom)) max(var(--space-4), var(--safe-left));
 }
 
+/* A page with a table that is typed into takes the room it needs. */
+.page.wide {
+	max-width: 90rem;
+}
+
 .page-title {
 	font-size: var(--text-title);
 	line-height: 1.2;

@@ -6,7 +6,8 @@ import { base32Decode, codeAt, nowStep } from './otp.ts';
 // an older one, the shortage dialog, a draft that survives a reload and a save without a connection, then the saved
 // session: edit, the trash and its undo, "Wie letztes Mal" with the keyboard alone, and deleting for good. Needs a
 // database that was just created; the first run and the master data go through the API. Allocation, the ledger, the
-// double submit and the access rules are tested on the API (tests/server/range_sessions.rs) and in calc.
+// double submit and the access rules are tested on the API (tests/server/range_sessions.rs) and in calc. A wide
+// window has a table instead (session-table.spec.ts): in the desktop's engine this runs in a narrow one.
 
 /** Made up for the test install, which is removed after it. */
 const PASSWORD = 'demo: four otters guard the weir';
@@ -16,7 +17,8 @@ interface Named {
 	name: string;
 }
 
-test('a session with three weapons', async ({ page, context, guard }) => {
+test('a session with three weapons', async ({ page, context, guard, isMobile }) => {
+	if (!isMobile) await page.setViewportSize({ width: 412, height: 915 });
 	await page.goto('/login');
 	await expect(page.getByLabel('Benutzername', { exact: true })).toBeVisible();
 	await call(page, 'POST', '/api/v1/auth/login', {

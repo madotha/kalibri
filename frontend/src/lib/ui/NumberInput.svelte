@@ -17,6 +17,8 @@
 		enterkeyhint?: 'next' | 'done' | 'go' | 'send';
 		/** Decimals that can be typed; more are refused at the key. */
 		decimals?: number;
+		/** The label is there for assistive technology only (a table has a column header). */
+		hideLabel?: boolean;
 	}
 
 	let {
@@ -28,7 +30,8 @@
 		error,
 		name,
 		enterkeyhint = 'next',
-		decimals
+		decimals,
+		hideLabel = false
 	}: Props = $props();
 
 	const id = $props.id();
@@ -51,7 +54,7 @@
 
 <!-- Never type="number": it rejects the decimal comma in some browsers and languages. -->
 <div class="field">
-	<label for={id}>{label}</label>
+	<label for={id} class={{ 'visually-hidden': hideLabel }}>{label}</label>
 	<span class="value">
 		<input
 			{id}

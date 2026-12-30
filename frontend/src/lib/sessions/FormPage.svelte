@@ -20,6 +20,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
 	import { DiscreetSwitch } from '#lib/ui/index.ts';
+	import { desk } from './desk.ts';
 	import { lastSaved } from './saved.svelte.ts';
 	import SessionForm from './SessionForm.svelte';
 	import { lineCount } from './view.ts';
@@ -79,21 +80,31 @@
 
 	const back = () => (id ? goto(resolve('/sessions/[id]', { id })) : goto(resolve('/sessions')));
 
-	async function saved(done: RangeSession) {
+	/** What the last "save and next session" booked. */
+	let booked = $state('');
+
+	async function saved(done: RangeSession, next: boolean) {
 		const said = {
 			lines: lineCount(done.lines.length),
 			shots: formatCount(done.shots)
 		};
-		lastSaved.text = discreet.on
+		const text = discreet.on
 			? m.ses_saved_hidden(said)
 			: m.ses_saved({ ...said, cost: formatMoney(done.cost_rappen) });
+		if (next) {
+			booked = text;
+			// The stock and the last used have changed.
+			await load();
+			return;
+		}
+		lastSaved.text = text;
 		await goto(resolve('/sessions/[id]', { id: done.id }));
 	}
 </script>
 
 <svelte:window ononline={() => offline && load()} />
 
-<main class="page ammo">
+<main class={['page', 'ammo', desk.current && 'wide']}>
 	<div class="top">
 		{#if id}
 			<a href={resolve('/sessions/[id]', { id })}>{m.action_back()}</a>
@@ -104,6 +115,7 @@
 	</div>
 	<h1 class="page-title">{id ? m.ses_edit() : m.ses_new()}</h1>
 	{#if message}<p class="message" role="alert">{message}</p>{/if}
+	{#if booked}<p class="notice" role="status">{booked}</p>{/if}
 	{#if ready && lists && me}
 		<SessionForm
 			{lists}
