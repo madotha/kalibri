@@ -13,24 +13,29 @@
 	import LowBadge from '#lib/ammo/LowBadge.svelte';
 	import { calibreName } from '#lib/ammo/view.ts';
 	import { discreet, HIDDEN } from '#lib/discreet.svelte.ts';
-	import { formatCount, formatMoney } from '#lib/number.ts';
+	import { hasDraft } from '#lib/draft.ts';
+	import { formatCount, formatDate, formatMoney } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
 	import { lastLogin } from '#lib/session.svelte.ts';
+	import { placeName } from '#lib/sessions/view.ts';
 	import { signOut } from '#lib/sign-out.ts';
 	import { Button, DiscreetSwitch, LanguageSwitch, Logo } from '#lib/ui/index.ts';
 
 	/**
-	 * Start page with the overview (concept/flows.md 9, R-04, R-09): open tasks, the stock per calibre with its low-stock
-	 * marks, the items per kind and the values, what is in the trash, then the way to every part. Discreet mode hides
-	 * counts and values. The numbers come from one answer (`GET /overview`, never cached); an admin also sees the tasks
-	 * of the instance (the recovery kit, the backup key on the server). Pulling down loads them again.
+	 * Start page with the overview (concept/flows.md 9, R-04, R-09, R-12, R-13): open tasks, the last sessions with what
+	 * they cost, the stock per calibre with its low-stock marks, the items per kind and the values, what is in the trash,
+	 * then the way to every part. Discreet mode hides counts and values. The numbers come from one answer (`GET /overview`,
+	 * never cached); an admin also sees the tasks of the instance (the recovery kit, the backup key on the server).
+	 * Pulling down loads them again.
 	 */
 	let { data } = $props();
 
 	let overview = $state<Overview | null>(null);
 	let lists = $state<Lists | null>(null);
 	let kit = $state<RecoveryKitStatus | null>(null);
+	/** A new session typed on this device and not saved (its form keeps the draft). */
+	let openDraft = $state(false);
 	let loadMessage = $state('');
 	let message = $state('');
 	/** Few recovery codes left: time for new ones. */
@@ -41,6 +46,7 @@
 		if (!data.me) return;
 		const mine = ++asked;
 		const admin = data.me.is_admin;
+		openDraft = hasDraft(data.me.id, 'session.new');
 		try {
 			const [o, l, k] = await Promise.all([
 				api.overview(),
@@ -65,6 +71,16 @@
 	}
 
 	const count = (value: number) => (discreet.on ? HIDDEN : formatCount(value));
+	type Recent = Overview['recent_sessions'][number];
+	const nameOf = (session: Pick<Recent, 'date' | 'place_id' | 'facility_id'>) =>
+		[formatDate(session.date), placeName(lists, session)].filter(Boolean).join(' · ');
+	/** What a session cost; empty when nothing of it came from a box, or in discreet mode. */
+	function costOf(session: Recent): string {
+		if (discreet.on) return '';
+		if (session.cost_rappen == null) return session.cost_incomplete ? m.home_cost_incomplete() : '';
+		const cost = formatMoney(session.cost_rappen);
+		return session.cost_incomplete ? m.home_cost_partial({ cost }) : cost;
+	}
 	const KINDS: Record<ItemKind, () => string> = {
 		shooting: m.lists_kind_shooting,
 		blade: m.lists_kind_blade,
@@ -74,6 +90,7 @@
 	};
 
 	interface Task {
+		key: string;
 		text: string;
 		href?: string;
 		warning?: boolean;
@@ -82,17 +99,41 @@
 		if (!overview) return [];
 		const t = overview.tasks;
 		const list: Task[] = [];
-		if (!t.data_key_available) list.push({ text: m.home_task_key_closed(), warning: true });
+		if (!t.data_key_available)
+			list.push({ key: 'data-key', text: m.home_task_key_closed(), warning: true });
 		if (kit) {
 			if (!kit.created_at)
-				list.push({ text: m.home_task_kit_missing(), href: resolve('/security'), warning: true });
+				list.push({
+					key: 'kit-missing',
+					text: m.home_task_kit_missing(),
+					href: resolve('/security'),
+					warning: true
+				});
 			else if (!kit.confirmed_at)
-				list.push({ text: m.home_task_kit_unconfirmed(), href: resolve('/security') });
+				list.push({
+					key: 'kit-unconfirmed',
+					text: m.home_task_kit_unconfirmed(),
+					href: resolve('/security')
+				});
 			if (kit.backup_identity_on_server && kit.confirmed_at)
-				list.push({ text: m.home_task_backup_key() });
+				list.push({ key: 'backup-key', text: m.home_task_backup_key() });
 		}
+		if (openDraft)
+			list.push({ key: 'draft', text: m.home_task_draft(), href: resolve('/sessions/new') });
+		for (const session of t.unallocated_sessions)
+			list.push({
+				key: session.id,
+				text: discreet.on
+					? m.home_task_unallocated_hidden({ session: nameOf(session) })
+					: m.home_task_unallocated({
+							session: nameOf(session),
+							count: formatCount(session.unallocated)
+						}),
+				href: resolve('/sessions/[id]/edit', { id: session.id })
+			});
 		if (t.unassigned_accessories > 0)
 			list.push({
+				key: 'accessories',
 				text: discreet.on
 					? m.accessories_task_hidden()
 					: m.accessories_task({ count: formatCount(t.unassigned_accessories) }),
@@ -100,13 +141,15 @@
 			});
 		if (t.items_to_complete > 0)
 			list.push({
+				key: 'to-complete',
 				text: discreet.on
 					? m.home_task_to_complete_hidden()
 					: m.home_task_to_complete({ count: formatCount(t.items_to_complete) }),
-				href: resolve('/items')
+				href: `${resolve('/items')}?to_complete=true`
 			});
 		if (t.low_stock_calibres > 0)
 			list.push({
+				key: 'low-stock',
 				text: discreet.on
 					? m.home_task_low_stock_hidden()
 					: m.home_task_low_stock({ count: formatCount(t.low_stock_calibres) }),
@@ -114,6 +157,7 @@
 			});
 		if (t.boxes_without_price > 0)
 			list.push({
+				key: 'without-price',
 				text: discreet.on
 					? m.home_task_without_price_hidden()
 					: m.home_task_without_price({ count: formatCount(t.boxes_without_price) }),
@@ -154,7 +198,7 @@
 					<p class="muted">{m.home_tasks_none()}</p>
 				{:else}
 					<ul class="tasks">
-						{#each tasks as task (task.text)}
+						{#each tasks as task (task.key)}
 							<li class={{ warning: task.warning }}>
 								{#if task.href}
 									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, some with a query -->
@@ -162,6 +206,30 @@
 								{:else}
 									{task.text}
 								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+
+			<section aria-labelledby="recent-title">
+				<h2 id="recent-title">{m.home_recent()}</h2>
+				{#if overview.recent_sessions.length === 0}
+					<p class="muted">{m.ses_none()}</p>
+				{:else}
+					<ul class="recent">
+						{#each overview.recent_sessions as session (session.id)}
+							<li>
+								<a href={resolve('/sessions/[id]', { id: session.id })}>
+									<span class="name">{nameOf(session)}</span>
+									<span class="muted">
+										{m.home_shots({ shots: count(session.shots) })}
+										{#if session.defective > 0}
+											· {m.ses_defective_count({ count: count(session.defective) })}
+										{/if}
+										{#if costOf(session)}· {costOf(session)}{/if}
+									</span>
+								</a>
 							</li>
 						{/each}
 					</ul>
@@ -325,6 +393,15 @@
 		align-items: center;
 		min-height: var(--tap);
 		color: inherit;
+	}
+	.recent a {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		min-height: var(--tap);
+		color: var(--text);
+		text-decoration: none;
+		overflow-wrap: anywhere;
 	}
 	.rows li {
 		display: flex;

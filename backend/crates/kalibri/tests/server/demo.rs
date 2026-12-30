@@ -42,6 +42,8 @@ async fn rows(pool: &PgPool, inventory: Uuid) -> Vec<i64> {
         "vendors",
         "places",
         "facilities",
+        "range_sessions",
+        "session_lines",
     ] {
         counts.push(
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -69,6 +71,7 @@ async fn the_demo_seed_fills_an_empty_inventory_with_invented_data(pool: PgPool)
             products: 4,
             boxes: 20,
             movements: 7,
+            sessions: 6,
         }
     );
     assert_ledger(&pool).await;

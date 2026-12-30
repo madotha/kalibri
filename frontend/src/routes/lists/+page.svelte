@@ -74,6 +74,9 @@
 		}
 	}
 
+	/** Back to where the list was opened from: the stock view ("Mindestbestand"), else the start page. */
+	const back = $derived(page.url.searchParams.has('calibre') ? resolve('/ammo') : resolve('/'));
+
 	/** From the stock view ("Mindestbestand"): that calibre, open and in sight. */
 	async function openAsked() {
 		const asked = page.url.searchParams.get('calibre');
@@ -140,7 +143,8 @@
 {/snippet}
 
 <main class="page">
-	<p><a href={resolve('/')}>{m.action_back()}</a></p>
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
+	<p><a href={back}>{m.action_back()}</a></p>
 	<h1 class="page-title">{m.lists_title()}</h1>
 
 	<ChoiceGroup

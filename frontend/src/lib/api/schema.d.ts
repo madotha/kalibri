@@ -3761,9 +3761,24 @@ export interface components {
              */
             password: string;
         };
+        /** @description A session with rounds that no box could give ("nicht zugeordnet"). */
+        OpenSession: {
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            place_id?: string | null;
+            /** Format: int64 */
+            unallocated: number;
+        };
         Overview: {
             ammo: components["schemas"]["AmmoOverview"];
             items: components["schemas"]["ItemsOverview"];
+            /** @description The last five sessions, newest first. */
+            recent_sessions: components["schemas"]["RecentSession"][];
             tasks: components["schemas"]["Tasks"];
             trash: components["schemas"]["TrashCount"];
             /**
@@ -4030,6 +4045,35 @@ export interface components {
             updated_at: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @description One of the last sessions. */
+        RecentSession: {
+            /** @description Some rounds are not in `cost_rappen`: a box without a price, or unallocated rounds. */
+            cost_incomplete: boolean;
+            /**
+             * Format: int64
+             * @description What the rounds taken from boxes with a price cost, as on the session's page; `null`:
+             *     it took from no box (imported, or foreign ammunition only).
+             */
+            cost_rappen?: number | null;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: int64
+             * @description Defective rounds of all lines (not among the shots).
+             */
+            defective: number;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            place_id?: string | null;
+            /**
+             * Format: int64
+             * @description Shots of all lines.
+             */
+            shots: number;
         };
         /** @description The recovery codes, shown once. */
         RecoveryCodes: {
@@ -4527,6 +4571,8 @@ export interface components {
              * @description Calibres with fewer rounds than their threshold.
              */
             low_stock_calibres: number;
+            /** @description The sessions with unallocated rounds, newest first. */
+            unallocated_sessions: components["schemas"]["OpenSession"][];
             /**
              * Format: int64
              * @description "Zubehör zuordnen": active accessories on no weapon.
@@ -7689,6 +7735,8 @@ export interface operations {
                  *     the open task "Zubehör zuordnen").
                  */
                 unassigned?: boolean;
+                /** @description `true`: only items "zu ergänzen" (made by an import of usage rows, not saved since). */
+                to_complete?: boolean;
             };
             header?: never;
             path?: never;
@@ -10127,7 +10175,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Counts, values, stock per calibre, open tasks and the trash of the inventory; no class A value, no item names */
+            /** @description Counts, values, stock per calibre, the last sessions, open tasks and the trash of the inventory; no class A value, no item or place names */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -188,6 +188,8 @@ export interface ItemFilter {
 	ownership?: Ownership;
 	/** Only accessories that are on no weapon. */
 	unassigned?: boolean;
+	/** Only items an import made and nobody saved since ("zu ergänzen"). */
+	to_complete?: boolean;
 }
 
 export type Failure =

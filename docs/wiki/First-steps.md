@@ -70,18 +70,19 @@ admin creates an invitation link (Verwaltung → Einladungen) and sends it by me
 ## Try it with demo data
 
 To look around before entering anything real, an admin on the server can fill an **empty** inventory with invented
-data (weapons with accessories, a borrowed and a sold one, ammunition with numbered boxes and movements; every serial
-number starts with `DEMO-`):
+data (weapons with accessories, a borrowed and a sold one, ammunition with numbered boxes and movements, a few
+shooting sessions; every serial number starts with `DEMO-`):
 
 ```
 docker compose exec app /app/kalibri admin demo-seed <username>
 ```
 
-It refuses an inventory that holds anything already, also in the trash. To start over with your own data, use a
-second account for the demo (an invitation), or delete the demo items and boxes and empty the trash (Papierkorb).
+It refuses an inventory that holds anything already, also in the trash. Use a second account for the demo (an
+invitation), so that your own inventory starts empty.
 
 ## Then
 
 - Bring the old spreadsheets in: [Import](Import.md).
 - Put Kalibri on the phone: [Phone](Phone.md).
+- Log the first visit to the range: [Shooting sessions](Sessions.md).
 - Before real data goes in: [Go-live checklist](Go-live-checklist.md).

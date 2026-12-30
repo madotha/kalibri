@@ -24,6 +24,26 @@ async fn send(app: &Router, user: &SignedIn, method: Method, path: &str) -> Repl
         .await
 }
 
+/// The demo data without its sessions: these tests delete weapons and boxes for good, which
+/// sessions would keep. Trashed (that gives the rounds back), then removed outside the app, so
+/// that neither the trash nor the audit log holds them.
+async fn seed_without_sessions(app: &Router, pool: &PgPool, user: &SignedIn) {
+    seed(pool, "alice").await;
+    let sessions: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM range_sessions")
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    for id in sessions {
+        send(app, user, Method::DELETE, &format!("/range-sessions/{id}"))
+            .await
+            .assert(StatusCode::NO_CONTENT);
+    }
+    sqlx::query("DELETE FROM range_sessions")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 async fn item(pool: &PgPool, user: &SignedIn, model: &str) -> Uuid {
     sqlx::query_scalar("SELECT id FROM items WHERE model = $1 AND inventory_id = $2")
         .bind(model)
@@ -91,7 +111,7 @@ async fn age_sign_in(pool: &PgPool) {
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
 async fn one_item_or_box_is_deleted_for_good_only_with_a_fresh_sign_in(pool: PgPool) {
     let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
-    seed(&pool, "alice").await;
+    seed_without_sessions(&app, &pool, &alice).await;
     let pistol = item(&pool, &alice, "MP9 Sport").await;
     let red_dot = item(&pool, &alice, "RD1 Mini").await;
     let rifle = item(&pool, &alice, "MR308 Match").await;
@@ -260,7 +280,7 @@ async fn one_item_or_box_is_deleted_for_good_only_with_a_fresh_sign_in(pool: PgP
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
 async fn emptying_the_trash_deletes_what_is_in_it_and_nothing_else(pool: PgPool) {
     let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
-    seed(&pool, "alice").await;
+    seed_without_sessions(&app, &pool, &alice).await;
     let knife = item(&pool, &alice, "Classic 91").await;
     let tool = item(&pool, &alice, "Werkzeug 12").await;
     // Both boxes of one purchase: the purchase goes with them.
@@ -328,7 +348,7 @@ async fn emptying_the_trash_deletes_what_is_in_it_and_nothing_else(pool: PgPool)
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
 async fn another_inventory_neither_sees_nor_deletes_the_trash(pool: PgPool) {
     let TwoUsers { app, alice, bob } = two_users(pool.clone()).await;
-    seed(&pool, "alice").await;
+    seed_without_sessions(&app, &pool, &alice).await;
     let knife = item(&pool, &alice, "Classic 91").await;
     let used = ammo_box(&pool, &alice, ".308 Winchester", 1).await;
     send(&app, &alice, Method::DELETE, &format!("/items/{knife}"))

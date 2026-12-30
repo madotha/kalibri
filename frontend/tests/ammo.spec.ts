@@ -111,7 +111,8 @@ test('ammunition: buy ten boxes, count the stock, book out', async ({ page, guar
 		await checkPage(page);
 		await button('Speichern').click();
 		await expect(page.getByRole('status').filter({ hasText: 'Gespeichert' })).toBeVisible();
-		await page.goto('/ammo');
+		// "Zurück" leads to where the list was opened from.
+		await link('Zurück').click();
 		await expect(page.getByText('Wenig Bestand · unter 600')).toBeVisible();
 		await checkPage(page);
 	});

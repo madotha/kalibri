@@ -3,7 +3,8 @@ import { base32Decode, codeAt, nowStep } from './otp.ts';
 
 // The overview on the start page, on a phone (M1.14): the open tasks (the backup key still on the server, an accessory
 // on no weapon, a box without a price), the stock per calibre, the counts per kind and the values; discreet mode hides
-// the counts and the money; the task leads to the free accessories. Needs a database that was just created; the first
+// the counts and the money; the last sessions with their cost, and the task for unallocated rounds that leads to the
+// session's edit page (M2.8); the task leads to the free accessories. Needs a database that was just created; the first
 // run and the data go through the API. The numbers, their rules and the access of another account are tested on the
 // API (tests/server/overview.rs).
 
@@ -103,6 +104,60 @@ test('overview: tasks, stock, values, discreet mode', async ({ page }) => {
 		await checkPage(page);
 		await button('Diskretmodus').click();
 		await expect(values.getByText('CHF 553.50')).toBeVisible();
+	});
+
+	const recent = page.getByRole('region', { name: 'Letzte Schiessen', exact: true });
+
+	await test.step('the last sessions, their cost and the rounds left open', async () => {
+		await expect(recent.getByText('Noch kein Schiessen erfasst.')).toBeVisible();
+		const products = await call<{ id: string; name: string }[]>(page, 'GET', '/api/v1/ammo/types');
+		const nine = products.find((p) => p.name === 'FMJ')?.id;
+		const place = await call<{ id: string }>(page, 'POST', '/api/v1/lists/places', {
+			name: 'Demo Schiessstand'
+		});
+		const shoot = (date: string, shots: number) =>
+			call(page, 'POST', '/api/v1/range-sessions', {
+				date,
+				place_id: place.id,
+				lines: [{ ammo_type_id: nine, shots }]
+			});
+		await shoot('2026-03-01', 20);
+		await shoot('2026-03-08', 90);
+
+		await page.reload();
+		// The second session found 80 rounds: the cost of those, 10 stay open.
+		await expect(
+			recent.getByRole('link', {
+				name: '08.03.2026 · Demo Schiessstand 90 Schuss · CHF 22.80 (unvollständig)'
+			})
+		).toBeVisible();
+		await expect(
+			recent.getByRole('link', { name: '01.03.2026 · Demo Schiessstand 20 Schuss · CHF 5.70' })
+		).toBeVisible();
+		await checkPage(page);
+
+		await button('Diskretmodus').click();
+		await expect(page.getByText(/CHF/)).toHaveCount(0);
+		await expect(recent.getByRole('link').first()).toContainText('••• Schuss');
+		await expect(link('08.03.2026 · Demo Schiessstand: Schüsse nicht zugeordnet')).toBeVisible();
+		await button('Diskretmodus').click();
+
+		await link('08.03.2026 · Demo Schiessstand: 10 Schuss nicht zugeordnet').click();
+		await expect(heading('Schiessen bearbeiten')).toBeVisible();
+		await page.goto('/');
+	});
+
+	await test.step('a session started and not saved is a task', async () => {
+		const draft = link('Ein angefangenes Schiessen ist noch nicht gespeichert');
+		await expect(draft).toHaveCount(0);
+		await page.goto('/sessions/new');
+		await page.getByLabel('Bemerkung (optional)', { exact: true }).fill('Demo');
+		await page.goto('/');
+		await draft.click();
+		await button('Entwurf verwerfen').click();
+		await page.goto('/');
+		await expect(tasks).toBeVisible();
+		await expect(draft).toHaveCount(0);
 	});
 
 	await test.step('the task leads to the free accessories', async () => {

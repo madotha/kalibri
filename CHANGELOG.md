@@ -10,8 +10,19 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ## [Unreleased]
 
+Shooting (milestone M2): places and facilities, sessions that book their rounds out of the numbered boxes, a form
+for the phone and a table for the computer, round counts and usage per weapon, low stock, defective rounds, import and
+export of past sessions, and an overview with the last sessions, their cost and the rounds still to allocate.
+
 ### Added
 
+- The overview shows the last five sessions with date, place, shots, defective rounds and cost ("unvollständig" when
+  a box has no price or rounds are unallocated), and an open task for every session with rounds that no box could
+  give, leading to its edit page, and for a new session that was started on this device and not saved. Discreet mode
+  hides counts and money there too. In the API: `recent_sessions` and `unallocated_sessions` among the tasks of
+  `GET /api/v1/overview`, and `to_complete` as a filter of `GET /api/v1/items`.
+- Wiki page on shooting sessions: phone and computer (with the table's keys), defective rounds, too little stock,
+  drafts, the trash.
 - Import of the shooting history (start page → Import, the sheet "Schiessen (Verbrauch)", e.g. "Waffen
   Verbrauch"): the rows of one date, place and facility become one session. A new step "Waffen und Munition" asks
   for each weapon of the sheet whether it is one of yours (found by own label, serial number or maker and model),
@@ -68,6 +79,10 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Changed
 
+- The demo data brings a few invented sessions, booked from its boxes; an inventory with a session is not empty
+  for it.
+- The overview task "zu ergänzen" leads to just those items, and "Zurück" on the lists page returns to the stock view
+  when it was opened from "Mindestbestand".
 - A box that a session took rounds from can no longer be put in the trash; correct it with a booking instead. A
   weapon named by a session stays in the trash and keeps its kind.
 

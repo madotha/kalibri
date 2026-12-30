@@ -89,9 +89,10 @@ Commands
   demo-seed <user>
       Fills the inventory of <user> with invented demo data (items with
       accessories, a borrowed and a sold weapon, ammunition with numbered
-      boxes and movements; every serial number starts with DEMO-), to try the
-      app or take screenshots. Refuses an inventory that holds anything
-      already (items, ammunition, purchases or an import, also in the trash).
+      boxes and movements, shooting sessions; every serial number starts with
+      DEMO-), to try the app or take screenshots. Refuses an inventory that
+      holds anything already (items, ammunition, purchases, sessions or an
+      import, also in the trash).
   help
       Shows this text.
 
@@ -833,11 +834,12 @@ fn print_seeded(out: &mut impl Write, user: &str, seeded: crate::demo::Seeded) {
     let _ = writeln!(
         out,
         "Filled the inventory of {user:?} with demo data: {} item(s), {} product(s), {} box(es), \
-         {} movement(s). Every value is invented; serial numbers start with {}.",
+         {} movement(s), {} session(s). Every value is invented; serial numbers start with {}.",
         seeded.items,
         seeded.products,
         seeded.boxes,
         seeded.movements,
+        seeded.sessions,
         crate::demo::SERIAL_PREFIX,
     );
 }

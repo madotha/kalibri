@@ -10,5 +10,6 @@
 **Using it**
 
 - [First steps](First-steps.md)
+- [Shooting sessions](Sessions.md)
 - [Import](Import.md)
 - [Phone](Phone.md)

@@ -502,6 +502,42 @@ const BODY_ERRORS: &str = "`lines`: `required`, `too_long` (more than 200); `lin
     (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or \
     twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`";
 
+/// Writes a checked new session and books it: the one way a session is made.
+async fn insert(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    client_id: Option<Uuid>,
+    mut fields: Fields,
+) -> Result<Uuid, ApiError> {
+    let resolved = resolve(&mut *tx, scope, &mut fields, &[]).await?;
+    let id = sqlx::query_scalar!(
+        "INSERT INTO range_sessions (inventory_id, date, place_id, facility_id, note, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        scope.get(),
+        fields.date,
+        fields.place_id,
+        fields.facility_id,
+        fields.note,
+        client_id,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    write_lines(&mut *tx, scope, id, &fields, &resolved, &[], false).await?;
+    db::range_sessions::rebook(tx, scope, id, fields.date, &[]).await?;
+    Ok(id)
+}
+
+/// A new session from inside the app (the demo seed), checked and booked as `POST` does it.
+/// The caller holds the inventory's row.
+pub(crate) async fn add(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    input: SessionInput,
+) -> Result<Uuid, ApiError> {
+    let fields = Fields::new(input)?;
+    insert(tx, scope, None, fields).await
+}
+
 /// `GET /range-sessions`: the sessions, newest first.
 #[utoipa::path(
     get,
@@ -548,7 +584,7 @@ pub async fn create(
     if input.version.is_some() {
         return Err(ApiError::field("version", "invalid"));
     }
-    let mut fields = Fields::new(input)?;
+    let fields = Fields::new(input)?;
     if let Some(index) = fields.lines.iter().position(|l| l.id.is_some()) {
         return Err(ApiError::field(&format!("lines[{index}].id"), "invalid"));
     }
@@ -568,21 +604,7 @@ pub async fn create(
             return Ok((StatusCode::OK, Json(session)));
         }
     }
-    let resolved = resolve(&mut tx, scope, &mut fields, &[]).await?;
-    let id = sqlx::query_scalar!(
-        "INSERT INTO range_sessions (inventory_id, date, place_id, facility_id, note, client_id)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-        scope.get(),
-        fields.date,
-        fields.place_id,
-        fields.facility_id,
-        fields.note,
-        client_id,
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    write_lines(&mut tx, scope, id, &fields, &resolved, &[], false).await?;
-    db::range_sessions::rebook(&mut tx, scope, id, fields.date, &[]).await?;
+    let id = insert(&mut tx, scope, client_id, fields).await?;
     let session = reload(&mut tx, scope, id, Some(false)).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(session)))

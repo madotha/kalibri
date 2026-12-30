@@ -588,6 +588,22 @@ async fn unknown_weapons_are_created_mapped_or_kept_and_the_stock_is_unchanged(p
         .await
         .json;
     assert_eq!(overview["tasks"]["items_to_complete"], 2);
+    // The task leads to them: the list narrowed to "zu ergänzen", of this inventory only.
+    let narrowed = |token: String| {
+        let app = app.clone();
+        async move {
+            request(Method::GET, "/api/v1/items?status=all&to_complete=true")
+                .token(&token)
+                .send(&app)
+                .await
+                .json["items"]
+                .as_array()
+                .unwrap()
+                .len()
+        }
+    };
+    assert_eq!(narrowed(alice.token.clone()).await, 2);
+    assert_eq!(narrowed(bob.token.clone()).await, 0);
     let neu: String = sqlx::query_scalar(
         "SELECT id::text FROM items WHERE model = 'Demo Neu' AND inventory_id = $1",
     )

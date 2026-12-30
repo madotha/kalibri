@@ -219,6 +219,8 @@ pub struct ItemFilter {
     /// `true`: only accessories that are not assigned to a weapon (with `status` left out,
     /// the open task "Zubehör zuordnen").
     pub unassigned: Option<bool>,
+    /// `true`: only items "zu ergänzen" (made by an import of usage rows, not saved since).
+    pub to_complete: Option<bool>,
 }
 
 /// Which rows [`select`] reads.
@@ -436,6 +438,7 @@ pub async fn select(
              AND ($10::text IS NULL OR i.ownership = $10)
              AND (NOT $11 OR (c.kind = 'accessory' AND mo.host_item_id IS NULL))
              AND ($12::uuid IS NULL OR mo.host_item_id = $12)
+             AND (NOT $13 OR i.to_complete)
            ORDER BY CASE WHEN $3 THEN i.deleted_at END DESC,
                     lower(coalesce(m.name, '')), lower(i.model), i.id"#,
         scope.get(),
@@ -450,6 +453,7 @@ pub async fn select(
         filter.and_then(|f| f.ownership) as Option<Ownership>,
         filter.and_then(|f| f.unassigned).unwrap_or(false),
         selection.host,
+        filter.and_then(|f| f.to_complete).unwrap_or(false),
     )
     .fetch_all(executor)
     .await?;

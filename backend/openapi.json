@@ -3539,6 +3539,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "to_complete",
+            "in": "query",
+            "description": "`true`: only items \"zu ergänzen\" (made by an import of usage rows, not saved since).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6502,7 +6511,7 @@
         "operationId": "get_overview",
         "responses": {
           "200": {
-            "description": "Counts, values, stock per calibre, open tasks and the trash of the inventory; no class A value, no item names",
+            "description": "Counts, values, stock per calibre, the last sessions, open tasks and the trash of the inventory; no class A value, no item or place names",
             "content": {
               "application/json": {
                 "schema": {
@@ -11367,12 +11376,50 @@
           }
         }
       },
+      "OpenSession": {
+        "type": "object",
+        "description": "A session with rounds that no box could give (\"nicht zugeordnet\").",
+        "required": [
+          "id",
+          "date",
+          "unallocated"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "unallocated": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Overview": {
         "type": "object",
         "required": [
           "items",
           "ammo",
           "value_rappen",
+          "recent_sessions",
           "tasks",
           "trash"
         ],
@@ -11382,6 +11429,13 @@
           },
           "items": {
             "$ref": "#/components/schemas/ItemsOverview"
+          },
+          "recent_sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecentSession"
+            },
+            "description": "The last five sessions, newest first."
           },
           "tasks": {
             "$ref": "#/components/schemas/Tasks"
@@ -12022,6 +12076,63 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "RecentSession": {
+        "type": "object",
+        "description": "One of the last sessions.",
+        "required": [
+          "id",
+          "date",
+          "shots",
+          "defective",
+          "cost_incomplete"
+        ],
+        "properties": {
+          "cost_incomplete": {
+            "type": "boolean",
+            "description": "Some rounds are not in `cost_rappen`: a box without a price, or unallocated rounds."
+          },
+          "cost_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the rounds taken from boxes with a price cost, as on the session's page; `null`:\nit took from no box (imported, or foreign ammunition only)."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "defective": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Defective rounds of all lines (not among the shots)."
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots of all lines."
           }
         }
       },
@@ -13131,6 +13242,7 @@
           "items_to_complete",
           "boxes_without_price",
           "low_stock_calibres",
+          "unallocated_sessions",
           "data_key_available"
         ],
         "properties": {
@@ -13152,6 +13264,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Calibres with fewer rounds than their threshold."
+          },
+          "unallocated_sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenSession"
+            },
+            "description": "The sessions with unallocated rounds, newest first."
           },
           "unassigned_accessories": {
             "type": "integer",

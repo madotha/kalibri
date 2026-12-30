@@ -3,7 +3,9 @@
 //! calibre with its value and low-stock marks, the open tasks, and what is in the trash.
 //!
 //! - [`CurrentInventory`] only; every number is of the session's inventory.
-//! - No class A value, and no name of an item: counts and sums. Values follow the rules of the
+//! - The last sessions (M2.8) cost what their own page shows: each is read through
+//!   [`db::range_sessions::detail`], so there is one cost rule (by place in the box's ledger).
+//! - No class A value, and no name of an item or place: counts, sums and IDs. Values follow the rules of the
 //!   item totals (own, active items with a paid price) and of the stock (`calc::cost_of_rounds`
 //!   from 0 per box with a price). Like every API answer it is `no-store`; the service worker
 //!   never keeps it (`frontend/src/lib/pwa/cache-rules.ts`).
@@ -11,14 +13,18 @@
 //!   price, calibres below their threshold, and a closed data key. Tasks of the instance (the
 //!   recovery kit, the backup key on the server) are an admin's, from `GET
 //!   /admin/recovery-kit`. Items "zu ergänzen" (weapons an import of usage rows created, M2.7)
-//!   are counted; unallocated rounds, open drafts and open settlements come with M2.8 and M3.
+//!   are counted; every session with rounds that no box could give is listed (M2.8). Open
+//!   settlements come with M3.
 
 use axum::{Json, extract::State};
 use serde::Serialize;
+use sqlx::PgConnection;
+use time::Date;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::{
-    access::CurrentInventory,
+    access::{CurrentInventory, InventoryId},
     api::{
         ammo::{CalibreStock, stock_of},
         items::{ItemTotals, totals},
@@ -26,8 +32,9 @@ use crate::{
     },
     db::{
         self,
-        items::{ItemFilter, ItemStatus, Ownership, Selection, StatusFilter},
+        items::{ItemFilter, ItemStatus, Ownership, Selection, StatusFilter, iso_date},
         lists::ItemKind,
+        range_sessions::SessionSummary,
     },
     error::{ApiError, ProblemDoc},
     web::AppState,
@@ -64,6 +71,38 @@ pub struct AmmoOverview {
     pub calibres: Vec<CalibreStock>,
 }
 
+/// One of the last sessions.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RecentSession {
+    pub id: Uuid,
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub date: Date,
+    pub place_id: Option<Uuid>,
+    pub facility_id: Option<Uuid>,
+    /// Shots of all lines.
+    pub shots: i64,
+    /// Defective rounds of all lines (not among the shots).
+    pub defective: i64,
+    /// What the rounds taken from boxes with a price cost, as on the session's page; `null`:
+    /// it took from no box (imported, or foreign ammunition only).
+    pub cost_rappen: Option<i64>,
+    /// Some rounds are not in `cost_rappen`: a box without a price, or unallocated rounds.
+    pub cost_incomplete: bool,
+}
+
+/// A session with rounds that no box could give ("nicht zugeordnet").
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OpenSession {
+    pub id: Uuid,
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub date: Date,
+    pub place_id: Option<Uuid>,
+    pub facility_id: Option<Uuid>,
+    pub unallocated: i64,
+}
+
 /// The open tasks of the inventory.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Tasks {
@@ -75,6 +114,8 @@ pub struct Tasks {
     pub boxes_without_price: i64,
     /// Calibres with fewer rounds than their threshold.
     pub low_stock_calibres: i64,
+    /// The sessions with unallocated rounds, newest first.
+    pub unallocated_sessions: Vec<OpenSession>,
     /// `false`: the server's key file does not open the data key (after a restore without it);
     /// the sensitive fields cannot be read or written until an admin runs `kalibri admin
     /// recover-data-key`.
@@ -95,6 +136,8 @@ pub struct Overview {
     pub ammo: AmmoOverview,
     /// Paid prices of the own, active items plus the value of the ammunition.
     pub value_rappen: i64,
+    /// The last five sessions, newest first.
+    pub recent_sessions: Vec<RecentSession>,
     pub tasks: Tasks,
     pub trash: TrashCount,
 }
@@ -111,6 +154,36 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
+/// How many of the last sessions the start page shows.
+const RECENT: usize = 5;
+
+async fn recent(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    sessions: &[SessionSummary],
+) -> Result<Vec<RecentSession>, ApiError> {
+    let mut recent = Vec::with_capacity(RECENT);
+    for summary in sessions.iter().take(RECENT) {
+        let Some(session) =
+            db::range_sessions::detail(&mut *conn, scope, summary.id, Some(false)).await?
+        else {
+            continue;
+        };
+        let from_boxes = session.lines.iter().any(|line| !line.boxes.is_empty());
+        recent.push(RecentSession {
+            id: session.id,
+            date: session.date,
+            place_id: session.place_id,
+            facility_id: session.facility_id,
+            shots: session.shots,
+            defective: session.defective,
+            cost_rappen: from_boxes.then_some(session.cost_rappen),
+            cost_incomplete: session.lines_without_price > 0 || session.unallocated > 0,
+        });
+    }
+    Ok(recent)
+}
+
 /// `GET /overview`: the start page's numbers.
 #[utoipa::path(
     get,
@@ -118,7 +191,7 @@ fn count(n: usize) -> i64 {
     operation_id = "get_overview",
     tag = "inventory",
     responses(
-        (status = 200, description = "Counts, values, stock per calibre, open tasks and the trash of the inventory; no class A value, no item names", body = Overview),
+        (status = 200, description = "Counts, values, stock per calibre, the last sessions, open tasks and the trash of the inventory; no class A value, no item or place names", body = Overview),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
@@ -140,7 +213,20 @@ pub async fn get(
     let unassigned_accessories = db::mounts::unassigned_count(&mut *tx, scope).await?;
     let stock = stock_of(&mut tx, scope).await?;
     let trash = db::trash::counts(&mut tx, scope).await?;
+    let sessions = db::range_sessions::summaries(&mut *tx, scope, false, None).await?;
+    let recent_sessions = recent(&mut tx, scope, &sessions).await?;
     tx.commit().await?;
+    let unallocated_sessions = sessions
+        .iter()
+        .filter(|session| session.unallocated > 0)
+        .map(|session| OpenSession {
+            id: session.id,
+            date: session.date,
+            place_id: session.place_id,
+            facility_id: session.facility_id,
+            unallocated: session.unallocated,
+        })
+        .collect();
 
     let own_active = |kind: ItemKind| {
         items
@@ -172,6 +258,7 @@ pub async fn get(
         items_to_complete: count(items.iter().filter(|item| item.to_complete).count()),
         boxes_without_price: calibres.iter().map(|c| c.boxes_without_price).sum(),
         low_stock_calibres: count(calibres.iter().filter(|c| c.low).count()),
+        unallocated_sessions,
         data_key_available: data_key_available(&state).await?,
     };
     Ok(Json(Overview {
@@ -183,6 +270,7 @@ pub async fn get(
             calibres,
         },
         value_rappen,
+        recent_sessions,
         tasks,
         trash: TrashCount {
             items: trash.items,

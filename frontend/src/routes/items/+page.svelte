@@ -48,6 +48,9 @@
 	/** The open task "Zubehör zuordnen": only the accessories on no weapon (also from the overview's link). */
 	let unassigned = $state(page.url.searchParams.get('unassigned') === 'true');
 
+	/** The open task "zu ergänzen" (the overview's link): only the items an import made and nobody saved since. */
+	let toComplete = $state(page.url.searchParams.get('to_complete') === 'true');
+
 	/** The serial search: typed in memory only; its result narrows the list to these items. */
 	let serial = $state('');
 	let serialMatches = $state<string[] | null>(null);
@@ -62,8 +65,9 @@
 		category_id: categoryId,
 		subcategory_id: subcategoryId,
 		calibre_id: calibreId,
-		status,
-		unassigned
+		status: toComplete ? 'all' : status,
+		unassigned,
+		to_complete: toComplete
 	});
 
 	async function failed(caught: unknown) {
@@ -169,6 +173,7 @@
 		categoryId = subcategoryId = calibreId = '';
 		status = 'active';
 		serialMatches = null;
+		toComplete = false;
 		unassigned = true;
 	}
 	/** What a weapon's row adds when the list is sorted by use. */
@@ -209,6 +214,15 @@
 		<div class="notice" role="status">
 			<p>{notice}</p>
 			{#if undoId}<Button variant="tinted" onclick={undoDelete}>{m.items_undo()}</Button>{/if}
+		</div>
+	{/if}
+
+	{#if toComplete}
+		<div class="task">
+			<p>{m.items_to_complete_only()}</p>
+			<Button variant="tinted" onclick={() => (toComplete = false)}>
+				{m.accessories_task_clear()}
+			</Button>
 		</div>
 	{/if}
 

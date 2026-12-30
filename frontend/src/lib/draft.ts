@@ -66,6 +66,15 @@ export function readDraft<Values extends DraftValues>(
 	}
 }
 
+/** Whether something typed into this form is kept and not saved yet. */
+export function hasDraft(user: string, form: string): boolean {
+	try {
+		return (store()?.getItem(keyOf(user, form)) ?? null) !== null;
+	} catch {
+		return false;
+	}
+}
+
 /** Keeps the form's text fields; false when the device does not store them. */
 export function writeDraft(user: string, form: string, values: Record<string, unknown>): boolean {
 	try {

@@ -7,10 +7,11 @@
 //! items with their calibres and class A values sealed with the data key, accessories assigned
 //! to weapons and one left free (the open task "Zubehör zuordnen"), a borrowed weapon, a sold
 //! one, and ammunition bought in purchases of numbered boxes with movements through the one
-//! booking path ([`db::ammo::book`]), one product without a price.
+//! booking path ([`db::ammo::book`]), one product without a price, and a few shooting sessions
+//! saved as the app saves them ([`range_sessions::add`]).
 //!
-//! It refuses an inventory that holds anything of its own (items, products, purchases or an
-//! import, also in the trash): the seed never mixes with real data. All of it is one
+//! It refuses an inventory that holds anything of its own (items, products, purchases,
+//! sessions or an import, also in the trash): the seed never mixes with real data. All of it is one
 //! transaction.
 
 use std::collections::HashMap;
@@ -22,6 +23,7 @@ use uuid::Uuid;
 
 use crate::{
     access::InventoryId,
+    api::range_sessions::{self, LineInput, SessionInput},
     auth::username,
     db::{
         self,
@@ -39,8 +41,8 @@ pub enum Error {
     #[error("there is no user {0:?}")]
     UnknownUser(String),
     #[error(
-        "the inventory of {0:?} is not empty (items, ammunition, purchases or an import, also \
-         in the trash): the demo seed only fills an empty one"
+        "the inventory of {0:?} is not empty (items, ammunition, purchases, sessions or an import, \
+         also in the trash): the demo seed only fills an empty one"
     )]
     NotEmpty(String),
     #[error("database: {}", db::error_for_log(.0))]
@@ -67,6 +69,7 @@ pub struct Seeded {
     pub products: usize,
     pub boxes: usize,
     pub movements: usize,
+    pub sessions: usize,
 }
 
 /// Where an item's category comes from: the first category of this kind, and the subcategory
@@ -288,6 +291,82 @@ const PRODUCTS: &[ProductSeed] = &[
     },
 ];
 
+/// A line of a session: weapon (by model; else a foreign one), ammunition (by the product's
+/// name; else foreign), shots and defective rounds.
+struct LineSeed {
+    weapon: Result<&'static str, &'static str>,
+    ammo: Result<&'static str, &'static str>,
+    shots: i32,
+    defective: i32,
+}
+
+const fn line(weapon: &'static str, ammo: &'static str, shots: i32) -> LineSeed {
+    LineSeed {
+        weapon: Ok(weapon),
+        ammo: Ok(ammo),
+        shots,
+        defective: 0,
+    }
+}
+
+/// A session: date, place and facility (from [`PLACES`]), lines.
+type SessionSeed = (Date, &'static str, &'static str, &'static [LineSeed]);
+
+const SESSIONS: &[SessionSeed] = &[
+    (
+        date!(2025 - 04 - 12),
+        "Schiessanlage Muster",
+        "Halle 25 m",
+        &[line("MP9 Sport", "FMJ 124gr", 50)],
+    ),
+    (
+        date!(2025 - 06 - 21),
+        "Schiessanlage Muster",
+        "300 m",
+        &[LineSeed {
+            defective: 1,
+            ..line("MR308 Match", "Match 168gr", 30)
+        }],
+    ),
+    (
+        date!(2025 - 08 - 09),
+        "Schiessanlage Muster",
+        "Halle 25 m",
+        &[
+            line("MP9 Sport", "FMJ 124gr", 80),
+            line("MK22 Trainer", "Standard 40gr", 100),
+        ],
+    ),
+    (
+        date!(2025 - 10 - 18),
+        "Schiessanlage Muster",
+        "300 m",
+        &[LineSeed {
+            weapon: Ok("MR75 Vereinsgewehr"),
+            ammo: Err("Beispiel Vereinsmunition"),
+            shots: 20,
+            defective: 0,
+        }],
+    ),
+    (
+        date!(2025 - 11 - 15),
+        "Jagdstand Beispiel",
+        "Tontaubenstand",
+        &[LineSeed {
+            weapon: Err("Demo Flinte vom Stand"),
+            ammo: Err("Beispiel Schrot 24 g"),
+            shots: 25,
+            defective: 0,
+        }],
+    ),
+    (
+        date!(2026 - 03 - 07),
+        "Schiessanlage Muster",
+        "Halle 25 m",
+        &[line("MP9 Sport", "FMJ 124gr", 60)],
+    ),
+];
+
 /// The threshold set on a calibre that has none, so the overview shows a low-stock mark.
 const LOW_STOCK: (&str, i32) = ("7.5x55 Swiss", 200);
 
@@ -324,6 +403,7 @@ pub async fn seed(pool: &PgPool, keys: &FieldKeys, typed_user: &str) -> Result<S
         r#"SELECT EXISTS (SELECT 1 FROM items WHERE inventory_id = $1)
                OR EXISTS (SELECT 1 FROM ammo_types WHERE inventory_id = $1)
                OR EXISTS (SELECT 1 FROM purchases WHERE inventory_id = $1)
+               OR EXISTS (SELECT 1 FROM range_sessions WHERE inventory_id = $1)
                OR EXISTS (SELECT 1 FROM import_batches WHERE inventory_id = $1) AS "filled!""#,
         scope.get(),
     )
@@ -337,6 +417,7 @@ pub async fn seed(pool: &PgPool, keys: &FieldKeys, typed_user: &str) -> Result<S
     write_items(&mut tx, scope, keys, &mut lists, &mut seeded).await?;
     write_ammo(&mut tx, scope, &mut lists, &mut seeded).await?;
     write_places(&mut tx, scope).await?;
+    write_sessions(&mut tx, scope, &mut seeded).await?;
     let calibre = lists.calibre(&mut tx, scope, LOW_STOCK.0).await?;
     sqlx::query!(
         "UPDATE calibres SET low_stock_rounds = $3, version = version + 1, updated_at = now()
@@ -569,6 +650,81 @@ async fn write_places(tx: &mut PgConnection, scope: InventoryId) -> Result<(), E
             .execute(&mut *tx)
             .await?;
         }
+    }
+    Ok(())
+}
+
+/// The sessions, saved like those of the form: their rounds leave the boxes.
+async fn write_sessions(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    seeded: &mut Seeded,
+) -> Result<(), Error> {
+    for &(date, place, facility, lines) in SESSIONS {
+        let facility_id = sqlx::query_scalar!(
+            "SELECT f.id FROM facilities f JOIN places p ON p.id = f.place_id
+             WHERE f.inventory_id = $1 AND p.name_key = $2 AND f.name_key = $3",
+            scope.get(),
+            name_key(place),
+            name_key(facility),
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let mut inputs = Vec::with_capacity(lines.len());
+        for seed in lines {
+            let item_id = match seed.weapon {
+                Ok(model) => Some(
+                    sqlx::query_scalar!(
+                        "SELECT id FROM items WHERE inventory_id = $1 AND model = $2",
+                        scope.get(),
+                        model,
+                    )
+                    .fetch_one(&mut *tx)
+                    .await?,
+                ),
+                Err(_) => None,
+            };
+            let ammo_type_id = match seed.ammo {
+                Ok(name) => Some(
+                    sqlx::query_scalar!(
+                        "SELECT id FROM ammo_types WHERE inventory_id = $1 AND name = $2",
+                        scope.get(),
+                        name,
+                    )
+                    .fetch_one(&mut *tx)
+                    .await?,
+                ),
+                Err(_) => None,
+            };
+            inputs.push(LineInput {
+                id: None,
+                item_id,
+                foreign_weapon: seed.weapon.err().map(str::to_owned),
+                ammo_type_id,
+                foreign_ammo: seed.ammo.err().map(str::to_owned),
+                foreign_calibre_id: None,
+                shots: seed.shots,
+                defective: seed.defective,
+                defect_cause: (seed.defective > 0).then(|| "Zündversager".to_owned()),
+                consumed: None,
+                approximate: false,
+                boxes: None,
+                note: None,
+            });
+        }
+        let input = SessionInput {
+            client_id: None,
+            date: Some(date),
+            place_id: None,
+            facility_id: Some(facility_id),
+            note: None,
+            lines: inputs,
+            version: None,
+        };
+        range_sessions::add(tx, scope, input)
+            .await
+            .map_err(|error| Error::Data(format!("session of {date}: {error:?}")))?;
+        seeded.sessions += 1;
     }
     Ok(())
 }
@@ -813,6 +969,22 @@ mod tests {
                 assert!(labels.insert(label.to_lowercase()), "{label}");
             }
             assert!(item.borrowed_from.is_none() || item.paid_rappen.is_none());
+        }
+    }
+
+    #[test]
+    fn the_sessions_name_seeded_weapons_products_and_places() {
+        for &(_, place, facility, lines) in SESSIONS {
+            assert!(PLACES.iter().any(|(name, facilities)| *name == place
+                && facilities.iter().any(|(f, _)| *f == facility)));
+            for seed in lines {
+                if let Ok(model) = seed.weapon {
+                    assert!(ITEMS.iter().any(|i| i.model == model), "{model}");
+                }
+                if let Ok(name) = seed.ammo {
+                    assert!(PRODUCTS.iter().any(|p| p.name == name), "{name}");
+                }
+            }
         }
     }
 

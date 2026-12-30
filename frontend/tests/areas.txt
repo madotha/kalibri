@@ -33,7 +33,7 @@ when backend/crates/calc/* backend/crates/kalibri/tests/* : none
 # The installed app's own files (pwa runs anyway).
 when frontend/static/* frontend/scripts/* : none
 # The drafts: every form that keeps one.
-when frontend/src/lib/draft* : first-run pages lists items mounts ammo import sessions session-table
+when frontend/src/lib/draft* : first-run pages lists items mounts ammo import sessions session-table overview
 # The items: their pages, the masked values, discreet mode and their routes.
 when frontend/src/routes/items/* frontend/src/lib/items/* frontend/src/lib/discreet* frontend/src/lib/ui/DiscreetSwitch.svelte : items mounts overview sessions
 when backend/crates/kalibri/src/api/items.rs backend/crates/kalibri/src/db/items.rs backend/crates/kalibri/src/db/usage.rs : items mounts sessions
@@ -46,7 +46,7 @@ when frontend/src/routes/lists/* frontend/src/lib/lists/* frontend/src/lib/ui/Pi
 when backend/crates/kalibri/src/lists/* backend/crates/kalibri/src/api/lists.rs backend/crates/kalibri/src/db/lists.rs : lists items
 # Shooting sessions: their pages, the allocation they preview and their routes.
 when frontend/src/routes/sessions/* frontend/src/lib/sessions/* frontend/src/lib/calc/allocation* frontend/src/lib/ui/EditableTable.svelte frontend/src/lib/ui/grid.ts frontend/src/lib/ui/DateInput.svelte : sessions session-table
-when backend/crates/kalibri/src/api/range_sessions.rs backend/crates/kalibri/src/db/range_sessions.rs : sessions session-table trash
+when backend/crates/kalibri/src/api/range_sessions.rs backend/crates/kalibri/src/db/range_sessions.rs : sessions session-table trash overview
 # The export: its page, the download in the client and its routes.
 when frontend/src/routes/export/* backend/crates/kalibri/src/api/export.rs backend/crates/kalibri/src/db/export.rs backend/crates/kalibri/src/export/* : export
 # The import: its pages, the fixtures it uploads and its routes.
