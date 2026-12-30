@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id, t.id AS \"twin?\" FROM facilities f\n         LEFT JOIN facilities t ON t.place_id = $2 AND t.name_key = f.name_key\n         WHERE f.place_id = $1 AND f.inventory_id = $3\n         ORDER BY f.name_key, f.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "facilities",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "twin?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "facilities",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "db95bd4cc4b471bad6846e9ebdaa4cc49ea8d6559078cf64d2ca4c4c396cd787"
+}

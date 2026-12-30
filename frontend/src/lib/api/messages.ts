@@ -240,6 +240,8 @@ export function fieldMessage(field: string, code: string): string {
 		case 'name:invalid':
 		case 'aliases:invalid':
 			return m.field_list_name_invalid();
+		case 'rate_rappen:invalid':
+			return m.field_money_invalid();
 		case 'url:too_long':
 			return m.field_text_too_long();
 		case 'aliases:too_long':

@@ -1298,6 +1298,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lists/facilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lists/facilities`. */
+        post: operations["create_facility"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/facilities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** `PUT /lists/facilities/{id}`: rename, rate, remark, hide. */
+        put: operations["update_facility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lists/manufacturers": {
         parameters: {
             query?: never;
@@ -1325,6 +1359,40 @@ export interface paths {
         get?: never;
         /** `PUT /lists/manufacturers/{id}`: rename, hide. */
         put: operations["update_manufacturer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /lists/places`. */
+        post: operations["create_place"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lists/places/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** `PUT /lists/places/{id}`: rename, remark, hide. */
+        put: operations["update_place"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2564,6 +2632,23 @@ export interface components {
             /** Format: uuid */
             vendor_id?: string | null;
         };
+        /** @description The Anlage inside a place. */
+        Facility: {
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            note?: string | null;
+            /** Format: uuid */
+            place_id: string;
+            /**
+             * Format: int64
+             * @description Rent per hour in whole Rappen; pre-fills the range rent of an event.
+             */
+            rate_rappen?: number | null;
+            /** Format: int32 */
+            version: number;
+        };
         /**
          * @description A field a column can be mapped to. A column mapped to nothing is skipped. The same field
          *     means the same thing in every kind: for a box, `manufacturer` is its brand (Marke),
@@ -3008,7 +3093,7 @@ export interface components {
          * @description Which list a delete or a merge is about.
          * @enum {string}
          */
-        ListName: "categories" | "subcategories" | "manufacturers" | "vendors" | "calibres";
+        ListName: "categories" | "subcategories" | "manufacturers" | "vendors" | "calibres" | "places" | "facilities";
         /** @description A value of a list named by rows to import, and what the commit does with it. */
         ListValue: {
             action: components["schemas"]["ListAction"];
@@ -3034,7 +3119,9 @@ export interface components {
             calibres: components["schemas"]["Calibre"][];
             /** @description Items first, then ammunition, each in its order. */
             categories: components["schemas"]["Category"][];
+            facilities: components["schemas"]["Facility"][];
             manufacturers: components["schemas"]["Manufacturer"][];
+            places: components["schemas"]["Place"][];
             subcategories: components["schemas"]["Subcategory"][];
             vendors: components["schemas"]["Vendor"][];
         };
@@ -3169,6 +3256,17 @@ export interface components {
             /** @description Fixed once made. */
             scope: components["schemas"]["CategoryScope"];
         };
+        NewFacility: {
+            name: string;
+            note?: string | null;
+            /** Format: uuid */
+            place_id: string;
+            /**
+             * Format: int64
+             * @description Rent per hour in whole Rappen.
+             */
+            rate_rappen?: number | null;
+        };
         NewManufacturer: {
             name: string;
         };
@@ -3181,6 +3279,10 @@ export interface components {
              * @description From when; the purchase date if not named, else today.
              */
             on?: string | null;
+        };
+        NewPlace: {
+            name: string;
+            note?: string | null;
         };
         NewSubcategory: {
             /** Format: uuid */
@@ -3228,6 +3330,16 @@ export interface components {
          * @enum {string}
          */
         PasswordLoginMode: "all" | "break_glass";
+        /** @description The Ort where sessions happen. */
+        Place: {
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            note?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
         /** @description The choices of the wizard, the same for the preview and the commit. */
         PlanRequest: {
             /**
@@ -3836,6 +3948,16 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description The place of a facility is fixed once made. */
+        UpdateFacility: {
+            hidden: boolean;
+            name: string;
+            note?: string | null;
+            /** Format: int64 */
+            rate_rappen?: number | null;
+            /** Format: int32 */
+            version: number;
+        };
         /** @description The settings of the wizard and the administration. */
         UpdateInstanceSettings: {
             /** @description `de` or `en`. */
@@ -3859,6 +3981,13 @@ export interface components {
              */
             confirm?: boolean;
             password_login: components["schemas"]["PasswordLoginMode"];
+        };
+        UpdatePlace: {
+            hidden: boolean;
+            name: string;
+            note?: string | null;
+            /** Format: int32 */
+            version: number;
         };
         UpdateSubcategory: {
             hidden: boolean;
@@ -7703,7 +7832,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `merge_mismatch`: categories of another scope or kind, subcategories of another category; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`) */
+            /** @description `merge_mismatch`: categories of another scope or kind, subcategories of another category, facilities of another place; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7713,6 +7842,120 @@ export interface operations {
                 };
             };
             /** @description `into_id`: `invalid` (the entry itself) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_facility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFacility"];
+            };
+        };
+        responses: {
+            /** @description The new facility */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Facility"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no place of this inventory with `place_id` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken`; `rate_rappen`: `invalid`; `note`: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_facility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Facility ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFacility"];
+            };
+        };
+        responses: {
+            /** @description The facility */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Facility"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the facility as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken`; `rate_rappen`: `invalid`; `note`: `too_long`, `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7818,6 +8061,111 @@ export interface operations {
                 };
             };
             /** @description `name`: `required`, `too_long`, `invalid`, `taken` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_place: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPlace"];
+            };
+        };
+        responses: {
+            /** @description The new place */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken`; `note`: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_place: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Place ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlace"];
+            };
+        };
+        responses: {
+            /** @description The place */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the place as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`, `taken`; `note`: `too_long`, `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;

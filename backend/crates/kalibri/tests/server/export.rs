@@ -274,6 +274,9 @@ async fn fill(app: &Router, user: &SignedIn) -> Inventory {
     )
     .await
     .assert(StatusCode::NO_CONTENT);
+    let place = list_entry(app, user, "places", json!({ "name": "Demo Anlage" })).await;
+    let hall = json!({ "place_id": place, "name": "25 m", "rate_rappen": 1_250 });
+    list_entry(app, user, "facilities", hall).await;
     fill_ammo(app, user, &lists, &vendor).await;
     Inventory { weapon }
 }
@@ -669,6 +672,8 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
         assert_eq!(count(table), rows(sql).await, "{table}");
     }
     assert_eq!(count("items"), 5);
+    assert_eq!(doc["lists"]["places"][0]["name"], "Demo Anlage");
+    assert_eq!(doc["lists"]["facilities"][0]["rate_rappen"], 1_250);
     assert_eq!(count("ammo_boxes"), 3);
     assert_eq!(
         doc["lists"]["categories"].as_array().unwrap().len(),

@@ -104,6 +104,25 @@ test('lists: a calibre made from a picker, keyboard entry, merge, delete', async
 		await expect(saved).toBeVisible();
 	});
 
+	await test.step('a place and its facility with a rate', async () => {
+		await page.getByRole('radio', { name: 'Orte' }).check();
+		await page.getByRole('button', { name: 'Neuer Eintrag' }).click();
+		await name.fill('Schiessanlage Beispiel');
+		await save.click();
+		await expect(saved).toBeVisible();
+		await row('Schiessanlage Beispiel').click();
+		await page.getByRole('button', { name: 'Neue Anlage' }).click();
+		// The place's own form is closed by now: one name field.
+		await name.fill('Halle 25 m');
+		await page.getByLabel('Miete pro Stunde (optional)').fill('12,5');
+		await checkPage(page);
+		await save.click();
+		await expect(saved).toBeVisible();
+		await expect(
+			page.getByRole('button', { name: /^Halle 25 m CHF\s12\.50 pro Stunde$/ })
+		).toBeVisible();
+	});
+
 	await test.step('an entry in use is not deleted', async () => {
 		guard.allowFailedLoad(/^\/api\/v1\/lists\/entries\/calibres\//);
 		await page.getByRole('radio', { name: 'Kaliber' }).check();

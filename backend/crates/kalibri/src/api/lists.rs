@@ -1,5 +1,6 @@
 //! `/lists`: the values the user extends (M1.3): categories and subcategories,
-//! manufacturers, vendors and calibres. All of them are renamed and hidden by an update
+//! manufacturers, vendors and calibres, and since M2.1 places and facilities (their create
+//! and update routes are in [`crate::api::places`]). All of them are renamed and hidden by an update
 //! that names the version it read, merged into another entry, or deleted while nothing
 //! refers to them. Delete and merge are under `/lists/entries/{list}/{id}`: a path of their
 //! own, since the update routes name each list.
@@ -26,7 +27,10 @@ use uuid::Uuid;
 
 use crate::{
     access::{CurrentInventory, InventoryId},
-    api::extract::{ApiJson, ApiPath},
+    api::{
+        extract::{ApiJson, ApiPath},
+        places,
+    },
     db::{
         self,
         lists::{
@@ -58,6 +62,8 @@ pub enum ListName {
     Manufacturers,
     Vendors,
     Calibres,
+    Places,
+    Facilities,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -165,16 +171,16 @@ pub struct MergeEntry {
 
 /// Collects every rejected field, so a form shows all at once.
 #[derive(Default)]
-struct Check(Vec<FieldError>);
+pub(crate) struct Check(Vec<FieldError>);
 
 impl Check {
-    fn reject(&mut self, field: &str, code: &str) {
+    pub(crate) fn reject(&mut self, field: &str, code: &str) {
         self.0.push(FieldError::new(field, code));
     }
 
     /// A name or alias: trimmed, 1 to [`NAME_MAX`] characters, visible, with at least a
     /// letter or digit.
-    fn name(&mut self, field: &str, value: &str) -> String {
+    pub(crate) fn name(&mut self, field: &str, value: &str) -> String {
         let name = value.trim();
         if name.is_empty() {
             self.reject(field, "required");
@@ -187,7 +193,7 @@ impl Check {
     }
 
     /// An optional single line; empty is none.
-    fn line(&mut self, field: &str, value: Option<&str>) -> Option<String> {
+    pub(crate) fn line(&mut self, field: &str, value: Option<&str>) -> Option<String> {
         let line = value.map(str::trim).filter(|line| !line.is_empty())?;
         if line.chars().count() > TEXT_MAX {
             self.reject(field, "too_long");
@@ -210,7 +216,7 @@ impl Check {
         Some(url)
     }
 
-    fn done(self) -> Result<(), ApiError> {
+    pub(crate) fn done(self) -> Result<(), ApiError> {
         if self.0.is_empty() {
             Ok(())
         } else {
@@ -219,17 +225,21 @@ impl Check {
     }
 }
 
-fn taken(field: &str) -> ApiError {
+pub(crate) fn taken(field: &str) -> ApiError {
     ApiError::field(field, "taken")
 }
 
 /// The row of the answer to a write (or a `404`).
-fn one<T>(rows: Vec<T>) -> Result<T, ApiError> {
+pub(crate) fn one<T>(rows: Vec<T>) -> Result<T, ApiError> {
     rows.into_iter().next().ok_or(ApiError::NotFound)
 }
 
 /// An update names the version it read; another one is a `409` with the row as it is.
-fn same_version<T: Serialize>(current: &T, version: i32, sent: i32) -> Result<(), ApiError> {
+pub(crate) fn same_version<T: Serialize>(
+    current: &T,
+    version: i32,
+    sent: i32,
+) -> Result<(), ApiError> {
     if version == sent {
         return Ok(());
     }
@@ -238,7 +248,7 @@ fn same_version<T: Serialize>(current: &T, version: i32, sent: i32) -> Result<()
 }
 
 /// Seeds the inventory's lists if this is their first use, then locks it for a write.
-async fn write(
+pub(crate) async fn write(
     state: &AppState,
     scope: InventoryId,
 ) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, ApiError> {
@@ -270,6 +280,8 @@ pub async fn all(
         manufacturers: db::lists::manufacturers(pool, scope, None).await?,
         vendors: db::lists::vendors(pool, scope, None).await?,
         calibres: db::lists::calibres(pool, scope, None).await?,
+        places: db::lists::places(pool, scope, None).await?,
+        facilities: db::lists::facilities(pool, scope, None).await?,
     }))
 }
 
@@ -955,6 +967,8 @@ async fn exists(
         ListName::Manufacturers => !db::lists::manufacturers(tx, scope, id).await?.is_empty(),
         ListName::Vendors => !db::lists::vendors(tx, scope, id).await?.is_empty(),
         ListName::Calibres => !db::lists::calibres(tx, scope, id).await?.is_empty(),
+        ListName::Places => !db::lists::places(tx, scope, id).await?.is_empty(),
+        ListName::Facilities => !db::lists::facilities(tx, scope, id).await?.is_empty(),
     };
     if found {
         Ok(())
@@ -965,7 +979,7 @@ async fn exists(
 
 /// Deletes the row. A reference to it (a foreign key without a delete action) refuses with
 /// `409 in_use`.
-async fn remove(
+pub(crate) async fn remove(
     tx: &mut PgConnection,
     scope: InventoryId,
     list: ListName,
@@ -1012,6 +1026,24 @@ async fn remove(
         ListName::Calibres => {
             sqlx::query!(
                 "DELETE FROM calibres WHERE id = $1 AND inventory_id = $2",
+                id,
+                scope
+            )
+            .execute(tx)
+            .await
+        }
+        ListName::Places => {
+            sqlx::query!(
+                "DELETE FROM places WHERE id = $1 AND inventory_id = $2",
+                id,
+                scope
+            )
+            .execute(tx)
+            .await
+        }
+        ListName::Facilities => {
+            sqlx::query!(
+                "DELETE FROM facilities WHERE id = $1 AND inventory_id = $2",
                 id,
                 scope
             )
@@ -1319,7 +1351,7 @@ async fn merge_calibres(
         (status = 204, description = "Merged"),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: either entry is not one of this list in this inventory", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 409, description = "`merge_mismatch`: categories of another scope or kind, subcategories of another category; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`)", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`merge_mismatch`: categories of another scope or kind, subcategories of another category, facilities of another place; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`)", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 422, description = "`into_id`: `invalid` (the entry itself)", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
@@ -1403,6 +1435,8 @@ pub async fn merge(
             remove(&mut tx, scope, list, id).await?;
         }
         ListName::Calibres => merge_calibres(&mut tx, scope, id, into).await?,
+        ListName::Places => places::merge_places(&mut tx, scope, id, into).await?,
+        ListName::Facilities => places::merge_facilities(&mut tx, scope, id, into).await?,
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

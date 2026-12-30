@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE facilities SET place_id = $2, version = version + 1\n                     WHERE id = $1 AND inventory_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "01f5499521eac80e5c4b09fca9063dee12b823097585404669c3117687ce3e34"
+}

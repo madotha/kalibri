@@ -62,13 +62,15 @@ export type RecoveryKitStatus = Schemas['RecoveryKitStatus'];
 /** A new recovery kit: shown once, kept in memory only, never in a draft or storage. */
 export type RecoveryKit = Schemas['RecoveryKit'];
 
-/** All lists of the inventory (categories, manufacturers, vendors, calibres), hidden entries included. */
+/** All lists of the inventory (categories, manufacturers, vendors, calibres, places, facilities), hidden entries included. */
 export type Lists = Schemas['Lists'];
 export type Category = Schemas['Category'];
 export type Subcategory = Schemas['Subcategory'];
 export type Manufacturer = Schemas['Manufacturer'];
 export type Vendor = Schemas['Vendor'];
 export type Calibre = Schemas['Calibre'];
+export type Place = Schemas['Place'];
+export type Facility = Schemas['Facility'];
 export type ListName = Schemas['ListName'];
 export type ItemKind = Schemas['ItemKind'];
 export type VendorKind = Schemas['VendorKind'];
@@ -82,7 +84,11 @@ export type NewVendor = Schemas['NewVendor'];
 export type UpdateVendor = Schemas['UpdateVendor'];
 export type NewCalibre = Schemas['NewCalibre'];
 export type UpdateCalibre = Schemas['UpdateCalibre'];
-export type ListEntry = Category | Subcategory | Manufacturer | Vendor | Calibre;
+export type NewPlace = Schemas['NewPlace'];
+export type UpdatePlace = Schemas['UpdatePlace'];
+export type NewFacility = Schemas['NewFacility'];
+export type UpdateFacility = Schemas['UpdateFacility'];
+export type ListEntry = Category | Subcategory | Manufacturer | Vendor | Calibre | Place | Facility;
 
 /** An item as lists and details show it: never a class A value, only whether one is stored (`has_…`). */
 export type Item = Schemas['Item'];
@@ -511,6 +517,9 @@ export const api = {
 		request<Manufacturer>('POST', '/api/v1/lists/manufacturers', body),
 	createVendor: (body: NewVendor) => request<Vendor>('POST', '/api/v1/lists/vendors', body),
 	createCalibre: (body: NewCalibre) => request<Calibre>('POST', '/api/v1/lists/calibres', body),
+	createPlace: (body: NewPlace) => request<Place>('POST', '/api/v1/lists/places', body),
+	createFacility: (body: NewFacility) =>
+		request<Facility>('POST', '/api/v1/lists/facilities', body),
 	updateCategory: (id: string, body: UpdateCategory) =>
 		request<Category>('PUT', listPath('categories', id), body),
 	updateSubcategory: (id: string, body: UpdateSubcategory) =>
@@ -521,6 +530,10 @@ export const api = {
 		request<Vendor>('PUT', listPath('vendors', id), body),
 	updateCalibre: (id: string, body: UpdateCalibre) =>
 		request<Calibre>('PUT', listPath('calibres', id), body),
+	updatePlace: (id: string, body: UpdatePlace) =>
+		request<Place>('PUT', listPath('places', id), body),
+	updateFacility: (id: string, body: UpdateFacility) =>
+		request<Facility>('PUT', listPath('facilities', id), body),
 	/** Refused (409 in_use) while something refers to the entry. */
 	deleteEntry: (list: ListName, id: string) => request<void>('DELETE', entryPath(list, id)),
 	/** Everything that refers to `id` refers to `into` afterwards; `id` is gone. */

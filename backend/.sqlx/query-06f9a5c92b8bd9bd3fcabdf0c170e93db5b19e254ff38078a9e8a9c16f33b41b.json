@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE facilities SET rate_rappen = coalesce(rate_rappen, $3),\n                note = coalesce(note, $4), version = version + 1\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "06f9a5c92b8bd9bd3fcabdf0c170e93db5b19e254ff38078a9e8a9c16f33b41b"
+}

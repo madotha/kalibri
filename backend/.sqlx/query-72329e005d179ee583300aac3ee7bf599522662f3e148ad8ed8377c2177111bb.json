@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO facilities (inventory_id, place_id, name, name_key, rate_rappen)\n                 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (place_id, name_key) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "72329e005d179ee583300aac3ee7bf599522662f3e148ad8ed8377c2177111bb"
+}

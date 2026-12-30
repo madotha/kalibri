@@ -4702,7 +4702,7 @@
             }
           },
           "409": {
-            "description": "`merge_mismatch`: categories of another scope or kind, subcategories of another category; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`)",
+            "description": "`merge_mismatch`: categories of another scope or kind, subcategories of another category, facilities of another place; `box_number_taken`: brands or calibres whose merge makes two products one while their box numbers collide (in `taken`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4713,6 +4713,150 @@
           },
           "422": {
             "description": "`into_id`: `invalid` (the entry itself)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/facilities": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`POST /lists/facilities`.",
+        "operationId": "create_facility",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFacility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Facility"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no place of this inventory with `place_id`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`; `rate_rappen`: `invalid`; `note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/facilities/{id}": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`PUT /lists/facilities/{id}`: rename, rate, remark, hide.",
+        "operationId": "update_facility",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Facility ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFacility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The facility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Facility"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the facility as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`; `rate_rappen`: `invalid`; `note`: `too_long`, `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4847,6 +4991,140 @@
           },
           "422": {
             "description": "`name`: `required`, `too_long`, `invalid`, `taken`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/places": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`POST /lists/places`.",
+        "operationId": "create_place",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new place",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Place"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`; `note`: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/places/{id}": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "`PUT /lists/places/{id}`: rename, remark, hide.",
+        "operationId": "update_place",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Place ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The place",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Place"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the place as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`, `taken`; `note`: `too_long`, `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8060,6 +8338,51 @@
           }
         }
       },
+      "Facility": {
+        "type": "object",
+        "description": "The Anlage inside a place.",
+        "required": [
+          "id",
+          "place_id",
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rate_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Rent per hour in whole Rappen; pre-fills the range rent of an event."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Field": {
         "type": "string",
         "description": "A field a column can be mapped to. A column mapped to nothing is skipped. The same field\nmeans the same thing in every kind: for a box, `manufacturer` is its brand (Marke),\n`description` its product (Beschreibung), `paid_price` the price of the box (Preis Total)\nand `remark` goes into its note.",
@@ -9167,7 +9490,9 @@
           "subcategories",
           "manufacturers",
           "vendors",
-          "calibres"
+          "calibres",
+          "places",
+          "facilities"
         ]
       },
       "ListValue": {
@@ -9262,7 +9587,9 @@
           "subcategories",
           "manufacturers",
           "vendors",
-          "calibres"
+          "calibres",
+          "places",
+          "facilities"
         ],
         "properties": {
           "calibres": {
@@ -9278,10 +9605,22 @@
             },
             "description": "Items first, then ammunition, each in its order."
           },
+          "facilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Facility"
+            }
+          },
           "manufacturers": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Manufacturer"
+            }
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Place"
             }
           },
           "subcategories": {
@@ -9628,6 +9967,37 @@
         },
         "additionalProperties": false
       },
+      "NewFacility": {
+        "type": "object",
+        "required": [
+          "place_id",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rate_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Rent per hour in whole Rappen."
+          }
+        },
+        "additionalProperties": false
+      },
       "NewManufacturer": {
         "type": "object",
         "required": [
@@ -9658,6 +10028,24 @@
             ],
             "format": "date",
             "description": "From when; the purchase date if not named, else today."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewPlace": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -9773,6 +10161,38 @@
           "all",
           "break_glass"
         ]
+      },
+      "Place": {
+        "type": "object",
+        "description": "The Ort where sessions happen.",
+        "required": [
+          "id",
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "PlanRequest": {
         "type": "object",
@@ -11234,6 +11654,41 @@
         },
         "additionalProperties": false
       },
+      "UpdateFacility": {
+        "type": "object",
+        "description": "The place of a facility is fixed once made.",
+        "required": [
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rate_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateInstanceSettings": {
         "type": "object",
         "description": "The settings of the wizard and the administration.",
@@ -11286,6 +11741,33 @@
           },
           "password_login": {
             "$ref": "#/components/schemas/PasswordLoginMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdatePlace": {
+        "type": "object",
+        "required": [
+          "name",
+          "hidden",
+          "version"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -11517,7 +11999,7 @@
     },
     {
       "name": "lists",
-      "description": "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres"
+      "description": "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres, places, facilities"
     },
     {
       "name": "invitations",

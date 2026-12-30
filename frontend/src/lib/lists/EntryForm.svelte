@@ -9,6 +9,7 @@
 		redirectFor,
 		type Calibre,
 		type Category,
+		type Facility,
 		type ItemKind,
 		type ListEntry,
 		type ListName,
@@ -18,7 +19,7 @@
 	} from '#lib/api/client.ts';
 	import { failureMessage, fieldMessage } from '#lib/api/messages.ts';
 	import { FormDraft } from '#lib/draft.svelte.ts';
-	import { decimalText } from '#lib/number.ts';
+	import { decimalText, rappenOf, rappenText } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button, ChoiceGroup, NumberInput, Picker, TextField } from '#lib/ui/index.ts';
 	import { mergeTargets } from './view.ts';
@@ -30,8 +31,8 @@
 		entry: ListEntry | null;
 		/** For a new category. */
 		scope?: 'item' | 'ammo';
-		/** For a new subcategory. */
-		categoryId?: string;
+		/** The category of a new subcategory, the place of a new facility. */
+		parentId?: string;
 		userId: string;
 		/** Loads the lists again. */
 		reload: () => Promise<void>;
@@ -40,7 +41,7 @@
 		oncancel: () => void;
 	}
 
-	let { lists, list, entry, scope, categoryId, userId, reload, ondone, oncancel }: Props = $props();
+	let { lists, list, entry, scope, parentId, userId, reload, ondone, oncancel }: Props = $props();
 
 	/** Everything typed or chosen, as text, so that the draft keeps it (src/lib/draft.ts). */
 	type Values = Record<
@@ -54,12 +55,13 @@
 		| 'note'
 		| 'low'
 		| 'aliases'
-		| 'accepts',
+		| 'accepts'
+		| 'rate',
 		string
 	>;
 
 	function valuesOf(from: ListEntry | null): Values {
-		const any = (from ?? {}) as Partial<Category & Vendor & Calibre> & {
+		const any = (from ?? {}) as Partial<Category & Vendor & Calibre & Facility> & {
 			kind?: string | null;
 		};
 		return {
@@ -73,12 +75,13 @@
 			note: any.note ?? '',
 			low: any.low_stock_rounds == null ? '' : String(any.low_stock_rounds),
 			aliases: (any.aliases ?? []).join('\n'),
-			accepts: (any.accepts ?? []).join(',')
+			accepts: (any.accepts ?? []).join(','),
+			rate: rappenText(any.rate_rappen)
 		};
 	}
 
 	// One form per entry: the caller keys it.
-	const form = untrack(() => `list.${entry?.id ?? `new.${list}.${categoryId ?? scope ?? ''}`}`);
+	const form = untrack(() => `list.${entry?.id ?? `new.${list}.${parentId ?? scope ?? ''}`}`);
 	const draft = new FormDraft<Values>(
 		untrack(() => userId),
 		form,
@@ -172,6 +175,12 @@
 		return text !== null && /^\d{1,7}$/.test(text) ? Number(text) : undefined;
 	}
 
+	/** The rate per hour in Rappen, or undefined when it is no amount. */
+	function rate(): number | null | undefined {
+		if (values.rate.trim() === '') return null;
+		return rappenOf(values.rate) ?? undefined;
+	}
+
 	async function save() {
 		const name = values.name;
 		const hidden = values.hidden === 'yes';
@@ -198,7 +207,7 @@
 				break;
 			case 'subcategories':
 				if (entry) await api.updateSubcategory(entry.id, { name, hidden, version });
-				else await api.createSubcategory({ category_id: categoryId ?? '', name });
+				else await api.createSubcategory({ category_id: parentId ?? '', name });
 				break;
 			case 'manufacturers':
 				if (entry) await api.updateManufacturer(entry.id, { name, hidden, version });
@@ -218,6 +227,18 @@
 				};
 				if (entry) await api.updateCalibre(entry.id, { ...body, hidden, version });
 				else await api.createCalibre(body);
+				break;
+			}
+			case 'places': {
+				const body = { name, note: values.note || null };
+				if (entry) await api.updatePlace(entry.id, { ...body, hidden, version });
+				else await api.createPlace(body);
+				break;
+			}
+			case 'facilities': {
+				const body = { name, rate_rappen: rate() ?? null, note: values.note || null };
+				if (entry) await api.updateFacility(entry.id, { ...body, hidden, version });
+				else await api.createFacility({ ...body, place_id: parentId ?? '' });
 				break;
 			}
 		}
@@ -243,6 +264,10 @@
 		event.preventDefault();
 		if (list === 'calibres' && rounds() === undefined) {
 			errors = { low_stock_rounds: 'invalid' };
+			return;
+		}
+		if (list === 'facilities' && rate() === undefined) {
+			errors = { rate_rappen: 'invalid' };
 			return;
 		}
 		void act(save, m.lists_saved());
@@ -359,7 +384,16 @@
 				/>
 			</fieldset>
 		{/if}
-		{#if list === 'vendors' || list === 'calibres'}
+		{#if list === 'facilities'}
+			<NumberInput
+				label={m.lists_rate()}
+				unit="CHF"
+				decimals={2}
+				bind:value={values.rate}
+				error={error('rate_rappen')}
+			/>
+		{/if}
+		{#if list === 'vendors' || list === 'calibres' || list === 'places' || list === 'facilities'}
 			<TextField
 				label={m.lists_note()}
 				bind:value={values.note}

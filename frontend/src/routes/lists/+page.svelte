@@ -7,14 +7,16 @@
 		failureOf,
 		redirectFor,
 		type Calibre,
+		type Facility,
 		type ListEntry,
 		type ListName,
 		type Lists,
-		type Subcategory
+		type Place
 	} from '#lib/api/client.ts';
 	import { failureMessage } from '#lib/api/messages.ts';
 	import EntryForm from '#lib/lists/EntryForm.svelte';
-	import { entriesOf, listOf, sectionLabel, type Section } from '#lib/lists/view.ts';
+	import { entriesOf, facilitiesOf, listOf, sectionLabel, type Section } from '#lib/lists/view.ts';
+	import { formatMoney } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
 	import { Button, ChoiceGroup } from '#lib/ui/index.ts';
@@ -23,25 +25,41 @@
 
 	/**
 	 * Mehr → Listen (M1.3): the values that forms offer. One list at a time; an entry opens in place to rename, edit,
-	 * hide, merge or delete it, and a category shows its subcategories below it.
+	 * hide, merge or delete it; a category shows its subcategories below it, a place its facilities (M2.1).
 	 */
-	const SECTIONS: Section[] = ['items', 'ammo', 'calibres', 'manufacturers', 'vendors'];
+	const SECTIONS: Section[] = ['items', 'ammo', 'calibres', 'manufacturers', 'vendors', 'places'];
 
 	let lists = $state<Lists | null>(null);
 	let section = $state('items');
 	const current = $derived(section as Section);
-	/** The open form: an entry's ID, `new`, or `new:<category>` for a subcategory. */
+	/** The open form: an entry's ID, `new`, or `new:<parent>` for a subcategory or facility. */
 	let open = $state<string | null>(null);
 	let message = $state('');
 	let notice = $state('');
 
 	const userId = $derived(data.me?.id ?? '');
 	const entries = $derived(lists ? entriesOf(lists, current) : []);
-	const grouped = $derived(current === 'items' || current === 'ammo');
-	const under = (category: string): Subcategory[] =>
-		lists?.subcategories.filter((s) => s.category_id === category) ?? [];
-	const spellings = (entry: ListEntry) =>
-		current === 'calibres' ? (entry as Calibre).aliases.join(', ') : '';
+	/** The list of the entries shown below each entry of this one, if any. */
+	const childList = $derived<ListName | null>(
+		current === 'items' || current === 'ammo'
+			? 'subcategories'
+			: current === 'places'
+				? 'facilities'
+				: null
+	);
+	const under = (parent: string): ListEntry[] => {
+		if (current === 'places')
+			return lists ? facilitiesOf(lists.facilities, parent) : ([] as ListEntry[]);
+		return lists?.subcategories.filter((s) => s.category_id === parent) ?? [];
+	};
+	function detailOf(entry: ListEntry): string {
+		if (current === 'calibres') return (entry as Calibre).aliases.join(', ');
+		if (current === 'places' && 'place_id' in entry) {
+			const rate = (entry as Facility).rate_rappen;
+			return rate == null ? '' : m.lists_per_hour({ amount: formatMoney(rate) });
+		}
+		return current === 'places' ? ((entry as Place).note ?? '') : '';
+	}
 
 	async function load() {
 		try {
@@ -72,14 +90,14 @@
 	}
 </script>
 
-{#snippet form(list: ListName, entry: ListEntry | null, key: string, category?: string)}
+{#snippet form(list: ListName, entry: ListEntry | null, key: string, parent?: string)}
 	{#if lists}
 		<EntryForm
 			{lists}
 			{list}
 			{entry}
 			scope={current === 'items' ? 'item' : current === 'ammo' ? 'ammo' : undefined}
-			categoryId={category}
+			parentId={parent}
 			{userId}
 			reload={load}
 			ondone={(said) => close(key, said)}
@@ -146,19 +164,21 @@
 				<ul class="card entries">
 					{#each entries as entry (entry.id)}
 						<li>
-							{@render row(listOf(current), entry, spellings(entry))}
-							{#if grouped}
+							{@render row(listOf(current), entry, detailOf(entry))}
+							{#if childList}
 								<ul class="sub">
-									{#each under(entry.id) as subcategory (subcategory.id)}
-										<li>{@render row('subcategories', subcategory, '')}</li>
+									{#each under(entry.id) as child (child.id)}
+										<li>{@render row(childList, child, detailOf(child))}</li>
 									{/each}
 								</ul>
 								{#if open === entry.id || open === `new:${entry.id}`}
 									<Button variant="plain" onclick={() => toggle(`new:${entry.id}`)}>
-										{m.lists_new_subcategory()}
+										{childList === 'facilities'
+											? m.lists_new_facility()
+											: m.lists_new_subcategory()}
 									</Button>
 									{#if open === `new:${entry.id}`}
-										{@render form('subcategories', null, `new:${entry.id}`, entry.id)}
+										{@render form(childList, null, `new:${entry.id}`, entry.id)}
 									{/if}
 								{/if}
 							{/if}

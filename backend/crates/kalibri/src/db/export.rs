@@ -352,6 +352,8 @@ pub async fn read(
         manufacturers: db::lists::manufacturers(&mut *tx, scope, None).await?,
         vendors: db::lists::vendors(&mut *tx, scope, None).await?,
         calibres: db::lists::calibres(&mut *tx, scope, None).await?,
+        places: db::lists::places(&mut *tx, scope, None).await?,
+        facilities: db::lists::facilities(&mut *tx, scope, None).await?,
     };
     let items = items(&mut tx, scope, sensitive).await?;
     let mounts = sqlx::query_as!(

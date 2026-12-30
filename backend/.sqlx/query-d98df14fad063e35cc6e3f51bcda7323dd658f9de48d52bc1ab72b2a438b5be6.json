@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE places SET note = coalesce(note, $3), version = version + 1\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d98df14fad063e35cc6e3f51bcda7323dd658f9de48d52bc1ab72b2a438b5be6"
+}

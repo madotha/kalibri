@@ -294,6 +294,18 @@ const LOW_STOCK: (&str, i32) = ("7.5x55 Swiss", 200);
 /// The vendors with their kind.
 const VENDORS: &[(&str, &str)] = &[(SHOP, "shop"), (CLUB, "club"), ("Alex Muster", "person")];
 
+/// A facility with its rate per hour in Rappen.
+type FacilitySeed = (&'static str, Option<i64>);
+
+/// Places with their facilities. Invented, as everything here.
+const PLACES: &[(&str, &[FacilitySeed])] = &[
+    (
+        "Schiessanlage Muster",
+        &[("Halle 25 m", Some(1_200)), ("300 m", Some(2_000))],
+    ),
+    ("Jagdstand Beispiel", &[("Tontaubenstand", None)]),
+];
+
 /// Fills the inventory of `typed_user` with the demo data; `keys` seal the class A values.
 pub async fn seed(pool: &PgPool, keys: &FieldKeys, typed_user: &str) -> Result<Seeded, Error> {
     let unknown = || Error::UnknownUser(typed_user.to_owned());
@@ -324,6 +336,7 @@ pub async fn seed(pool: &PgPool, keys: &FieldKeys, typed_user: &str) -> Result<S
     let mut seeded = Seeded::default();
     write_items(&mut tx, scope, keys, &mut lists, &mut seeded).await?;
     write_ammo(&mut tx, scope, &mut lists, &mut seeded).await?;
+    write_places(&mut tx, scope).await?;
     let calibre = lists.calibre(&mut tx, scope, LOW_STOCK.0).await?;
     sqlx::query!(
         "UPDATE calibres SET low_stock_rounds = $3, version = version + 1, updated_at = now()
@@ -524,6 +537,36 @@ async fn write_ammo(
             };
             db::ammo::book(tx, scope, &booking).await?;
             seeded.movements += 1;
+        }
+    }
+    Ok(())
+}
+
+/// The places; a name that is there already is used again.
+async fn write_places(tx: &mut PgConnection, scope: InventoryId) -> Result<(), Error> {
+    for (place, facilities) in PLACES {
+        let place_id = sqlx::query_scalar!(
+            "INSERT INTO places (inventory_id, name, name_key) VALUES ($1, $2, $3)
+             ON CONFLICT (inventory_id, name_key) DO UPDATE SET name_key = EXCLUDED.name_key
+             RETURNING id",
+            scope.get(),
+            place,
+            name_key(place),
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        for (name, rate) in *facilities {
+            sqlx::query!(
+                "INSERT INTO facilities (inventory_id, place_id, name, name_key, rate_rappen)
+                 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (place_id, name_key) DO NOTHING",
+                scope.get(),
+                place_id,
+                name,
+                name_key(name),
+                *rate,
+            )
+            .execute(&mut *tx)
+            .await?;
         }
     }
     Ok(())

@@ -263,6 +263,29 @@ pub struct Calibre {
     pub version: i32,
 }
 
+/// The Ort where sessions happen.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Place {
+    pub id: Uuid,
+    pub name: String,
+    pub note: Option<String>,
+    pub hidden: bool,
+    pub version: i32,
+}
+
+/// The Anlage inside a place.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Facility {
+    pub id: Uuid,
+    pub place_id: Uuid,
+    pub name: String,
+    /// Rent per hour in whole Rappen; pre-fills the range rent of an event.
+    pub rate_rappen: Option<i64>,
+    pub note: Option<String>,
+    pub hidden: bool,
+    pub version: i32,
+}
+
 /// All lists of an inventory, hidden entries included.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Lists {
@@ -272,6 +295,8 @@ pub struct Lists {
     pub manufacturers: Vec<Manufacturer>,
     pub vendors: Vec<Vendor>,
     pub calibres: Vec<Calibre>,
+    pub places: Vec<Place>,
+    pub facilities: Vec<Facility>,
 }
 
 /// The categories, or only the one with this ID.
@@ -362,6 +387,40 @@ pub async fn calibres(
            FROM calibres c
            WHERE c.inventory_id = $1 AND ($2::uuid IS NULL OR c.id = $2)
            ORDER BY c.name_key"#,
+        scope.get(),
+        id,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub async fn places(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    id: Option<Uuid>,
+) -> Result<Vec<Place>, sqlx::Error> {
+    sqlx::query_as!(
+        Place,
+        "SELECT id, name, note, hidden, version FROM places
+         WHERE inventory_id = $1 AND ($2::uuid IS NULL OR id = $2)
+         ORDER BY name_key",
+        scope.get(),
+        id,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub async fn facilities(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    id: Option<Uuid>,
+) -> Result<Vec<Facility>, sqlx::Error> {
+    sqlx::query_as!(
+        Facility,
+        "SELECT id, place_id, name, rate_rappen, note, hidden, version FROM facilities
+         WHERE inventory_id = $1 AND ($2::uuid IS NULL OR id = $2)
+         ORDER BY name_key, id",
         scope.get(),
         id,
     )

@@ -8,6 +8,15 @@ The version in `backend/Cargo.toml`, `frontend/package.json` and the top section
 (`scripts/repo-check.sh` checks it). While a release is in preparation the version ends in `-dev` and the top
 section is `[Unreleased]`; a release replaces `-dev` and renames that section to `[X.Y.Z] - date`.
 
+## [Unreleased]
+
+### Added
+
+- Places and facilities (start page → Listen → Orte): where you shoot, and the facilities inside a place (a hall, a
+  300 m range, a clay stand), each with an optional rent per hour. Rename, hide, merge and delete them like the other
+  lists; merging two places moves the facilities, and two of the same name become one. The full export (JSON) holds
+  them, and the demo data brings invented ones.
+
 ## [0.2.0] - 2026-12-30
 
 The inventory (milestone M1): items with their accessories, ammunition with numbered boxes and a ledger of every

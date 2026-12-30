@@ -47,10 +47,10 @@ user 1 ── 1 inventory ──< items, ammo_types, ammo_boxes, purchases, rang
 | `calibres` | `name` (shown), `name_key`, `low_stock_rounds` (optional), `note`, `hidden` | Seeded with the common ones; the user adds any text (e.g. "20 Zoll"). The threshold is set by the user and empty at first |
 | `calibre_aliases` | `calibre_id`, `alias`, `alias_key` | Unique `alias_key` per inventory, and names and aliases share one set of keys (checked by the app under a lock on the inventory). "9mm Para", "9mm Luger", "9mm Para/Luger", "9x19" all point to one calibre. Part of the calibre: deleted with it |
 | `calibre_accepts` | `chamber_calibre_id`, `ammo_calibre_id` | 12/76 accepts 12/70 and 12/67.5; .357 Magnum accepts .38 Special. Seeded for the common cases, editable. Used for sorting and a hint only. The chamber's list is part of the chamber; a calibre another one accepts is in use |
-| `places` | `name`, `note` | The Ort |
-| `facilities` | `place_id`, `name`, `rate_rappen` (optional, per hour), `note` | The Anlage; the rate pre-fills the range rent of an event |
+| `places` | `name`, `name_key`, `note`, `hidden` | The Ort. Unique `name_key` per inventory. Not seeded: places are the user's own |
+| `facilities` | `place_id`, `name`, `name_key`, `rate_rappen` (optional, per hour), `note`, `hidden` | The Anlage. Unique `name_key` per place; the place is fixed once made and is one of the same inventory (composite foreign key). The rate is 0 to 2^53 − 1 Rappen and pre-fills the range rent of an event |
 
-The lists (built in M1.3, without places and facilities: M2.1):
+The lists (built in M1.3; places and facilities in M2.1, `api/places.rs`):
 
 - Every row has `inventory_id` → inventories `ON DELETE CASCADE` (the lists are part of the inventory; the guard
   against losing one by accident is `RESTRICT` on its owner) and, except aliases and accepted calibres, a `version`.
@@ -61,7 +61,11 @@ The lists (built in M1.3, without places and facilities: M2.1):
 - Merge: the source goes, everything that referred to it refers to the target. Categories only of the same `scope`
   and `kind`; their subcategories move, equal names become one. Subcategories only within one category. Calibres:
   aliases move, the source's name becomes an alias, accepted calibres move on both sides, threshold and remark fill
-  gaps of the target.
+  gaps of the target. Places: their facilities move, equal names become one, and the remark fills a gap of the
+  target. Facilities only within one place; the rate and remark fill gaps of the one that stays.
+- The full export (JSON) holds places and facilities with the other lists.
+- The forms of sessions (M2.3) and events (M3.3) pick them with `frontend/src/lib/lists/PlacePicker.svelte`: place,
+  then a facility of that place, each creatable from the picker. "Last used first" comes with the sessions.
 
 There is no table of persons: participants are names inside an event (section 6).
 

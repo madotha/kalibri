@@ -427,6 +427,9 @@ Decided in M1.2 (new; Gefuel has no inventory):
   `low_stock_rounds` and the links between calibres are **B** (they say what is owned or where it was bought; a
   vendor of kind "person" names a person); IDs, `inventory_id`, `sort`, `hidden`, `version`, the timestamps and
   `inventories.lists_seeded_at` are **C**. No class A.
+- Classes of the places (M2.1): in `places` and `facilities`, the names, name keys, `note`, `rate_rappen` and the
+  link of a facility to its place are **B** (they say where someone shoots); IDs, `inventory_id`, `hidden`,
+  `version` and the timestamps are **C**. No class A.
 
 ### 4.3 Class A on the way to the screen
 

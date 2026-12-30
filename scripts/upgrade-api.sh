@@ -92,6 +92,18 @@ case "$mode" in
       404) pass "no items in this release" ;;
       *) fail "item: expected 201, got $item"; exit 1 ;;
     esac
+    # A place with a facility and its rate (a release before places has no such route: 404).
+    place="$(call admin POST /lists/places '{"name":"Upgrade check range"}')"
+    case "$place" in
+      201)
+        sed -n 's/^{"id":"\([^"]*\)".*/\1/p' "$state/body" > "$state/place.id"
+        [ -s "$state/place.id" ] && pass "place made" || { fail "no id in the place"; exit 1; }
+        expect "facility made" 201 admin POST /lists/facilities \
+          "{\"place_id\":\"$(get place.id)\",\"name\":\"Upgrade check hall\",\"rate_rappen\":1250}" || exit 1
+        ;;
+      404) pass "no places in this release" ;;
+      *) fail "place: expected 201, got $place"; exit 1 ;;
+    esac
     invite used.token "used invitation" || exit 1
     expect "second user accepts the invitation" 200 user POST /invitations/accept \
       "{\"token\":\"$(get used.token)\",\"username\":\"upgrade-user\",\"display_name\":\"Upgrade User\",\"password\":\"$(get user.pw)\"}" || exit 1
@@ -117,6 +129,11 @@ case "$mode" in
     if expect "admin lists the open invitations" 200 admin-new GET /admin/invitations; then
       has "open invitation kept" '"note":"open invitation"'
       if grep -qF '"note":"used invitation"' "$state/body"; then fail "the used invitation is open again"; else pass "used invitation is not open"; fi
+    fi
+    # Only when `setup` ran on a release with places, so the one verifying has them too.
+    if [ -s "$state/place.id" ] && expect "admin reads the lists" 200 admin-new GET /lists; then
+      has "place kept" '"name":"Upgrade check range"'
+      has "facility kept with its rate" '"name":"Upgrade check hall","rate_rappen":1250'
     fi
     expect "open invitation still works" 200 none POST /invitations/check "{\"token\":\"$(get open.token)\"}" || true
     expect "used invitation is refused" 404 none POST /invitations/check "{\"token\":\"$(get used.token)\"}" || true

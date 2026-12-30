@@ -515,6 +515,14 @@ async fn a_second_user_gets_404_for_the_first_users_entries(pool: PgPool) {
     .await);
     let vendor = json!({ "name": "Demo Laden", "kind": "shop" });
     let vendor = id(&create(&app, &alice, "vendors", vendor).await);
+    let place = json!({ "name": "Demo Anlage" });
+    let place = id(&create(&app, &alice, "places", place).await);
+    let facility = json!({ "place_id": place, "name": "25 m", "rate_rappen": 1200 });
+    let facility = id(&create(&app, &alice, "facilities", facility).await);
+    let his_place = json!({ "name": "His Anlage" });
+    let his_place = id(&create(&app, &bob, "places", his_place).await);
+    let his_facility = json!({ "place_id": his_place, "name": "25 m" });
+    let his_facility = id(&create(&app, &bob, "facilities", his_facility).await);
     let hers = lists(&app, &alice).await;
     let category = id(&entry(&hers, "categories", "Messer"));
     let subcategory = id(&entry(&hers, "subcategories", "Schwert"));
@@ -529,6 +537,14 @@ async fn a_second_user_gets_404_for_the_first_users_entries(pool: PgPool) {
     let calibre_update = json!({
         "name": "Taken over", "aliases": [], "accepts": [], "hidden": true, "version": 1
     });
+    for (path, body) in [
+        (format!("/places/{place}"), update.clone()),
+        (format!("/facilities/{facility}"), update.clone()),
+    ] {
+        put(&app, &bob, &path, body)
+            .await
+            .assert(StatusCode::NOT_FOUND);
+    }
     for (path, body) in [
         (format!("/categories/{category}"), update.clone()),
         (format!("/subcategories/{subcategory}"), update.clone()),
@@ -572,6 +588,8 @@ async fn a_second_user_gets_404_for_the_first_users_entries(pool: PgPool) {
             )
             .await),
         ),
+        ("places", &place, his_place),
+        ("facilities", &facility, his_facility),
     ] {
         delete(&app, &bob, &format!("/entries/{list}/{id_of_hers}"))
             .await
@@ -588,12 +606,128 @@ async fn a_second_user_gets_404_for_the_first_users_entries(pool: PgPool) {
     post(&app, &bob, "/subcategories", body)
         .await
         .assert(StatusCode::NOT_FOUND);
+    let body = json!({ "place_id": place, "name": "Demo" });
+    post(&app, &bob, "/facilities", body)
+        .await
+        .assert(StatusCode::NOT_FOUND);
     let body = json!({ "name": "Demo", "accepts": [calibre] });
     post(&app, &bob, "/calibres", body)
         .await
         .assert(StatusCode::NOT_FOUND);
     assert!(find(&lists(&app, &bob).await, "calibres", "Demo").is_none());
     assert_eq!(lists(&app, &alice).await, hers);
+}
+
+/// Places and their facilities (M2.1): nothing is seeded, create, update and delete, a
+/// place's name once per inventory and a facility's once per place, the rate in whole Rappen.
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn places_and_their_facilities_are_kept(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool).await;
+    let none = lists(&app, &alice).await;
+    assert_eq!(none["places"], json!([]));
+    assert_eq!(none["facilities"], json!([]));
+
+    let range = json!({ "name": " Demo Anlage ", "note": "  " });
+    let range = create(&app, &alice, "places", range).await;
+    assert_eq!(range["name"], "Demo Anlage");
+    assert_eq!(range["note"], Value::Null);
+    let other = id(&create(&app, &alice, "places", json!({ "name": "Demo Stand" })).await);
+    let again = post(&app, &alice, "/places", json!({ "name": "demo-anlage" })).await;
+    assert_eq!(field_errors(&again), ["name:taken"]);
+
+    let hall = json!({ "place_id": range["id"], "name": "25 m", "rate_rappen": 1250 });
+    let hall = create(&app, &alice, "facilities", hall).await;
+    assert_eq!(hall["rate_rappen"], 1250);
+    assert_eq!(hall["place_id"], range["id"]);
+    let again = json!({ "place_id": range["id"], "name": "25M" });
+    let reply = post(&app, &alice, "/facilities", again).await;
+    assert_eq!(field_errors(&reply), ["name:taken"]);
+    // The same name at another place; no rate.
+    let elsewhere = json!({ "place_id": other, "name": "25 m" });
+    let elsewhere = create(&app, &alice, "facilities", elsewhere).await;
+    assert_eq!(elsewhere["rate_rappen"], Value::Null);
+    for rate in [-1_i64, 9_007_199_254_740_992] {
+        let body = json!({ "place_id": range["id"], "name": "300 m", "rate_rappen": rate });
+        let reply = post(&app, &alice, "/facilities", body).await;
+        assert_eq!(field_errors(&reply), ["rate_rappen:invalid"], "{rate}");
+    }
+
+    let path = format!("/facilities/{}", id(&hall));
+    let update = json!({
+        "name": "Halle 25 m", "rate_rappen": null, "note": " Demo ", "hidden": true, "version": 1
+    });
+    let reply = put(&app, &alice, &path, update.clone()).await;
+    reply.assert(StatusCode::OK);
+    assert_eq!(reply.json["rate_rappen"], Value::Null);
+    assert_eq!(reply.json["note"], "Demo");
+    assert_eq!(reply.json["hidden"], true);
+    assert_eq!(reply.json["version"], 2);
+    let stale = put(&app, &alice, &path, update).await;
+    stale.assert(StatusCode::CONFLICT);
+    assert_eq!(stale.code(), "version_conflict");
+    let update = json!({ "name": "Demo Anlage", "note": "Demo", "hidden": false, "version": 1 });
+    let reply = put(&app, &alice, &format!("/places/{}", id(&range)), update).await;
+    reply.assert(StatusCode::OK);
+    assert_eq!(reply.json["note"], "Demo");
+
+    // A place with facilities is in use.
+    let place = format!("/entries/places/{}", id(&range));
+    let reply = delete(&app, &alice, &place).await;
+    reply.assert(StatusCode::CONFLICT);
+    assert_eq!(reply.code(), "in_use");
+    delete(&app, &alice, &format!("/entries/facilities/{}", id(&hall)))
+        .await
+        .assert(StatusCode::NO_CONTENT);
+    delete(&app, &alice, &place)
+        .await
+        .assert(StatusCode::NO_CONTENT);
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn merged_places_keep_their_facilities(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool).await;
+    let from = json!({ "name": "Demo Alt", "note": "Demo Bemerkung" });
+    let from = id(&create(&app, &alice, "places", from).await);
+    let into = id(&create(&app, &alice, "places", json!({ "name": "Demo Neu" })).await);
+    let other = id(&create(&app, &alice, "places", json!({ "name": "Demo Dritte" })).await);
+    let facility = async |place: &str, name: &str, rate: Option<i64>, note: Option<&str>| {
+        let body = json!({ "place_id": place, "name": name, "rate_rappen": rate, "note": note });
+        id(&create(&app, &alice, "facilities", body).await)
+    };
+    facility(&from, "25 m", Some(1200), Some("alt")).await;
+    let moving = facility(&from, "300 m", Some(2000), None).await;
+    let twin = facility(&into, "25M", None, Some("neu")).await;
+    let outside = facility(&other, "25 m", None, None).await;
+
+    // Facilities merge within their place only.
+    let reply = merge(&app, &alice, "facilities", &outside, &twin).await;
+    reply.assert(StatusCode::CONFLICT);
+    assert_eq!(reply.code(), "merge_mismatch");
+    let reply = merge(&app, &alice, "places", &from, &from).await;
+    assert_eq!(field_errors(&reply), ["into_id:invalid"]);
+
+    merge(&app, &alice, "places", &from, &into)
+        .await
+        .assert(StatusCode::NO_CONTENT);
+    let after = lists(&app, &alice).await;
+    assert_eq!(names(&after, "places"), ["Demo Dritte", "Demo Neu"]);
+    assert_eq!(
+        entry(&after, "places", "Demo Neu")["note"],
+        "Demo Bemerkung"
+    );
+    assert_eq!(after["facilities"].as_array().unwrap().len(), 3);
+    // The twin stays, with the rate it lacked and its own remark.
+    let kept = entry(&after, "facilities", "25M");
+    assert_eq!(kept["id"], twin.as_str());
+    assert_eq!(kept["rate_rappen"], 1200);
+    assert_eq!(kept["note"], "neu");
+    assert_eq!(entry(&after, "facilities", "300 m")["place_id"], into);
+
+    merge(&app, &alice, "facilities", &moving, &twin)
+        .await
+        .assert(StatusCode::NO_CONTENT);
+    let kept = entry(&lists(&app, &alice).await, "facilities", "25M");
+    assert_eq!(kept["rate_rappen"], 1200, "its own rate stays");
 }
 
 /// Later tables that refer to a list must be handled by the merge (`api/lists.rs`): this
@@ -604,7 +738,8 @@ async fn every_reference_to_a_list_is_known_to_the_merge(pool: PgPool) {
         "SELECT conrelid::regclass::text, confrelid::regclass::text, confdeltype::text
          FROM pg_constraint
          WHERE contype = 'f' AND confrelid::regclass::text IN
-           ('categories', 'subcategories', 'manufacturers', 'vendors', 'calibres')
+           ('categories', 'subcategories', 'manufacturers', 'vendors', 'calibres', 'places',
+            'facilities')
          ORDER BY 1, 2, 3",
     )
     .fetch_all(&pool)
@@ -626,6 +761,7 @@ async fn every_reference_to_a_list_is_known_to_the_merge(pool: PgPool) {
             ("calibre_accepts", "calibres", "a"),
             ("calibre_accepts", "calibres", "c"),
             ("calibre_aliases", "calibres", "c"),
+            ("facilities", "places", "a"),
             ("item_calibres", "calibres", "a"),
             ("items", "categories", "a"),
             ("items", "manufacturers", "a"),
@@ -671,6 +807,9 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         .send(&app)
         .await
         .assert(StatusCode::CREATED);
+    let range = create(&app, &alice, "places", json!({ "name": "Demo Anlage" })).await;
+    let hall = json!({ "place_id": range["id"], "name": "25 m" });
+    create(&app, &alice, "facilities", hall).await;
     // Ammunition with a box and a movement goes along too.
     let brand = create(
         &app,
@@ -725,6 +864,8 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         "calibres",
         "calibre_aliases",
         "calibre_accepts",
+        "places",
+        "facilities",
         "items",
         "item_calibres",
         "mounts",

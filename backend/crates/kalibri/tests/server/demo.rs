@@ -40,6 +40,8 @@ async fn rows(pool: &PgPool, inventory: Uuid) -> Vec<i64> {
         "ammo_movements",
         "manufacturers",
         "vendors",
+        "places",
+        "facilities",
     ] {
         counts.push(
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -106,7 +108,7 @@ async fn the_demo_seed_fills_an_empty_inventory_with_invented_data(pool: PgPool)
 
     // Brands, shops and persons are placeholders.
     let lists = get_as("/api/v1/lists", &alice.token).send(&app).await;
-    for list in ["manufacturers", "vendors"] {
+    for list in ["manufacturers", "vendors", "places"] {
         let names: Vec<&str> = lists.json[list]
             .as_array()
             .unwrap()

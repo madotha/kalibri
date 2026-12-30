@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE facilities SET name = $3, name_key = $4, rate_rappen = $5, note = $6,\n                hidden = $7, version = version + 1\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bb93321200292b8eaaf82fff2e2028872109ac55d0e89185ea8a7955e902a625"
+}
