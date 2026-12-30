@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE range_sessions SET version = version + 1 WHERE inventory_id = $2\n         AND id IN (SELECT session_id FROM session_lines WHERE foreign_calibre_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "08f5df954177e48d954394274a57dc602e859ab3915ca1e3efbd48f21c8520b4"
+}

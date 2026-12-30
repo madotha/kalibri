@@ -16,6 +16,20 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   300 m range, a clay stand), each with an optional rent per hour. Rename, hide, merge and delete them like the other
   lists; merging two places moves the facilities, and two of the same name become one. The full export (JSON) holds
   them, and the demo data brings invented ones.
+- Shooting sessions in the API (`/api/v1/range-sessions`; the pages follow): a session has a date, a place and
+  facility, a remark and its lines; a line names a weapon of the inventory (own or borrowed) or a foreign one, and
+  ammunition from the stock or foreign ammunition, with shots, rounds consumed, "approximately" and a remark.
+  Saving books the rounds out of the boxes in the same step: oldest first, a started box before a sealed one, or
+  the boxes chosen, with a hint when an older box still has rounds. What the stock does not hold stays open as
+  unallocated rounds. Bolts and arrows leave the stock only when lost or broken. Editing books again and keeps a
+  line's boxes; saving the same form twice makes one session. Deleting puts the session in the trash and gives its
+  rounds back; restoring books them again. Each session shows what its rounds cost. The full export (JSON) holds
+  the sessions.
+
+### Changed
+
+- A box that a session took rounds from can no longer be put in the trash; correct it with a booking instead. A
+  weapon named by a session stays in the trash and keeps its kind.
 
 ## [0.2.0] - 2026-12-30
 

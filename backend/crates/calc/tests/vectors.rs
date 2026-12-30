@@ -1,6 +1,9 @@
 //! The vectors of `testdata/calc/`, which the browser's copy runs too (`frontend/src/lib/calc/money.test.ts`).
 
-use kalibri_calc::{CalcError, box_price, cost_of_rounds, price_per_round, split, total};
+use kalibri_calc::{
+    CalcError, LineAllocation, LineDemand, StockBox, allocate, box_price, consumed, cost_of_rounds,
+    ledger_costs, older_box, price_per_round, split, total,
+};
 use serde_json::Value;
 
 fn read(name: &str) -> Vec<Value> {
@@ -107,6 +110,127 @@ fn a_price_per_round_survives_the_box_price_from_10_rounds_on() {
         for per_round in 0..=1000 {
             let price = box_price(per_round, size).unwrap();
             assert_eq!(price_per_round(price, size), Ok(per_round), "size {size}");
+        }
+    }
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().expect("a text").to_owned()
+}
+
+fn boxes(vector: &Value) -> Vec<StockBox<String, String>> {
+    vector["boxes"]
+        .as_array()
+        .expect("boxes")
+        .iter()
+        .map(|b| StockBox {
+            id: text(&b["id"]),
+            product: text(&b["product"]),
+            purchased: text(&b["purchased"]),
+            box_no: int(b, "boxNo"),
+            size: int(b, "size"),
+            available: int(b, "available"),
+        })
+        .collect()
+}
+
+fn pairs(value: &Value) -> Vec<(String, i64)> {
+    value
+        .as_array()
+        .expect("a list of pairs")
+        .iter()
+        .map(|pair| (text(&pair[0]), pair[1].as_i64().expect("a whole number")))
+        .collect()
+}
+
+/// A line of a vector: `rounds`, or `shots` with `consumed` and `reusable` as the form sends them.
+fn demand(line: &Value) -> Result<LineDemand<String>, CalcError> {
+    let rounds = if line.get("shots").is_some() {
+        consumed(
+            int(line, "shots"),
+            line["consumed"].as_i64(),
+            line["reusable"].as_bool().expect("reusable"),
+        )?
+    } else {
+        int(line, "rounds")
+    };
+    Ok(LineDemand {
+        product: text(&line["product"]),
+        rounds,
+        chosen: line.get("chosen").map(pairs),
+        previous: line
+            .get("previous")
+            .map_or_default(|p| p.as_array().expect("previous").iter().map(text).collect()),
+    })
+}
+
+#[test]
+fn allocation_follows_the_vectors() {
+    for v in read("allocation") {
+        let lines: Result<Vec<_>, _> = v["lines"].as_array().unwrap().iter().map(demand).collect();
+        let got = lines.and_then(|lines| allocate(&boxes(&v), &lines));
+        check(&v, got, || {
+            v["result"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| LineAllocation {
+                    takes: pairs(&r["takes"]),
+                    unallocated: int(r, "unallocated"),
+                })
+                .collect()
+        });
+    }
+}
+
+#[test]
+fn consumed_follows_the_vectors() {
+    for v in read("consumed") {
+        let got = consumed(
+            int(&v, "shots"),
+            v["typed"].as_i64(),
+            v["reusable"].as_bool().unwrap(),
+        );
+        check(&v, got, || int(&v, "consumed"));
+    }
+}
+
+#[test]
+fn ledger_costs_follow_the_vectors() {
+    for v in read("ledger-cost") {
+        let got = ledger_costs(int(&v, "price"), int(&v, "size"), &ints(&v["rounds"]));
+        check(&v, got, || ints(&v["costs"]));
+    }
+}
+
+#[test]
+fn older_box_follows_the_vectors() {
+    for v in read("older-box") {
+        let chosen: Vec<String> = v["chosen"].as_array().unwrap().iter().map(text).collect();
+        let got = older_box(&boxes(&v), &chosen, &text(&v["box"]));
+        assert_eq!(got, v["older"].as_str().map(str::to_owned), "{v}");
+    }
+}
+
+#[test]
+fn a_box_taken_by_sessions_costs_its_price_whatever_the_parts() {
+    for size in 1..=20 {
+        for price in [0, 1, 7, 99, 100, 1999] {
+            for step in 1..=size {
+                let mut rounds = Vec::new();
+                let mut left = size;
+                while left > 0 {
+                    let n = step.min(left);
+                    rounds.push(-n);
+                    left -= n;
+                }
+                let costs = ledger_costs(price, size, &rounds).unwrap();
+                assert_eq!(
+                    costs.iter().sum::<i64>(),
+                    price,
+                    "price {price}, size {size}"
+                );
+            }
         }
     }
 }

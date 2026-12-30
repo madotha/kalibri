@@ -34,6 +34,7 @@ pub mod mounts;
 mod oidc;
 pub mod overview;
 pub mod places;
+pub mod range_sessions;
 pub mod recovery_kit;
 pub mod totp;
 pub mod trash;
@@ -69,6 +70,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "ammo", description = "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"),
         (name = "export", description = "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"),
         (name = "import", description = "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"),
+        (name = "sessions", description = "Shooting sessions (Schiessen) of the inventory: lines with a weapon (own, borrowed or foreign) and ammunition (from the stock or foreign), booked out of the boxes oldest first or as chosen, in one transaction; the trash gives the rounds back"),
         (name = "trash", description = "Items and ammunition boxes in the trash (30 days), and deleting them for good (a step-up first; audited)"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres, places, facilities"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
@@ -167,6 +169,14 @@ fn authenticated() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(ammo_boxes::restore_box))
         .routes(routes!(ammo_boxes::book))
+        .routes(routes!(range_sessions::list, range_sessions::create))
+        .routes(routes!(range_sessions::trash_list))
+        .routes(routes!(
+            range_sessions::get,
+            range_sessions::update,
+            range_sessions::trash
+        ))
+        .routes(routes!(range_sessions::restore))
         .routes(routes!(export::export_items))
         .routes(routes!(export::export_boxes))
         .routes(routes!(export::export_movements))

@@ -40,7 +40,7 @@ use crate::{
         audit::Action,
         export::{
             Contents, ExportAmmoType, ExportBox, ExportItem, ExportMount, ExportMovement,
-            ExportPurchase, ItemSecrets,
+            ExportPurchase, ExportSession, ExportSessionLine, ItemSecrets,
         },
         items::{Condition, DisposalKind, ItemStatus, Ownership, Sealed},
         lists::Lists,
@@ -107,7 +107,7 @@ pub struct FullExport {
 
 /// Every row of the inventory (`POST /export/all`): the lists, the items with their calibres
 /// and assignments, the products with the numbers they gave, the purchases, the boxes and the
-/// ledger, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,
+/// ledger, the shooting sessions with their lines, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,
 /// dates `YYYY-MM-DD`. Meant to be imported into an empty inventory.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ExportDocument {
@@ -127,6 +127,9 @@ pub struct ExportDocument {
     pub purchases: Vec<ExportPurchase>,
     pub ammo_boxes: Vec<ExportBox>,
     pub movements: Vec<ExportMovement>,
+    /// Shooting sessions (since 0.3.0), the trash included.
+    pub range_sessions: Vec<ExportSession>,
+    pub session_lines: Vec<ExportSessionLine>,
 }
 
 /// What was exported, for the audit entry and the file name.
@@ -171,7 +174,7 @@ struct Words {
     disposed: &'static str,
     unreadable: &'static str,
     disposal: [&'static str; 7],
-    reasons: [&'static str; 5],
+    reasons: [&'static str; 6],
 }
 
 struct ItemHeaders {
@@ -324,6 +327,7 @@ const GERMAN: Words = Words {
         "Verschenkt oder verkauft",
         "Defekt",
         "Verloren",
+        "Schiessen",
     ],
 };
 
@@ -417,6 +421,7 @@ const ENGLISH: Words = Words {
         "Given away or sold",
         "Defective",
         "Lost",
+        "Shooting session",
     ],
 };
 
@@ -448,6 +453,7 @@ impl Words {
             MovementReason::Given => 2,
             MovementReason::Defective => 3,
             MovementReason::Lost => 4,
+            MovementReason::Session => 5,
         }]
     }
 }
@@ -905,6 +911,8 @@ async fn export(
                 purchases: contents.purchases,
                 ammo_boxes: contents.boxes,
                 movements: contents.movements,
+                range_sessions: contents.sessions,
+                session_lines: contents.session_lines,
             };
             let body = serde_json::to_vec_pretty(&document)
                 .map_err(|error| ApiError::Internal(format!("json: {error}").into()))?;

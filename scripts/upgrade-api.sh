@@ -104,6 +104,31 @@ case "$mode" in
       404) pass "no places in this release" ;;
       *) fail "place: expected 201, got $place"; exit 1 ;;
     esac
+    # A box with a movement out of it (a release before ammunition has no such route: 404). The
+    # new release keeps the ledger: the box still holds 40 of its 50 rounds.
+    ammo=404
+    calibre="$(call admin POST /lists/calibres '{"name":"Upgrade check calibre"}')"
+    if [ "$calibre" = 201 ]; then
+      sed -n 's/^{"id":"\([^"]*\)".*/\1/p' "$state/body" > "$state/calibre.id"
+      expect "manufacturer made" 201 admin POST /lists/manufacturers '{"name":"Upgrade check maker"}' || exit 1
+      sed -n 's/^{"id":"\([^"]*\)".*/\1/p' "$state/body" > "$state/maker.id"
+      expect "admin reads the lists" 200 admin GET /lists || exit 1
+      category="$(grep -o '{"id":"[^"]*","scope":"ammo","name":"[^"]*","kind":null,"reusable":false' "$state/body" | head -n 1 | sed 's/^{"id":"\([^"]*\)".*/\1/')"
+      ammo="$(call admin POST /ammo/types "{\"category_id\":\"$category\",\"calibre_id\":\"$(get calibre.id)\",\"manufacturer_id\":\"$(get maker.id)\",\"name\":\"Upgrade check rounds\"}")"
+    fi
+    case "$ammo" in
+      201)
+        sed -n 's/^{"id":"\([^"]*\)".*/\1/p' "$state/body" > "$state/product.id"
+        expect "purchase made" 201 admin POST /ammo/purchases \
+          "{\"date\":\"2026-01-10\",\"lines\":[{\"ammo_type_id\":\"$(get product.id)\",\"boxes\":1,\"rounds_per_box\":50,\"price\":{\"per_box\":2000}}]}" || exit 1
+        sed -n 's/.*"boxes":\[{"id":"\([^"]*\)".*/\1/p' "$state/body" > "$state/box.id"
+        [ -s "$state/box.id" ] && pass "box made" || { fail "no id in the box"; exit 1; }
+        expect "rounds booked out of the box" 201 admin POST "/ammo/boxes/$(get box.id)/movements" \
+          '{"reason":"opening","rounds":-10,"date":"2026-01-11"}' || exit 1
+        ;;
+      404) pass "no ammunition in this release" ;;
+      *) fail "ammunition: expected 201, got $ammo"; exit 1 ;;
+    esac
     invite used.token "used invitation" || exit 1
     expect "second user accepts the invitation" 200 user POST /invitations/accept \
       "{\"token\":\"$(get used.token)\",\"username\":\"upgrade-user\",\"display_name\":\"Upgrade User\",\"password\":\"$(get user.pw)\"}" || exit 1
@@ -134,6 +159,11 @@ case "$mode" in
     if [ -s "$state/place.id" ] && expect "admin reads the lists" 200 admin-new GET /lists; then
       has "place kept" '"name":"Upgrade check range"'
       has "facility kept with its rate" '"name":"Upgrade check hall","rate_rappen":1250'
+    fi
+    # Only when `setup` ran on a release with ammunition.
+    if [ -s "$state/box.id" ] && expect "admin reads the box" 200 admin-new GET "/ammo/boxes/$(get box.id)"; then
+      has "box keeps its rounds" '"rounds_remaining":40'
+      has "... and its movement" '"rounds":-10,"reason":"opening"'
     fi
     expect "open invitation still works" 200 none POST /invitations/check "{\"token\":\"$(get open.token)\"}" || true
     expect "used invitation is refused" 404 none POST /invitations/check "{\"token\":\"$(get used.token)\"}" || true

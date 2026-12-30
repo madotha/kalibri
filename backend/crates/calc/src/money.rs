@@ -23,6 +23,10 @@ pub enum CalcError {
     Weight,
     /// The weights add up to 0 (also: there are none), so there is nobody to split among.
     NoWeight,
+    /// The rounds of the chosen boxes do not add up to the line's.
+    ChosenSum,
+    /// A box chosen twice for one line.
+    ChosenTwice,
 }
 
 impl CalcError {
@@ -34,6 +38,8 @@ impl CalcError {
             Self::Rounds => "rounds",
             Self::Weight => "weight",
             Self::NoWeight => "no_weight",
+            Self::ChosenSum => "chosen_sum",
+            Self::ChosenTwice => "chosen_twice",
         }
     }
 }

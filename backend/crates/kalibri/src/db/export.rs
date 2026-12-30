@@ -20,6 +20,7 @@ use crate::{
         ammo::MovementReason,
         items::{Condition, DisposalKind, ItemStatus, Ownership, Sealed, iso_date},
         lists::Lists,
+        range_sessions::ChosenBox,
     },
 };
 
@@ -182,9 +183,52 @@ pub struct ExportMovement {
     #[schema(value_type = String, format = Date)]
     pub date: Date,
     pub note: Option<String>,
+    /// The session line of a `session` movement.
+    pub session_line_id: Option<Uuid>,
     #[serde(with = "time::serde::rfc3339")]
     #[schema(value_type = String, format = DateTime)]
     pub created_at: OffsetDateTime,
+}
+
+/// A shooting session (its lines are in `session_lines`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ExportSession {
+    pub id: Uuid,
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub date: Date,
+    pub place_id: Option<Uuid>,
+    pub facility_id: Option<Uuid>,
+    pub note: Option<String>,
+    /// Set for a session in the trash (its movements are gone until it is restored).
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub deleted_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    pub created_at: OffsetDateTime,
+}
+
+/// A line of a session; its movements name it with `session_line_id`.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ExportSessionLine {
+    pub id: Uuid,
+    pub session_id: Uuid,
+    /// The order within the session, from 0.
+    pub sort: i32,
+    pub item_id: Option<Uuid>,
+    pub foreign_weapon: Option<String>,
+    pub ammo_type_id: Option<Uuid>,
+    pub foreign_ammo: Option<String>,
+    pub foreign_calibre_id: Option<Uuid>,
+    pub shots: i32,
+    pub consumed: i32,
+    pub approximate: bool,
+    pub books_stock: bool,
+    pub unallocated: i32,
+    /// The boxes the user chose; empty: the app chose.
+    pub chosen_boxes: Vec<ChosenBox>,
+    pub note: Option<String>,
 }
 
 /// Everything of an inventory, as read for one export.
@@ -200,6 +244,27 @@ pub struct Contents {
     pub purchases: Vec<ExportPurchase>,
     pub boxes: Vec<ExportBox>,
     pub movements: Vec<ExportMovement>,
+    pub sessions: Vec<ExportSession>,
+    pub session_lines: Vec<ExportSessionLine>,
+}
+
+struct LineRow {
+    id: Uuid,
+    session_id: Uuid,
+    sort: i32,
+    item_id: Option<Uuid>,
+    foreign_weapon: Option<String>,
+    ammo_type_id: Option<Uuid>,
+    foreign_ammo: Option<String>,
+    foreign_calibre_id: Option<Uuid>,
+    shots: i32,
+    consumed: i32,
+    approximate: bool,
+    books_stock: bool,
+    unallocated: i32,
+    chosen_box_ids: Vec<Uuid>,
+    chosen_rounds: Vec<i32>,
+    note: Option<String>,
 }
 
 struct ItemRow {
@@ -327,6 +392,7 @@ async fn items(
 
 /// Reads everything of the inventory in one read-only snapshot (`REPEATABLE READ`), so the
 /// rows fit together. `sensitive`: read the sealed class A values too.
+#[allow(clippy::too_many_lines)] // one query per table, in the order of the document
 pub async fn read(
     conn: &mut PgConnection,
     scope: InventoryId,
@@ -410,13 +476,62 @@ pub async fn read(
     let movements = sqlx::query_as!(
         ExportMovement,
         r#"SELECT id, box_id, rounds, reason AS "reason: MovementReason", date, note,
-                  created_at
+                  session_line_id, created_at
            FROM ammo_movements WHERE inventory_id = $1
            ORDER BY date, created_at, id"#,
         scope.get(),
     )
     .fetch_all(&mut *tx)
     .await?;
+    let sessions = sqlx::query_as!(
+        ExportSession,
+        "SELECT id, date, place_id, facility_id, note, deleted_at, created_at
+         FROM range_sessions WHERE inventory_id = $1 ORDER BY date, created_at, id",
+        scope.get(),
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let session_lines = sqlx::query_as!(
+        LineRow,
+        r#"SELECT l.id, l.session_id, l.sort, l.item_id, l.foreign_weapon, l.ammo_type_id,
+                  l.foreign_ammo, l.foreign_calibre_id, l.shots, l.consumed, l.approximate,
+                  l.books_stock, l.unallocated,
+                  ARRAY(SELECT c.box_id FROM session_line_boxes c
+                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS "chosen_box_ids!",
+                  ARRAY(SELECT c.rounds FROM session_line_boxes c
+                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS "chosen_rounds!",
+                  l.note
+           FROM session_lines l JOIN range_sessions s ON s.id = l.session_id
+           WHERE l.inventory_id = $1
+           ORDER BY s.date, s.created_at, s.id, l.sort, l.id"#,
+        scope.get(),
+    )
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(|row| ExportSessionLine {
+        id: row.id,
+        session_id: row.session_id,
+        sort: row.sort,
+        item_id: row.item_id,
+        foreign_weapon: row.foreign_weapon,
+        ammo_type_id: row.ammo_type_id,
+        foreign_ammo: row.foreign_ammo,
+        foreign_calibre_id: row.foreign_calibre_id,
+        shots: row.shots,
+        consumed: row.consumed,
+        approximate: row.approximate,
+        books_stock: row.books_stock,
+        unallocated: row.unallocated,
+        chosen_boxes: row
+            .chosen_box_ids
+            .into_iter()
+            .zip(row.chosen_rounds)
+            .map(|(box_id, rounds)| ChosenBox { box_id, rounds })
+            .collect(),
+        note: row.note,
+    })
+    .collect();
     tx.commit().await?;
     Ok(Contents {
         language: owner.language,
@@ -427,5 +542,7 @@ pub async fn read(
         purchases,
         boxes,
         movements,
+        sessions,
+        session_lines,
     })
 }

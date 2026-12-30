@@ -26,6 +26,7 @@ pub mod lists;
 pub mod login_failures;
 pub mod mounts;
 pub mod oidc;
+pub mod range_sessions;
 pub mod sessions;
 pub mod totp;
 pub mod trash;

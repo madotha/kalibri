@@ -735,7 +735,8 @@ async fn every_booking_path_keeps_the_ledger_within_the_box(pool: PgPool) {
             )
             .await
         ),
-        ["body:invalid"]
+        ["reason:invalid"],
+        "only a session books its rounds"
     );
     // The size can be corrected, not below what is used; the remaining rounds follow.
     let mut input = box_input(&detail["box"]);

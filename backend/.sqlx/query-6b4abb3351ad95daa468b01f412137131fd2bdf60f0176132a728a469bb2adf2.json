@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM session_lines l JOIN items i ON i.id = l.item_id\n           WHERE i.id = $1 AND i.inventory_id = $2 AND i.deleted_at IS NOT NULL) AS \"used!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "used!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6b4abb3351ad95daa468b01f412137131fd2bdf60f0176132a728a469bb2adf2"
+}

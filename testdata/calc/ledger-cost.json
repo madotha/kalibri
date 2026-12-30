@@ -1,0 +1,15 @@
+[
+	{"name": "a whole box at once", "price": 2000, "size": 3, "rounds": [-3], "costs": [2000]},
+	{"name": "three parts add up to the box", "price": 2000, "size": 3, "rounds": [-1, -1, -1], "costs": [667, 666, 667]},
+	{"name": "rounds used before the app count for the position", "price": 2000, "size": 3, "rounds": [-1, -2], "costs": [667, 1333]},
+	{"name": "the middle part takes the rounding", "price": 100, "size": 3, "rounds": [-1, -1], "costs": [33, 34]},
+	{"name": "the same part after the earlier one is deleted is a Rappen less", "price": 100, "size": 3, "rounds": [-1], "costs": [33]},
+	{"name": "rounds put back cost nothing and move the position back", "price": 2000, "size": 3, "rounds": [-2, 1, -2], "costs": [1333, 0, 1333]},
+	{"name": "a ledger out of order stays within the box", "price": 2000, "size": 3, "rounds": [1, -3], "costs": [0, 2000]},
+	{"name": "a box of 50 by sessions", "price": 2450, "size": 50, "rounds": [-20, -10, -20], "costs": [980, 490, 980]},
+	{"name": "no movements", "price": 2450, "size": 50, "rounds": [], "costs": []},
+	{"name": "a price of 0", "price": 0, "size": 50, "rounds": [-50], "costs": [0]},
+	{"name": "a negative price", "price": -1, "size": 50, "rounds": [-1], "error": "amount"},
+	{"name": "more than the box holds", "price": 100, "size": 50, "rounds": [-51], "error": "rounds"},
+	{"name": "a box of 0", "price": 100, "size": 0, "rounds": [], "error": "box_size"}
+]

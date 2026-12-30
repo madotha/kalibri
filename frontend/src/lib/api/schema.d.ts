@@ -337,6 +337,7 @@ export interface paths {
         /**
          * `DELETE /ammo/boxes/{id}`: to the trash (for mistakes; rounds that left are booked out).
          *     Restorable for 30 days, then deleted for good with its movements; its number stays given.
+         *     A box that sessions took rounds from stays: it is emptied or corrected instead.
          */
         delete: operations["trash_ammo_box"];
         options?: never;
@@ -1800,6 +1801,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/range-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /range-sessions`: the sessions, newest first. */
+        get: operations["list_range_sessions"];
+        put?: never;
+        /**
+         * `POST /range-sessions`: a session with its lines, booked out of the boxes in one
+         *     transaction. With a `client_id` that saved a session before, nothing is written and that
+         *     session is the answer (`200`).
+         */
+        post: operations["create_range_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/range-sessions/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /range-sessions/trash`: the sessions in the trash, the last deleted first. */
+        get: operations["list_range_session_trash"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/range-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_range_session"];
+        /**
+         * `PUT /range-sessions/{id}`: the whole session as the body has it, booked again in one
+         *     transaction. A line with its `id` keeps its boxes as far as they hold the rounds; more rounds
+         *     come oldest first. For chosen boxes, what a box no longer holds (a later session emptied it)
+         *     becomes unallocated.
+         */
+        put: operations["update_range_session"];
+        post?: never;
+        /**
+         * `DELETE /range-sessions/{id}`: to the trash; its rounds go back into their boxes at once.
+         *     Restorable for 30 days, then deleted for good.
+         */
+        delete: operations["trash_range_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/range-sessions/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /range-sessions/{id}/restore`: back from the trash and booked again: chosen boxes as
+         *     chosen, the other lines oldest first. What the stock no longer holds becomes unallocated
+         *     (an open task); restoring is never refused for it.
+         */
+        post: operations["restore_range_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trash": {
         parameters: {
             query?: never;
@@ -1811,7 +1898,10 @@ export interface paths {
         get: operations["get_trash"];
         put?: never;
         post?: never;
-        /** `DELETE /trash`: empties the trash; everything in it is deleted for good. */
+        /**
+         * `DELETE /trash`: empties the trash; everything in it is deleted for good, except items that
+         *     session lines name.
+         */
         delete: operations["empty_trash"];
         options?: never;
         head?: never;
@@ -2279,6 +2369,16 @@ export interface components {
              */
             new_username?: string | null;
         };
+        /** @description A box chosen for a line ("Schachteln wählen"), with the rounds from it. */
+        ChosenBox: {
+            /** Format: uuid */
+            box_id: string;
+            /**
+             * Format: int32
+             * @description 1 to 1 000 000.
+             */
+            rounds: number;
+        };
         /**
          * @description The values of `color_mode` (the database allows only these), for the
          *     `OpenAPI` document.
@@ -2508,7 +2608,7 @@ export interface components {
         /**
          * @description Every row of the inventory (`POST /export/all`): the lists, the items with their calibres
          *     and assignments, the products with the numbers they gave, the purchases, the boxes and the
-         *     ledger, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,
+         *     ledger, the shooting sessions with their lines, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,
          *     dates `YYYY-MM-DD`. Meant to be imported into an empty inventory.
          */
         ExportDocument: {
@@ -2523,8 +2623,11 @@ export interface components {
             mounts: components["schemas"]["ExportMount"][];
             movements: components["schemas"]["ExportMovement"][];
             purchases: components["schemas"]["ExportPurchase"][];
+            /** @description Shooting sessions (since 0.3.0), the trash included. */
+            range_sessions: components["schemas"]["ExportSession"][];
             /** @description Whether the items carry their class A values (`sensitive`). */
             sensitive_fields: boolean;
+            session_lines: components["schemas"]["ExportSessionLine"][];
             /**
              * Format: int32
              * @description The version of this format, now 1.
@@ -2620,6 +2723,11 @@ export interface components {
              * @description Signed: negative takes rounds out, positive puts them back.
              */
             rounds: number;
+            /**
+             * Format: uuid
+             * @description The session line of a `session` movement.
+             */
+            session_line_id?: string | null;
         };
         ExportPurchase: {
             /** Format: date */
@@ -2631,6 +2739,56 @@ export interface components {
             shipping_rappen?: number | null;
             /** Format: uuid */
             vendor_id?: string | null;
+        };
+        /** @description A shooting session (its lines are in `session_lines`). */
+        ExportSession: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: date-time
+             * @description Set for a session in the trash (its movements are gone until it is restored).
+             */
+            deleted_at?: string | null;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            /** Format: uuid */
+            place_id?: string | null;
+        };
+        /** @description A line of a session; its movements name it with `session_line_id`. */
+        ExportSessionLine: {
+            /** Format: uuid */
+            ammo_type_id?: string | null;
+            approximate: boolean;
+            books_stock: boolean;
+            /** @description The boxes the user chose; empty: the app chose. */
+            chosen_boxes: components["schemas"]["ChosenBox"][];
+            /** Format: int32 */
+            consumed: number;
+            foreign_ammo?: string | null;
+            /** Format: uuid */
+            foreign_calibre_id?: string | null;
+            foreign_weapon?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            item_id?: string | null;
+            note?: string | null;
+            /** Format: uuid */
+            session_id: string;
+            /** Format: int32 */
+            shots: number;
+            /**
+             * Format: int32
+             * @description The order within the session, from 0.
+             */
+            sort: number;
+            /** Format: int32 */
+            unallocated: number;
         };
         /** @description The Anlage inside a place. */
         Facility: {
@@ -3013,6 +3171,74 @@ export interface components {
             count: number;
             kind: components["schemas"]["ItemKind"];
         };
+        /** @description A box a line took rounds from. */
+        LineBox: {
+            /** Format: uuid */
+            box_id: string;
+            /**
+             * Format: int32
+             * @description The inventory number ("#64").
+             */
+            box_no: number;
+            /**
+             * Format: int64
+             * @description What these rounds cost by their place in the box's ledger (`concept/data-model.md`
+             *     7.1); `null`: the box has no price.
+             */
+            cost_rappen?: number | null;
+            /**
+             * Format: uuid
+             * @description For a chosen box: an older box of the product with rounds left that the line did not
+             *     choose (the hint "#61 ist älter"; it never blocks).
+             */
+            older_box_id?: string | null;
+            /** Format: int32 */
+            rounds: number;
+        };
+        /** @description A line as the form sends it. */
+        LineInput: {
+            /**
+             * Format: uuid
+             * @description A product of the stock; exactly one of `ammo_type_id` and `foreign_ammo`.
+             */
+            ammo_type_id?: string | null;
+            approximate?: boolean;
+            /**
+             * @description The boxes chosen ("Schachteln wählen"), adding up to `consumed`; left out: the app
+             *     chooses (an edited line keeps its boxes, then oldest first).
+             */
+            boxes?: components["schemas"]["ChosenBox"][] | null;
+            /**
+             * Format: int32
+             * @description Rounds that leave the stock; left out: the shots, for reusable ammunition 0.
+             */
+            consumed?: number | null;
+            /** @description Foreign ammunition (brand and description): counts for the weapon, books no stock. */
+            foreign_ammo?: string | null;
+            /**
+             * Format: uuid
+             * @description The calibre of the foreign ammunition.
+             */
+            foreign_calibre_id?: string | null;
+            /** @description A one-off weapon that is not in the inventory; not together with `item_id`. */
+            foreign_weapon?: string | null;
+            /**
+             * Format: uuid
+             * @description The line's ID when the session is edited (it keeps its boxes); left out for a new line.
+             */
+            id?: string | null;
+            /**
+             * Format: uuid
+             * @description A weapon of the inventory (kind `shooting`, own or borrowed).
+             */
+            item_id?: string | null;
+            note?: string | null;
+            /**
+             * Format: int32
+             * @description 0 to 1 000 000.
+             */
+            shots: number;
+        };
         /**
          * @description The price of a line, in one of three forms; the box prices follow from it
          *     (`concept/data-model.md` 7.1). Left out or `null`: unknown.
@@ -3218,6 +3444,11 @@ export interface components {
              * @description Signed: negative takes rounds out, positive puts them back.
              */
             rounds: number;
+            /**
+             * Format: uuid
+             * @description The session of a `session` movement.
+             */
+            session_id?: string | null;
         };
         /** @description Rounds out of a box (or, for a stock count, back in). */
         MovementInput: {
@@ -3235,11 +3466,11 @@ export interface components {
             rounds: number;
         };
         /**
-         * @description Why rounds left a box or came back (`concept/data-model.md` 4.5). `session` comes with
-         *     sessions (M2.2), booked through [`book`] as well, with its session line.
+         * @description Why rounds left a box or came back (`concept/data-model.md` 4.5). `session` movements are
+         *     booked only by saving their session (M2.2), with their session line.
          * @enum {string}
          */
-        MovementReason: "opening" | "adjustment" | "given" | "defective" | "lost";
+        MovementReason: "opening" | "adjustment" | "given" | "defective" | "lost" | "session";
         NewCalibre: {
             accepts?: string[];
             aliases?: string[];
@@ -3499,6 +3730,46 @@ export interface components {
             /** @description The product's if not named. */
             url?: string | null;
         };
+        /** @description A session with its lines, as the session page shows it. */
+        RangeSession: {
+            /**
+             * Format: uuid
+             * @description The ID the form made with its draft.
+             */
+            client_id?: string | null;
+            /**
+             * Format: int64
+             * @description Cost of all rounds taken from boxes with a price.
+             */
+            cost_rappen: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /** Format: date-time */
+            deleted_at?: string | null;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            lines: components["schemas"]["SessionLine"][];
+            /**
+             * Format: int64
+             * @description Lines that took from a box without a price.
+             */
+            lines_without_price: number;
+            note?: string | null;
+            /** Format: uuid */
+            place_id?: string | null;
+            /** Format: int64 */
+            shots: number;
+            /** Format: int64 */
+            unallocated: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
+        };
         /** @description The recovery codes, shown once. */
         RecoveryCodes: {
             /**
@@ -3657,6 +3928,121 @@ export interface components {
             /** Format: date-time */
             signed_in_at: string;
             user_agent?: string | null;
+        };
+        /** @description A new session (`POST`, with `client_id`), or the whole session (`PUT`, with `version`). */
+        SessionInput: {
+            /**
+             * Format: uuid
+             * @description Made by the form with its draft: the same ID saves once. Only for a new session.
+             */
+            client_id?: string | null;
+            /**
+             * Format: date
+             * @description Today if not named.
+             */
+            date?: string | null;
+            /**
+             * Format: uuid
+             * @description A facility of the place; the place follows from it when left out.
+             */
+            facility_id?: string | null;
+            /** @description 1 to 200, in their order. */
+            lines: components["schemas"]["LineInput"][];
+            note?: string | null;
+            /** Format: uuid */
+            place_id?: string | null;
+            /**
+             * Format: int32
+             * @description Required for `PUT`.
+             */
+            version?: number | null;
+        };
+        /** @description A line of a session. */
+        SessionLine: {
+            /**
+             * Format: uuid
+             * @description Ammunition from the stock.
+             */
+            ammo_type_id?: string | null;
+            /** @description The counts are not exact. */
+            approximate: boolean;
+            /** @description Whether the line takes rounds from boxes (stock ammunition). */
+            books_stock: boolean;
+            /** @description The boxes the line took rounds from, in that order (none while in the trash). */
+            boxes: components["schemas"]["LineBox"][];
+            /** @description The boxes the user chose; `null`: the app chose, oldest first. */
+            chosen_boxes?: components["schemas"]["ChosenBox"][] | null;
+            /**
+             * Format: int32
+             * @description Rounds that leave the stock.
+             */
+            consumed: number;
+            /**
+             * Format: int64
+             * @description Cost of the rounds taken from boxes with a price.
+             */
+            cost_rappen: number;
+            /** @description Foreign ammunition (brand and description), not in the stock. */
+            foreign_ammo?: string | null;
+            /** Format: uuid */
+            foreign_calibre_id?: string | null;
+            /** @description A one-off weapon that is not in the inventory. */
+            foreign_weapon?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description A weapon of the inventory, own or borrowed: its round count includes `shots`.
+             */
+            item_id?: string | null;
+            note?: string | null;
+            /** Format: int32 */
+            shots: number;
+            /**
+             * Format: int32
+             * @description Rounds that no box could give: an open task until the session is edited.
+             */
+            unallocated: number;
+            /** @description A box the line took from has no price. */
+            without_price: boolean;
+        };
+        /** @description A session as lists show it, without its lines. */
+        SessionSummary: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: date-time
+             * @description Only for a session in the trash: since when (it is gone for good 30 days later).
+             */
+            deleted_at?: string | null;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description How many lines.
+             */
+            lines: number;
+            note?: string | null;
+            /** Format: uuid */
+            place_id?: string | null;
+            /**
+             * Format: int64
+             * @description Shots of all lines.
+             */
+            shots: number;
+            /**
+             * Format: int64
+             * @description Rounds of all lines that no box could give: an open task.
+             */
+            unallocated: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
         };
         SetAdmin: {
             is_admin: boolean;
@@ -5072,6 +5458,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description `used_in_sessions`: a session took rounds from it; book a correction instead */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     book_ammo_movement: {
@@ -5117,7 +5512,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `rounds`: `invalid` (0, too large, or positive for another reason than `adjustment`), `out_of_box` (the box would hold fewer than none or more than its size); `note`: `too_long`, `invalid` */
+            /** @description `reason`: `invalid` (`session`: only a session books those); `rounds`: `invalid` (0, too large, or positive for another reason than `adjustment`), `out_of_box` (the box would hold fewer than none or more than its size); `note`: `too_long`, `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5511,7 +5906,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `in_use`: it has boxes; merge or hide it */
+            /** @description `in_use`: it has boxes or session lines; merge or hide it */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7069,7 +7464,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments); `mount`: `invalid` (only for a new item) */
+            /** @description As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments), `in_sessions` (another kind while sessions name it); `mount`: `invalid` (only for a new item) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9217,6 +9612,317 @@ export interface operations {
             };
         };
     };
+    list_range_sessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions not in the trash, by date, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSummary"][];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_range_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionInput"];
+            };
+        };
+        responses: {
+            /** @description The session that this `client_id` saved before; nothing was written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RangeSession"];
+                };
+            };
+            /** @description The session with its lines and the boxes they took */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RangeSession"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: a place, facility, item, product, calibre or box that is not one of this inventory (or in the trash) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_range_session_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions deleted in the last 30 days */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSummary"][];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_range_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session with its lines, the boxes they took, their cost, and the hint for chosen boxes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RangeSession"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also in the trash) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_range_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionInput"];
+            };
+        };
+        responses: {
+            /** @description The session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RangeSession"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: the session (also in the trash), or an ID of the body */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the session as it is; `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description As for a new session; `version`: `required` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trash_range_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In the trash; the boxes hold its rounds again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also when it is in the trash already) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restore_range_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session, booked again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RangeSession"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: not in the trash (or longer than 30 days) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_trash: {
         parameters: {
             query?: never;
@@ -9371,6 +10077,15 @@ export interface operations {
             };
             /** @description `not_found`: no item of this inventory in the trash */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `used_in_sessions`: session lines name it; it stays while they exist */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

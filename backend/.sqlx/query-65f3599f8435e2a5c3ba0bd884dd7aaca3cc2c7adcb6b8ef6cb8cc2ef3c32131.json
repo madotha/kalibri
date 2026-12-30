@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (\n             DELETE FROM ammo_movements WHERE inventory_id = $1 AND id = ANY($2)\n         )\n         INSERT INTO ammo_movements (inventory_id, box_id, rounds, reason, date, note,\n                                     import_batch_id, session_line_id)\n         SELECT $1, m.box_id, m.rounds, m.reason, m.date, m.note, m.batch, m.line\n         FROM unnest($3::uuid[], $4::int4[], $5::text[], $6::date[], $7::text[], $8::uuid[],\n                     $9::uuid[])\n              WITH ORDINALITY AS m(box_id, rounds, reason, date, note, batch, line, n)\n         ORDER BY m.n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "Int4Array",
+        "TextArray",
+        "DateArray",
+        "TextArray",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "65f3599f8435e2a5c3ba0bd884dd7aaca3cc2c7adcb6b8ef6cb8cc2ef3c32131"
+}

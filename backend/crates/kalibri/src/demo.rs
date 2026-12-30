@@ -534,6 +534,7 @@ async fn write_ammo(
                 date,
                 note: None,
                 import_batch_id: None,
+                session_line_id: None,
             };
             db::ammo::book(tx, scope, &booking).await?;
             seeded.movements += 1;

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.kind AS \"kind: ItemKind\", i.deleted_at IS NOT NULL AS \"trashed!\"\n                   FROM items i JOIN categories c ON c.id = i.category_id\n                   WHERE i.id = $1 AND i.inventory_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind: ItemKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "trashed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "0900da98e56017500402fe5b080b263c22ba51d64c353c72a92ccdc311dabe10"
+}

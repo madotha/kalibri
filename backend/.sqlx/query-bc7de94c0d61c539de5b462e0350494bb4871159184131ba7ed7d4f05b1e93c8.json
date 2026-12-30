@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE session_lines SET ammo_type_id = $2 WHERE ammo_type_id = $1 AND inventory_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc7de94c0d61c539de5b462e0350494bb4871159184131ba7ed7d4f05b1e93c8"
+}

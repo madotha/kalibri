@@ -715,6 +715,7 @@ async fn write_boxes(
                 date: row.purchase_date,
                 note: None,
                 import_batch_id: Some(batch),
+                session_line_id: None,
             };
             db::ammo::book(tx, scope, &booking)
                 .await

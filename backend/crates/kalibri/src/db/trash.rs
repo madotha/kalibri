@@ -32,21 +32,39 @@ pub async fn counts(conn: &mut PgConnection, scope: InventoryId) -> Result<Count
 }
 
 /// Deletes for good the items in the trash: the one named, or all (`None`). Their mounts
-/// go with them (the database's cascade). Returns how many went.
+/// go with them (the database's cascade). An item that session lines name stays (it is not
+/// deleted for good while they exist). Returns how many went.
 pub async fn delete_items(
     conn: &mut PgConnection,
     scope: InventoryId,
     only: Option<Uuid>,
 ) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query!(
-        "DELETE FROM items
-         WHERE inventory_id = $1 AND deleted_at IS NOT NULL AND ($2::uuid IS NULL OR id = $2)",
+        "DELETE FROM items i
+         WHERE i.inventory_id = $1 AND i.deleted_at IS NOT NULL AND ($2::uuid IS NULL OR i.id = $2)
+           AND NOT EXISTS (SELECT 1 FROM session_lines l WHERE l.item_id = i.id)",
         scope.get(),
         only,
     )
     .execute(conn)
     .await?
     .rows_affected())
+}
+
+/// Whether the item in the trash is named by session lines.
+pub async fn item_in_sessions(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM session_lines l JOIN items i ON i.id = l.item_id
+           WHERE i.id = $1 AND i.inventory_id = $2 AND i.deleted_at IS NOT NULL) AS "used!""#,
+        id,
+        scope.get(),
+    )
+    .fetch_one(conn)
+    .await
 }
 
 /// Deletes for good the boxes in the trash: the one named, or all (`None`), with their

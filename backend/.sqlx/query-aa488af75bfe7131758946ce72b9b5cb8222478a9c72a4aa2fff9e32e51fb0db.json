@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM session_lines WHERE item_id = $1 AND inventory_id = $2)\n           AS \"shot!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shot!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "aa488af75bfe7131758946ce72b9b5cb8222478a9c72a4aa2fff9e32e51fb0db"
+}

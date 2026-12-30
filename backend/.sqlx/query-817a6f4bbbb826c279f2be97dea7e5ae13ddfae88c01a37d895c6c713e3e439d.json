@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.rounds, m.reason AS \"reason: MovementReason\", m.date, m.note,\n                  l.session_id AS \"session_id?\", m.created_at\n           FROM ammo_movements m\n           LEFT JOIN session_lines l ON l.id = m.session_line_id\n           WHERE m.box_id = $1 AND m.inventory_id = $2\n           ORDER BY m.date, m.created_at, m.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rounds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "rounds"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reason: MovementReason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "date"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "session_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "817a6f4bbbb826c279f2be97dea7e5ae13ddfae88c01a37d895c6c713e3e439d"
+}

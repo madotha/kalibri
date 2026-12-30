@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM items i\n         WHERE i.inventory_id = $1 AND i.deleted_at <= now() - interval '30 days'\n           AND NOT EXISTS (SELECT 1 FROM session_lines l WHERE l.item_id = i.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f64207619e1acd30bed0852c2531c54f69dcfeffbf4f08aba089d02ef7274fae"
+}

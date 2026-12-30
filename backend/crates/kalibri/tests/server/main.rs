@@ -25,6 +25,7 @@ mod oidc;
 mod overview;
 mod password_change;
 mod plain_http;
+mod range_sessions;
 mod recovery_kit;
 mod rotate_data_key;
 mod second_factor;

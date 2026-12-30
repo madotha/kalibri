@@ -277,7 +277,8 @@ export const reasonLabel = (reason: MovementReason): string =>
 		adjustment: m.ammo_reason_adjustment,
 		given: m.ammo_reason_given,
 		defective: m.ammo_reason_defective,
-		lost: m.ammo_reason_lost
+		lost: m.ammo_reason_lost,
+		session: m.ammo_reason_session
 	})[reason]();
 
 /** "20 von 50". */

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM items i\n         WHERE i.inventory_id = $1 AND i.deleted_at IS NOT NULL AND ($2::uuid IS NULL OR i.id = $2)\n           AND NOT EXISTS (SELECT 1 FROM session_lines l WHERE l.item_id = i.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "07f9e594d7762a46ad15f2d2a7cad49491ce2e3dcbd47ad6aebdcc9c93633d3c"
+}

@@ -382,7 +382,7 @@ pub async fn update(
         (status = 204, description = "Deleted"),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 409, description = "`in_use`: it has boxes; merge or hide it", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`in_use`: it has boxes or session lines; merge or hide it", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn delete(
@@ -412,7 +412,8 @@ pub async fn delete(
 }
 
 /// Moves everything of product `from` to `into` and deletes `from`: its boxes (with their
-/// purchases and movements, which hang on the boxes) and the numbers it gave. Refused with
+/// purchases and movements, which hang on the boxes), the numbers it gave and the session lines
+/// that name it. Refused with
 /// the colliding numbers while a box of `from` has a number `into` gave. The values of `from`
 /// fill gaps of `into`; the moved boxes and `into` get a new `version`. The caller holds the
 /// inventory's lock; this takes both products' rows.
@@ -475,6 +476,23 @@ pub(crate) async fn merge_into(
                 version = t.version + 1, updated_at = now()
          FROM ammo_types f
          WHERE t.id = $2 AND f.id = $1 AND t.inventory_id = $3",
+        from,
+        into,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
+    // Session lines of `from` name `into`; their open editors are stale.
+    sqlx::query!(
+        "UPDATE range_sessions SET version = version + 1 WHERE inventory_id = $2
+         AND id IN (SELECT session_id FROM session_lines WHERE ammo_type_id = $1)",
+        from,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE session_lines SET ammo_type_id = $2 WHERE ammo_type_id = $1 AND inventory_id = $3",
         from,
         into,
         scope.get(),

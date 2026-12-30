@@ -565,6 +565,7 @@ pub async fn update_box(
 
 /// `DELETE /ammo/boxes/{id}`: to the trash (for mistakes; rounds that left are booked out).
 /// Restorable for 30 days, then deleted for good with its movements; its number stays given.
+/// A box that sessions took rounds from stays: it is emptied or corrected instead.
 #[utoipa::path(
     delete,
     path = "/ammo/boxes/{id}",
@@ -575,6 +576,7 @@ pub async fn update_box(
         (status = 204, description = "In the trash"),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found` (also when it is in the trash already)", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`used_in_sessions`: a session took rounds from it; book a correction instead", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn trash_box(
@@ -584,6 +586,17 @@ pub async fn trash_box(
 ) -> Result<StatusCode, ApiError> {
     let scope = inventory.id();
     let mut tx = db::lists::locked(&state.pool, scope).await?;
+    let in_sessions = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM ammo_movements WHERE box_id = $1 AND inventory_id = $2
+           AND session_line_id IS NOT NULL) AS "used!""#,
+        id,
+        scope.get(),
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if in_sessions {
+        return Err(ApiError::Conflict("used_in_sessions"));
+    }
     let done = sqlx::query!(
         "UPDATE ammo_boxes SET deleted_at = now(), version = version + 1, updated_at = now()
          WHERE id = $1 AND inventory_id = $2 AND deleted_at IS NULL",
@@ -658,7 +671,7 @@ fn booking_error(error: BookingError, field: &str) -> ApiError {
         (status = 201, description = "The box with its movements", body = BoxDetail),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found` (also in the trash)", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 422, description = "`rounds`: `invalid` (0, too large, or positive for another reason than `adjustment`), `out_of_box` (the box would hold fewer than none or more than its size); `note`: `too_long`, `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`reason`: `invalid` (`session`: only a session books those); `rounds`: `invalid` (0, too large, or positive for another reason than `adjustment`), `out_of_box` (the box would hold fewer than none or more than its size); `note`: `too_long`, `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn book(
@@ -668,6 +681,9 @@ pub async fn book(
     ApiJson(input): ApiJson<MovementInput>,
 ) -> Result<(StatusCode, Json<BoxDetail>), ApiError> {
     let mut check = Check::default();
+    if input.reason == MovementReason::Session {
+        check.reject("reason", "invalid");
+    }
     let out = input.reason != MovementReason::Adjustment;
     if input.rounds == 0 || input.rounds.abs() > BOX_ROUNDS_MAX || (out && input.rounds > 0) {
         check.reject("rounds", "invalid");
@@ -683,6 +699,7 @@ pub async fn book(
         date: input.date.unwrap_or_else(today),
         note: note.as_deref(),
         import_batch_id: None,
+        session_line_id: None,
     };
     db::ammo::book(&mut tx, scope, &booking)
         .await
@@ -757,6 +774,7 @@ pub async fn stock_count(
                 date,
                 note: note.as_deref(),
                 import_batch_id: None,
+                session_line_id: None,
             };
             db::ammo::book(&mut tx, scope, &booking)
                 .await

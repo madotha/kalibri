@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE range_sessions SET date = $3, place_id = $4, facility_id = $5, note = $6,\n                version = version + 1\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "901afbaab7a5bcd378a3b4becd9492daca30e4fdaea690ce697d53a91788a933"
+}

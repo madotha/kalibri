@@ -77,6 +77,8 @@ export function failureMessage(failure: Failure): string {
 					return m.error_mount_changed();
 				case 'in_use':
 					return m.error_in_use();
+				case 'used_in_sessions':
+					return m.error_used_in_sessions();
 				case 'merge_mismatch':
 					return m.error_merge_mismatch();
 				case 'version_conflict':
@@ -150,6 +152,8 @@ export function fieldMessage(field: string, code: string): string {
 			return m.field_label_taken();
 		case 'category_id:mounted':
 			return m.field_category_mounted();
+		case 'category_id:in_sessions':
+			return m.field_category_in_sessions();
 		case 'host_id:invalid':
 		case 'mount:invalid':
 			return m.field_host_invalid();

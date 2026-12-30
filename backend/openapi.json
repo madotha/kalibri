@@ -1194,7 +1194,7 @@
         "tags": [
           "ammo"
         ],
-        "summary": "`DELETE /ammo/boxes/{id}`: to the trash (for mistakes; rounds that left are booked out).\nRestorable for 30 days, then deleted for good with its movements; its number stays given.",
+        "summary": "`DELETE /ammo/boxes/{id}`: to the trash (for mistakes; rounds that left are booked out).\nRestorable for 30 days, then deleted for good with its movements; its number stays given.\nA box that sessions took rounds from stays: it is emptied or corrected instead.",
         "operationId": "trash_ammo_box",
         "parameters": [
           {
@@ -1224,6 +1224,16 @@
           },
           "404": {
             "description": "`not_found` (also when it is in the trash already)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`used_in_sessions`: a session took rounds from it; book a correction instead",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1296,7 +1306,7 @@
             }
           },
           "422": {
-            "description": "`rounds`: `invalid` (0, too large, or positive for another reason than `adjustment`), `out_of_box` (the box would hold fewer than none or more than its size); `note`: `too_long`, `invalid`",
+            "description": "`reason`: `invalid` (`session`: only a session books those); `rounds`: `invalid` (0, too large, or positive for another reason than `adjustment`), `out_of_box` (the box would hold fewer than none or more than its size); `note`: `too_long`, `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1773,7 +1783,7 @@
             }
           },
           "409": {
-            "description": "`in_use`: it has boxes; merge or hide it",
+            "description": "`in_use`: it has boxes or session lines; merge or hide it",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3722,7 +3732,7 @@
             }
           },
           "422": {
-            "description": "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments); `mount`: `invalid` (only for a new item)",
+            "description": "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments), `in_sessions` (another kind while sessions name it); `mount`: `invalid` (only for a new item)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6332,6 +6342,383 @@
         }
       }
     },
+    "/api/v1/range-sessions": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "`GET /range-sessions`: the sessions, newest first.",
+        "operationId": "list_range_sessions",
+        "responses": {
+          "200": {
+            "description": "Sessions not in the trash, by date, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "`POST /range-sessions`: a session with its lines, booked out of the boxes in one\ntransaction. With a `client_id` that saved a session before, nothing is written and that\nsession is the answer (`200`).",
+        "operationId": "create_range_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The session that this `client_id` saved before; nothing was written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RangeSession"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The session with its lines and the boxes they took",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RangeSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: a place, facility, item, product, calibre or box that is not one of this inventory (or in the trash)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/range-sessions/trash": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "`GET /range-sessions/trash`: the sessions in the trash, the last deleted first.",
+        "operationId": "list_range_session_trash",
+        "responses": {
+          "200": {
+            "description": "Sessions deleted in the last 30 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/range-sessions/{id}": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "get_range_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session with its lines, the boxes they took, their cost, and the hint for chosen boxes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RangeSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also in the trash)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "`PUT /range-sessions/{id}`: the whole session as the body has it, booked again in one\ntransaction. A line with its `id` keeps its boxes as far as they hold the rounds; more rounds\ncome oldest first. For chosen boxes, what a box no longer holds (a later session emptied it)\nbecomes unallocated.",
+        "operationId": "update_range_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RangeSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the session (also in the trash), or an ID of the body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the session as it is; `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "As for a new session; `version`: `required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "`DELETE /range-sessions/{id}`: to the trash; its rounds go back into their boxes at once.\nRestorable for 30 days, then deleted for good.",
+        "operationId": "trash_range_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "In the trash; the boxes hold its rounds again"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also when it is in the trash already)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/range-sessions/{id}/restore": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "`POST /range-sessions/{id}/restore`: back from the trash and booked again: chosen boxes as\nchosen, the other lines oldest first. What the stock no longer holds becomes unallocated\n(an open task); restoring is never refused for it.",
+        "operationId": "restore_range_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session, booked again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RangeSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: not in the trash (or longer than 30 days)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/trash": {
       "get": {
         "tags": [
@@ -6366,7 +6753,7 @@
         "tags": [
           "trash"
         ],
-        "summary": "`DELETE /trash`: empties the trash; everything in it is deleted for good.",
+        "summary": "`DELETE /trash`: empties the trash; everything in it is deleted for good, except items that\nsession lines name.",
         "operationId": "empty_trash",
         "responses": {
           "200": {
@@ -6503,6 +6890,16 @@
           },
           "404": {
             "description": "`not_found`: no item of this inventory in the trash",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`used_in_sessions`: session lines name it; it stays while they exist",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7438,6 +7835,26 @@
         },
         "additionalProperties": false
       },
+      "ChosenBox": {
+        "type": "object",
+        "description": "A box chosen for a line (\"Schachteln wählen\"), with the rounds from it.",
+        "required": [
+          "box_id",
+          "rounds"
+        ],
+        "properties": {
+          "box_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 1 000 000."
+          }
+        },
+        "additionalProperties": false
+      },
       "ColorMode": {
         "type": "string",
         "description": "The values of `color_mode` (the database allows only these), for the\n`OpenAPI` document.",
@@ -7939,7 +8356,7 @@
       },
       "ExportDocument": {
         "type": "object",
-        "description": "Every row of the inventory (`POST /export/all`): the lists, the items with their calibres\nand assignments, the products with the numbers they gave, the purchases, the boxes and the\nledger, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,\ndates `YYYY-MM-DD`. Meant to be imported into an empty inventory.",
+        "description": "Every row of the inventory (`POST /export/all`): the lists, the items with their calibres\nand assignments, the products with the numbers they gave, the purchases, the boxes and the\nledger, the shooting sessions with their lines, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,\ndates `YYYY-MM-DD`. Meant to be imported into an empty inventory.",
         "required": [
           "format",
           "version",
@@ -7951,7 +8368,9 @@
           "ammo_types",
           "purchases",
           "ammo_boxes",
-          "movements"
+          "movements",
+          "range_sessions",
+          "session_lines"
         ],
         "properties": {
           "ammo_boxes": {
@@ -8001,9 +8420,22 @@
               "$ref": "#/components/schemas/ExportPurchase"
             }
           },
+          "range_sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportSession"
+            },
+            "description": "Shooting sessions (since 0.3.0), the trash included."
+          },
           "sensitive_fields": {
             "type": "boolean",
             "description": "Whether the items carry their class A values (`sensitive`)."
+          },
+          "session_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportSessionLine"
+            }
           },
           "version": {
             "type": "integer",
@@ -8298,6 +8730,14 @@
             "type": "integer",
             "format": "int32",
             "description": "Signed: negative takes rounds out, positive puts them back."
+          },
+          "session_line_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The session line of a `session` movement."
           }
         }
       },
@@ -8335,6 +8775,151 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "ExportSession": {
+        "type": "object",
+        "description": "A shooting session (its lines are in `session_lines`).",
+        "required": [
+          "id",
+          "date",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set for a session in the trash (its movements are gone until it is restored)."
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ExportSessionLine": {
+        "type": "object",
+        "description": "A line of a session; its movements name it with `session_line_id`.",
+        "required": [
+          "id",
+          "session_id",
+          "sort",
+          "shots",
+          "consumed",
+          "approximate",
+          "books_stock",
+          "unallocated",
+          "chosen_boxes"
+        ],
+        "properties": {
+          "ammo_type_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "approximate": {
+            "type": "boolean"
+          },
+          "books_stock": {
+            "type": "boolean"
+          },
+          "chosen_boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChosenBox"
+            },
+            "description": "The boxes the user chose; empty: the app chose."
+          },
+          "consumed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "foreign_ammo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "foreign_calibre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "foreign_weapon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The order within the session, from 0."
+          },
+          "unallocated": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -9303,6 +9888,134 @@
           }
         }
       },
+      "LineBox": {
+        "type": "object",
+        "description": "A box a line took rounds from.",
+        "required": [
+          "box_id",
+          "box_no",
+          "rounds"
+        ],
+        "properties": {
+          "box_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "box_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The inventory number (\"#64\")."
+          },
+          "cost_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What these rounds cost by their place in the box's ledger (`concept/data-model.md`\n7.1); `null`: the box has no price."
+          },
+          "older_box_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For a chosen box: an older box of the product with rounds left that the line did not\nchoose (the hint \"#61 ist älter\"; it never blocks)."
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "LineInput": {
+        "type": "object",
+        "description": "A line as the form sends it.",
+        "required": [
+          "shots"
+        ],
+        "properties": {
+          "ammo_type_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A product of the stock; exactly one of `ammo_type_id` and `foreign_ammo`."
+          },
+          "approximate": {
+            "type": "boolean"
+          },
+          "boxes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ChosenBox"
+            },
+            "description": "The boxes chosen (\"Schachteln wählen\"), adding up to `consumed`; left out: the app\nchooses (an edited line keeps its boxes, then oldest first)."
+          },
+          "consumed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Rounds that leave the stock; left out: the shots, for reusable ammunition 0."
+          },
+          "foreign_ammo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Foreign ammunition (brand and description): counts for the weapon, books no stock."
+          },
+          "foreign_calibre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The calibre of the foreign ammunition."
+          },
+          "foreign_weapon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A one-off weapon that is not in the inventory; not together with `item_id`."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The line's ID when the session is edited (it keeps its boxes); left out for a new line."
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A weapon of the inventory (kind `shooting`, own or borrowed)."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to 1 000 000."
+          }
+        },
+        "additionalProperties": false
+      },
       "LinePrice": {
         "oneOf": [
           {
@@ -9847,6 +10560,14 @@
             "type": "integer",
             "format": "int32",
             "description": "Signed: negative takes rounds out, positive puts them back."
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The session of a `session` movement."
           }
         }
       },
@@ -9885,13 +10606,14 @@
       },
       "MovementReason": {
         "type": "string",
-        "description": "Why rounds left a box or came back (`concept/data-model.md` 4.5). `session` comes with\nsessions (M2.2), booked through [`book`] as well, with its session line.",
+        "description": "Why rounds left a box or came back (`concept/data-model.md` 4.5). `session` movements are\nbooked only by saving their session (M2.2), with their session line.",
         "enum": [
           "opening",
           "adjustment",
           "given",
           "defective",
-          "lost"
+          "lost",
+          "session"
         ]
       },
       "NewCalibre": {
@@ -10608,6 +11330,103 @@
         },
         "additionalProperties": false
       },
+      "RangeSession": {
+        "type": "object",
+        "description": "A session with its lines, as the session page shows it.",
+        "required": [
+          "id",
+          "date",
+          "lines",
+          "shots",
+          "unallocated",
+          "cost_rappen",
+          "lines_without_price",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ID the form made with its draft."
+          },
+          "cost_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cost of all rounds taken from boxes with a price."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionLine"
+            }
+          },
+          "lines_without_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lines that took from a box without a price."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unallocated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "RecoveryCodes": {
         "type": "object",
         "description": "The recovery codes, shown once.",
@@ -10977,6 +11796,259 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SessionInput": {
+        "type": "object",
+        "description": "A new session (`POST`, with `client_id`), or the whole session (`PUT`, with `version`).",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Made by the form with its draft: the same ID saves once. Only for a new session."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Today if not named."
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A facility of the place; the place follows from it when left out."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineInput"
+            },
+            "description": "1 to 200, in their order."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Required for `PUT`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SessionLine": {
+        "type": "object",
+        "description": "A line of a session.",
+        "required": [
+          "id",
+          "shots",
+          "consumed",
+          "approximate",
+          "books_stock",
+          "unallocated",
+          "boxes",
+          "cost_rappen",
+          "without_price"
+        ],
+        "properties": {
+          "ammo_type_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Ammunition from the stock."
+          },
+          "approximate": {
+            "type": "boolean",
+            "description": "The counts are not exact."
+          },
+          "books_stock": {
+            "type": "boolean",
+            "description": "Whether the line takes rounds from boxes (stock ammunition)."
+          },
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineBox"
+            },
+            "description": "The boxes the line took rounds from, in that order (none while in the trash)."
+          },
+          "chosen_boxes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ChosenBox"
+            },
+            "description": "The boxes the user chose; `null`: the app chose, oldest first."
+          },
+          "consumed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rounds that leave the stock."
+          },
+          "cost_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cost of the rounds taken from boxes with a price."
+          },
+          "foreign_ammo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Foreign ammunition (brand and description), not in the stock."
+          },
+          "foreign_calibre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "foreign_weapon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A one-off weapon that is not in the inventory."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A weapon of the inventory, own or borrowed: its round count includes `shots`."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unallocated": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rounds that no box could give: an open task until the session is edited."
+          },
+          "without_price": {
+            "type": "boolean",
+            "description": "A box the line took from has no price."
+          }
+        }
+      },
+      "SessionSummary": {
+        "type": "object",
+        "description": "A session as lists show it, without its lines.",
+        "required": [
+          "id",
+          "date",
+          "lines",
+          "shots",
+          "unallocated",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only for a session in the trash: since when (it is gone for good 30 days later)."
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many lines."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots of all lines."
+          },
+          "unallocated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rounds of all lines that no box could give: an open task."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -11992,6 +13064,10 @@
     {
       "name": "import",
       "description": "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"
+    },
+    {
+      "name": "sessions",
+      "description": "Shooting sessions (Schiessen) of the inventory: lines with a weapon (own, borrowed or foreign) and ammunition (from the stock or foreign), booked out of the boxes oldest first or as chosen, in one transaction; the trash gives the rounds back"
     },
     {
       "name": "trash",

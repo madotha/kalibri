@@ -620,6 +620,33 @@ async fn text_that_starts_like_a_formula_is_inert(pool: PgPool) {
 async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
     let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
     let inventory = fill(&app, &alice).await;
+    // A session with the weapon and a chosen box, and a line of foreign ammunition.
+    let product =
+        sqlx::query_scalar::<_, uuid::Uuid>("SELECT id FROM ammo_types WHERE inventory_id = $1")
+            .bind(alice.inventory)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let chosen = sqlx::query_scalar::<_, uuid::Uuid>(
+        "SELECT id FROM ammo_boxes WHERE inventory_id = $1 AND deleted_at IS NULL
+         ORDER BY box_no DESC LIMIT 1",
+    )
+    .bind(alice.inventory)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    request(Method::POST, "/api/v1/range-sessions")
+        .token(&alice.token)
+        .json(
+            &json!({ "date": "2026-07-01", "note": "Demo Schiessen", "lines": [
+            { "item_id": inventory.weapon, "ammo_type_id": product, "shots": 4,
+              "boxes": [{ "box_id": chosen, "rounds": 4 }] },
+            { "foreign_weapon": "Demo Fremdwaffe", "foreign_ammo": "Demo Fremd", "shots": 2 },
+        ] }),
+        )
+        .send(&app)
+        .await
+        .assert(StatusCode::CREATED);
 
     let plain = file(&app, &alice, "all", json!({})).await;
     assert_eq!(plain.headers[header::CONTENT_TYPE], "application/json");
@@ -668,6 +695,14 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
             "movements",
             "SELECT count(*) FROM ammo_movements WHERE inventory_id = $1",
         ),
+        (
+            "range_sessions",
+            "SELECT count(*) FROM range_sessions WHERE inventory_id = $1",
+        ),
+        (
+            "session_lines",
+            "SELECT count(*) FROM session_lines WHERE inventory_id = $1",
+        ),
     ] {
         assert_eq!(count(table), rows(sql).await, "{table}");
     }
@@ -696,6 +731,23 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
         1
     );
     assert_eq!(doc["ammo_types"][0]["given_box_numbers"], json!([1, 2, 3]));
+    assert_eq!(doc["range_sessions"][0]["note"], "Demo Schiessen");
+    let line = &doc["session_lines"][0];
+    assert_eq!(line["item_id"], inventory.weapon.as_str());
+    assert_eq!(
+        line["chosen_boxes"],
+        json!([{ "box_id": chosen, "rounds": 4 }])
+    );
+    assert_eq!(doc["session_lines"][1]["foreign_weapon"], "Demo Fremdwaffe");
+    let booked: Vec<&Value> = doc["movements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["reason"] == "session")
+        .collect();
+    assert_eq!(booked.len(), 1);
+    assert_eq!(booked[0]["session_line_id"], line["id"]);
+    assert_eq!(booked[0]["rounds"], -4);
     assert_eq!(doc["ammo_types"][0]["bullet_weight_tenths_gr"], 1240);
 
     let full = file(&app, &alice, "all", json!({ "sensitive": true })).await;

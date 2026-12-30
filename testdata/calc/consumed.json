@@ -1,0 +1,11 @@
+[
+	{"name": "the shots by default", "shots": 30, "typed": null, "reusable": false, "consumed": 30},
+	{"name": "a typed number", "shots": 30, "typed": 25, "reusable": false, "consumed": 25},
+	{"name": "more than shot (rounds handed on)", "shots": 0, "typed": 20, "reusable": false, "consumed": 20},
+	{"name": "reusable: 0 by default", "shots": 12, "typed": null, "reusable": true, "consumed": 0},
+	{"name": "reusable: what was lost or broken", "shots": 12, "typed": 2, "reusable": true, "consumed": 2},
+	{"name": "the largest count", "shots": 2147483647, "typed": null, "reusable": false, "consumed": 2147483647},
+	{"name": "negative shots", "shots": -1, "typed": null, "reusable": false, "error": "rounds"},
+	{"name": "negative typed", "shots": 1, "typed": -1, "reusable": false, "error": "rounds"},
+	{"name": "above the largest count", "shots": 1, "typed": 2147483648, "reusable": false, "error": "rounds"}
+]

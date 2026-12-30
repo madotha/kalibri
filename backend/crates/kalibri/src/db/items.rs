@@ -497,14 +497,16 @@ pub async fn with_serial_index(
 }
 
 /// Deletes for good what has been in the trash for more than 30 days (there is no job runner
-/// yet: it runs whenever an item goes to the trash). Returns how many went.
+/// yet: it runs whenever an item goes to the trash); an item that session lines name stays.
+/// Returns how many went.
 pub async fn purge_trash(
     executor: impl PgExecutor<'_>,
     scope: InventoryId,
 ) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query!(
-        "DELETE FROM items
-         WHERE inventory_id = $1 AND deleted_at <= now() - interval '30 days'",
+        "DELETE FROM items i
+         WHERE i.inventory_id = $1 AND i.deleted_at <= now() - interval '30 days'
+           AND NOT EXISTS (SELECT 1 FROM session_lines l WHERE l.item_id = i.id)",
         scope.get(),
     )
     .execute(executor)

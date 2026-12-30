@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE session_lines SET foreign_calibre_id = $2\n         WHERE foreign_calibre_id = $1 AND inventory_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "448cf2e4be2dfaf050086ca8557c02bf74e26ac020aa2fe815a0cabc49cd95be"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO session_line_boxes (inventory_id, session_line_id, box_id, sort,\n                                                 rounds)\n                 SELECT $1, $2, c.box_id, (c.n - 1)::int4, c.rounds\n                 FROM unnest($3::uuid[], $4::int4[]) WITH ORDINALITY AS c(box_id, rounds, n)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8a256d54842c1ddf1df1b187e9df2c5c5d0325643d6a52493c914d13036790e"
+}

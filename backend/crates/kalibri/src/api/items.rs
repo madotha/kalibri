@@ -534,8 +534,22 @@ async fn kind_may_change(
     category_id: Uuid,
 ) -> Result<(), ApiError> {
     let category = one(db::lists::categories(&mut *tx, scope, Some(category_id)).await?)?;
-    if category.kind != Some(kind) && db::mounts::any(&mut *tx, scope, id).await? {
+    if category.kind == Some(kind) {
+        return Ok(());
+    }
+    if db::mounts::any(&mut *tx, scope, id).await? {
         return Err(ApiError::field("category_id", "mounted"));
+    }
+    let shot = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM session_lines WHERE item_id = $1 AND inventory_id = $2)
+           AS "shot!""#,
+        id,
+        scope.get(),
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if shot {
+        return Err(ApiError::field("category_id", "in_sessions"));
     }
     Ok(())
 }
@@ -801,7 +815,7 @@ pub async fn get(
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: the item, or a list entry named, is not one of this inventory", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 409, description = "`version_conflict`, with the item as it is; `data_key_unavailable`: a sensitive field is given while the data key is closed", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 422, description = "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments); `mount`: `invalid` (only for a new item)", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "As for a new item; `version`: `required`; `ownership`: `invalid` (an item returned to its lender stays borrowed); `category_id`: `mounted` (another kind while it has or had assignments), `in_sessions` (another kind while sessions name it); `mount`: `invalid` (only for a new item)", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn update(

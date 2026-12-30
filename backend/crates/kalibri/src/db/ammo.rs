@@ -5,7 +5,9 @@
 //! a box's remaining rounds are its size plus the sum of its movements, kept by one function
 //! before every write of a box and after every movement; and a number is given once per
 //! product (`ammo_box_numbers`), `next_box_no` always past it. The code here reads; the one
-//! path that books a movement is [`book`].
+//! path that books movements is [`book_all`] ([`book`] for a single one).
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgExecutor};
@@ -15,8 +17,8 @@ use uuid::Uuid;
 
 use crate::{access::InventoryId, db::items::iso_date};
 
-/// Why rounds left a box or came back (`concept/data-model.md` 4.5). `session` comes with
-/// sessions (M2.2), booked through [`book`] as well, with its session line.
+/// Why rounds left a box or came back (`concept/data-model.md` 4.5). `session` movements are
+/// booked only by saving their session (M2.2), with their session line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
@@ -29,6 +31,22 @@ pub enum MovementReason {
     Given,
     Defective,
     Lost,
+    /// Shot in a session; created and removed only by saving the session.
+    Session,
+}
+
+impl MovementReason {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Opening => "opening",
+            Self::Adjustment => "adjustment",
+            Self::Given => "given",
+            Self::Defective => "defective",
+            Self::Lost => "lost",
+            Self::Session => "session",
+        }
+    }
 }
 
 /// `sealed` (nothing used), `open`, `empty`.
@@ -379,6 +397,8 @@ pub struct Movement {
     #[schema(value_type = String, format = Date)]
     pub date: Date,
     pub note: Option<String>,
+    /// The session of a `session` movement.
+    pub session_id: Option<Uuid>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
 }
@@ -391,9 +411,12 @@ pub async fn movements(
 ) -> Result<Vec<Movement>, sqlx::Error> {
     sqlx::query_as!(
         Movement,
-        r#"SELECT id, rounds, reason AS "reason: MovementReason", date, note, created_at
-           FROM ammo_movements WHERE box_id = $1 AND inventory_id = $2
-           ORDER BY date, created_at, id"#,
+        r#"SELECT m.id, m.rounds, m.reason AS "reason: MovementReason", m.date, m.note,
+                  l.session_id AS "session_id?", m.created_at
+           FROM ammo_movements m
+           LEFT JOIN session_lines l ON l.id = m.session_line_id
+           WHERE m.box_id = $1 AND m.inventory_id = $2
+           ORDER BY m.date, m.created_at, m.id"#,
         box_id,
         scope.get(),
     )
@@ -412,6 +435,8 @@ pub struct Booking<'a> {
     /// The import batch that books it (the `opening` movement of an imported box), so that
     /// undo knows its own movements from later ones.
     pub import_batch_id: Option<Uuid>,
+    /// The session line of a `session` movement.
+    pub session_line_id: Option<Uuid>,
 }
 
 /// Why a booking was refused.
@@ -430,42 +455,97 @@ impl From<sqlx::Error> for BookingError {
     }
 }
 
-/// The one path that books a movement (every reason, and sessions from M2.2): locks the box,
-/// refuses what would leave it below 0 or above its size, and inserts the movement; the
-/// database recomputes the box in the same statement and refuses the same as a last guard.
+/// Books one movement; see [`book_all`].
 pub async fn book(
     tx: &mut PgConnection,
     scope: InventoryId,
     booking: &Booking<'_>,
 ) -> Result<(), BookingError> {
-    let found = sqlx::query!(
-        "SELECT rounds_initial, rounds_remaining FROM ammo_boxes
-         WHERE id = $1 AND inventory_id = $2 AND deleted_at IS NULL FOR UPDATE",
-        booking.box_id,
-        scope.get(),
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(BookingError::NotFound)?;
-    let after = i64::from(found.rounds_remaining) + i64::from(booking.rounds);
-    if !(0..=i64::from(found.rounds_initial)).contains(&after) {
-        return Err(BookingError::OutOfBox);
+    book_all(tx, scope, &[], std::slice::from_ref(booking)).await
+}
+
+/// The one path that books movements (every reason; a session's when it is saved): removes
+/// the movements `remove` (of a session saved again or put in the trash) and inserts `add`.
+/// It locks the boxes (in the order of their IDs), refuses what would leave a box below 0 or
+/// above its size, and does both in **one statement**: the database recomputes each box after
+/// it and refuses the same as a last guard, so only the result has to fit into the box, not a
+/// half-way state (removing first can overfill a box a stock count corrected since; adding
+/// first can empty it below 0). A box to book into must be live; a movement to remove may be of
+/// a box in the trash.
+pub async fn book_all(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    remove: &[Uuid],
+    add: &[Booking<'_>],
+) -> Result<(), BookingError> {
+    if remove.is_empty() && add.is_empty() {
+        return Ok(());
     }
-    let inserted = sqlx::query!(
-        "INSERT INTO ammo_movements (inventory_id, box_id, rounds, reason, date, note,
-                                     import_batch_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    let removed = sqlx::query!(
+        "SELECT box_id, rounds FROM ammo_movements WHERE inventory_id = $1 AND id = ANY($2)",
         scope.get(),
-        booking.box_id,
-        booking.rounds,
-        booking.reason as MovementReason,
-        booking.date,
-        booking.note,
-        booking.import_batch_id,
+        remove,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut change: BTreeMap<Uuid, i64> = BTreeMap::new();
+    for movement in &removed {
+        *change.entry(movement.box_id).or_default() -= i64::from(movement.rounds);
+    }
+    for booking in add {
+        *change.entry(booking.box_id).or_default() += i64::from(booking.rounds);
+    }
+    let ids: Vec<Uuid> = change.keys().copied().collect();
+    let boxes = sqlx::query!(
+        r#"SELECT id, rounds_initial, rounds_remaining, deleted_at IS NULL AS "live!"
+           FROM ammo_boxes WHERE inventory_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE"#,
+        scope.get(),
+        &ids,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for booking in add {
+        if !boxes.iter().any(|b| b.id == booking.box_id && b.live) {
+            return Err(BookingError::NotFound);
+        }
+    }
+    for found in &boxes {
+        let after = i64::from(found.rounds_remaining) + change.get(&found.id).copied().unwrap_or(0);
+        if !(0..=i64::from(found.rounds_initial)).contains(&after) {
+            return Err(BookingError::OutOfBox);
+        }
+    }
+    let box_ids: Vec<Uuid> = add.iter().map(|b| b.box_id).collect();
+    let rounds: Vec<i32> = add.iter().map(|b| b.rounds).collect();
+    let reasons: Vec<String> = add.iter().map(|b| b.reason.as_str().to_owned()).collect();
+    let dates: Vec<Date> = add.iter().map(|b| b.date).collect();
+    let notes: Vec<Option<String>> = add.iter().map(|b| b.note.map(str::to_owned)).collect();
+    let batches: Vec<Option<Uuid>> = add.iter().map(|b| b.import_batch_id).collect();
+    let lines: Vec<Option<Uuid>> = add.iter().map(|b| b.session_line_id).collect();
+    let booked = sqlx::query!(
+        "WITH gone AS (
+             DELETE FROM ammo_movements WHERE inventory_id = $1 AND id = ANY($2)
+         )
+         INSERT INTO ammo_movements (inventory_id, box_id, rounds, reason, date, note,
+                                     import_batch_id, session_line_id)
+         SELECT $1, m.box_id, m.rounds, m.reason, m.date, m.note, m.batch, m.line
+         FROM unnest($3::uuid[], $4::int4[], $5::text[], $6::date[], $7::text[], $8::uuid[],
+                     $9::uuid[])
+              WITH ORDINALITY AS m(box_id, rounds, reason, date, note, batch, line, n)
+         ORDER BY m.n",
+        scope.get(),
+        remove,
+        &box_ids,
+        &rounds,
+        &reasons,
+        &dates,
+        &notes as &[Option<String>],
+        &batches as &[Option<Uuid>],
+        &lines as &[Option<Uuid>],
     )
     .execute(&mut *tx)
     .await;
-    match inserted {
+    match booked {
         Ok(_) => Ok(()),
         Err(sqlx::Error::Database(error))
             if error.constraint() == Some("ammo_boxes_remaining_in_box") =>

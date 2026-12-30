@@ -292,7 +292,8 @@ pub async fn update_facility(
     Ok(Json(row))
 }
 
-/// The facility `from` goes into `into`: its rate and remark fill gaps of the one that stays.
+/// The facility `from` goes into `into`: its sessions move along, its rate and remark fill gaps
+/// of the one that stays.
 async fn fold_facility(
     tx: &mut PgConnection,
     scope: InventoryId,
@@ -300,6 +301,18 @@ async fn fold_facility(
     into: Uuid,
 ) -> Result<(), ApiError> {
     let source = one(db::lists::facilities(&mut *tx, scope, Some(from)).await?)?;
+    let target = one(db::lists::facilities(&mut *tx, scope, Some(into)).await?)?;
+    // Its sessions move to the facility that stays (and to its place).
+    sqlx::query!(
+        "UPDATE range_sessions SET facility_id = $2, place_id = $3, version = version + 1
+         WHERE facility_id = $1 AND inventory_id = $4",
+        from,
+        into,
+        target.place_id,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         "UPDATE facilities SET rate_rappen = coalesce(rate_rappen, $3),
                 note = coalesce(note, $4), version = version + 1
@@ -323,6 +336,14 @@ pub(crate) async fn merge_places(
     into: Uuid,
 ) -> Result<(), ApiError> {
     let source = one(db::lists::places(&mut *tx, scope, Some(from)).await?)?;
+    // Its sessions get another place: their open editors are stale.
+    sqlx::query!(
+        "UPDATE range_sessions SET version = version + 1 WHERE place_id = $1 AND inventory_id = $2",
+        from,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
     let moving = sqlx::query!(
         "SELECT f.id, t.id AS \"twin?\" FROM facilities f
          LEFT JOIN facilities t ON t.place_id = $2 AND t.name_key = f.name_key
@@ -350,6 +371,16 @@ pub(crate) async fn merge_places(
             }
         }
     }
+    // Sessions without a facility; those with one followed it (on update cascade).
+    sqlx::query!(
+        "UPDATE range_sessions SET place_id = $2
+         WHERE place_id = $1 AND inventory_id = $3",
+        from,
+        into,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         "UPDATE places SET note = coalesce(note, $3), version = version + 1
          WHERE id = $1 AND inventory_id = $2",

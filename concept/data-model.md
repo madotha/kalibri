@@ -264,7 +264,7 @@ Tables `ammo_types`, `ammo_box_numbers`, `purchases`, `ammo_boxes`, `ammo_moveme
   statement, so parallel purchases wait for each other and a line's numbers have no gap. A typed number that the
   product gave already is `409 box_number_taken` with the box that has it (none if it was deleted for good).
 - Movement reasons now: `opening`, `adjustment`, `given`, `defective`, `lost`. Only `adjustment` may be positive;
-  `session` comes with its column `session_line_id` in M2.2, booked through the same `db::ammo::book`.
+  `session` came with its column `session_line_id` in M2.2 (5.3), booked through the same path.
 - Merging products (`POST /ammo/types/{id}/merge`): only of the same calibre (`409 merge_mismatch`); refused while
   a box of the product that goes has a number the other one gave (`409 box_number_taken`, every such number with
   the box that has it); otherwise its boxes move (with their purchases and movements, which hang on the boxes, and
@@ -337,6 +337,51 @@ Booking rule for a line with `books_stock`: `consumed = -sum(movements.rounds) +
 chosen oldest first within the product (4.4) unless the user chose them. Editing or deleting a session reverses its
 movements and books again, in one transaction.
 
+### 5.3 Built in M2.2
+
+Tables `range_sessions`, `session_lines`, `session_line_boxes`; `ammo_movements.session_line_id`; the API under
+`/api/v1/range-sessions` (`api/range_sessions.rs`, `db/range_sessions.rs`). `event_id`, `participant_id` and
+`foreign_price_rappen` come with events (M3).
+
+- A session: date (today if not named), place and facility (both optional; a facility belongs to the place, and
+  the place follows from a facility named alone), remark (2000, line breaks), `client_id`, 1 to 200 lines. A line:
+  a weapon of the inventory (`shooting` kind, own or borrowed; one in the trash only where the line had it
+  already), a foreign weapon (100) or neither; a product or foreign ammunition (200) with an optional calibre;
+  `shots` and `consumed` 0 to 1 000 000 (`consumed` from `calc::consumed` when not typed: the shots, 0 for
+  reusable ammunition); `approximate`; remark (1000). `books_stock` is set for a product (an import of history
+  sets it off, M2.7).
+- Chosen boxes ("Schachteln wählen") are stored per line in `session_line_boxes` (box, rounds, order), apart from
+  what was booked, so that a restore books them again. Their rounds add up to `consumed` (`422 boxes: sum`);
+  each is a live box of the line's product.
+- Booking: one `session` movement per line and box, dated with the session. `db::range_sessions::rebook`
+  computes them with `calc::allocate` (7.5) from the boxes as the session sees them (what they hold plus what the
+  session took before) and replaces all movements of the session through `db::ammo::book_all` in **one
+  statement**: deleting first can overfill a box that a stock count corrected since, adding first can empty one
+  below 0; the database checks the box after the statement, so only the result has to fit. A result that does
+  not fit (a stock count corrected the box past what the session gives back) is `409 stock_changed`.
+- Editing (`PUT`, with `version`): a line sent with its `id` keeps its boxes as far as they hold the rounds; more
+  rounds come oldest first from the other boxes, and only what no box of the product holds is unallocated. For
+  chosen boxes, what a box no longer holds (a later session emptied it) becomes unallocated. Lines left out are
+  deleted after their movements.
+- `client_id`: unique per inventory. A `POST` whose `client_id` saved a session before writes nothing and answers
+  that session with `200` (the first answers `201`); writes hold the inventory's row, so a double tap waits and
+  then finds the first.
+- Trash: `DELETE` removes the session's movements at once (its rounds are back in the boxes) and keeps its lines
+  and chosen boxes; `POST …/restore` within 30 days books it again: chosen lines as chosen, the others oldest
+  first; what the stock no longer holds becomes unallocated, a restore is never refused for it. After 30 days it
+  is deleted for good (lazily, when a session goes to the trash). Deleting for good before that, and the
+  sessions on the trash page, come with the session pages (M2.3).
+- A box that a session took from cannot go to the trash (`409 used_in_sessions`); an item named by a line is not
+  deleted for good (`409 used_in_sessions`, and emptying the trash leaves it); an item with lines keeps a category
+  of the `shooting` kind (`422 category_id: in_sessions`). Products, calibres, places and facilities named by
+  sessions are in use (`409 in_use`) and their merges move the sessions (with a new `version`).
+- Answers: a session with its lines, per line the boxes taken (number, rounds, cost) and for a chosen box the
+  hint `older_box_id` (7.5); totals of shots, unallocated rounds and cost, and the lines with a box without price.
+  The list gives per session the number of lines, shots and unallocated rounds. A box's ledger names the session
+  of a `session` movement.
+- The JSON export holds `range_sessions` and `session_lines` (with their chosen boxes), the trash included, and
+  each movement's `session_line_id`.
+
 ## 6. Events and settlement
 
 ```
@@ -384,6 +429,14 @@ up to the box price exactly, however the box is cut.
 
 `cost(box, n)`, used below, is the case `before = 0`: `first(n)`. Lines that are each counted from 0 can together
 differ from the box price by their rounding (three single rounds of a box of 3 for 1.00 give 0.99).
+
+The cost of a movement (a session's rounds, M2.2, **to be confirmed by the owner**) is counted by its place in
+the box's ledger: `before` is what the movements before it took, in the order of the ledger (date, then booking),
+held within the box (`calc::ledger_costs`, `testdata/calc/ledger-cost.json`); a movement that puts rounds back
+costs 0. It is computed when read and never stored, so the parts of a box always add up to its price, and a price
+typed later counts for every session. Deleting, editing or back-dating an earlier session moves the cost of each
+later one by at most one Rappen per box (three single rounds of a box of 3 for 1.00 cost 0.33, 0.34, 0.33; without
+the first, the second costs 0.33). An event's settlement counts from 0 (7.3) and is frozen when final.
 
 Price per round and box price, where a price per round is whole thousandths of a franc (the 3 decimals shown):
 
@@ -452,8 +505,24 @@ which largest remainder avoids.
 | Low stock | Stock per calibre below `calibres.low_stock_rounds`, when set |
 | Inventory value | Sum of paid prices of active, own items; borrowed and disposed items are left out |
 | Round count | Section 3 |
-| Cost of a session | Sum of the cost of its movements; lines without price are named |
+| Cost of a session | Sum of the cost of its movements by their place in the box (7.1); lines without price are named |
 | Reach (M4) | Stock per calibre ÷ average consumption per month of the last 12 months |
+
+### 7.5 Allocation of a session (M2.2)
+
+`calc::allocate` (`testdata/calc/allocation.json`), the same in the session form's preview
+(`frontend/src/lib/calc/allocation.ts`):
+
+- Lines with chosen boxes first, in their order: each box gives what was chosen, as far as it holds it; the rest is
+  unallocated.
+- Then the other lines, in their order: first the boxes the line took before (an edit), in that order; then the
+  product's other boxes oldest first (4.4) as they are at that point: a box an earlier line of the session started
+  counts as open and is finished first. What no box of the product holds is unallocated.
+- What a box holds for the session is its rounds left plus what the session took from it before, at most its
+  size.
+- `consumed` (`testdata/calc/consumed.json`): the typed number, else the shots; for reusable ammunition 0.
+- The hint for a chosen box (`calc::older_box`, `testdata/calc/older-box.json`): the first box of the product, oldest
+  first, that holds rounds, is not chosen in the line and comes before it. It never blocks (F-3).
 
 ## 8. Other tables
 
@@ -473,7 +542,7 @@ No table stores files: there are no attachments.
 | What | How |
 |---|---|
 | An item, a box, a session, an event | Trash for 30 days, then gone for good. A box with movements from sessions cannot go to the trash; it is emptied or adjusted instead. Deleted for good before (M1.14): one row or the whole trash, with a step-up, audited; only rows in the trash |
-| A session in the trash | Its movements are reversed at once and booked again on restore |
+| A session in the trash | Its movements are reversed at once and booked again on restore; what the stock no longer holds becomes unallocated (5.3) |
 | A list row in use (calibre, vendor, …) | Merge into another row or hide; not deletable |
 | An account | An admin disables it; deleting it deletes its inventory after a confirmation with step-up; the user can export first. The database refuses to delete an account whose inventory is still there, so the inventory is deleted explicitly, in the same transaction (M1.2) |
 | Everything of one user | "Delete my inventory" in the settings, with step-up and typing the inventory's name |

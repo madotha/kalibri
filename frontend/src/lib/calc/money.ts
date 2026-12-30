@@ -11,7 +11,8 @@ export const MAX_RAPPEN = Number.MAX_SAFE_INTEGER;
 /** The largest count of rounds or shots, and the largest weight: that of an `integer` column. */
 export const MAX_COUNT = 2147483647;
 
-export type CalcErrorCode = 'amount' | 'box_size' | 'rounds' | 'weight' | 'no_weight';
+export type CalcErrorCode =
+	'amount' | 'box_size' | 'rounds' | 'weight' | 'no_weight' | 'chosen_sum' | 'chosen_twice';
 
 export class CalcError extends RangeError {
 	readonly code: CalcErrorCode;

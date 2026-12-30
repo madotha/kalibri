@@ -94,6 +94,11 @@ async fn delete(
         0
     };
     if !all && items + boxes == 0 {
+        if let Some(id) = item
+            && db::trash::item_in_sessions(&mut tx, scope, id).await?
+        {
+            return Err(ApiError::Conflict("used_in_sessions"));
+        }
         return Err(ApiError::NotFound);
     }
     if items + boxes > 0 {
@@ -111,7 +116,8 @@ async fn delete(
     Ok(TrashEmptied { items, boxes })
 }
 
-/// `DELETE /trash`: empties the trash; everything in it is deleted for good.
+/// `DELETE /trash`: empties the trash; everything in it is deleted for good, except items that
+/// session lines name.
 #[utoipa::path(
     delete,
     path = "/trash",
@@ -144,6 +150,7 @@ pub async fn empty(
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: no item of this inventory in the trash", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`used_in_sessions`: session lines name it; it stays while they exist", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn delete_item(

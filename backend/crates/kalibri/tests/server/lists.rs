@@ -770,6 +770,11 @@ async fn every_reference_to_a_list_is_known_to_the_merge(pool: PgPool) {
             ("items", "subcategories", "a"),
             ("items", "vendors", "a"),
             ("purchases", "vendors", "a"),
+            // Sessions (M2.2): the place and the facility of a place, the calibre of foreign
+            // ammunition; merges move them.
+            ("range_sessions", "facilities", "a"),
+            ("range_sessions", "places", "a"),
+            ("session_lines", "calibres", "a"),
             ("subcategories", "categories", "a"),
         ]
     );
@@ -853,6 +858,18 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
     .send(&app)
     .await
     .assert(StatusCode::CREATED);
+    // A session at the place with the weapon, a booked box and a chosen one goes along too.
+    let second_box = purchase.json["boxes"][1]["id"].as_str().unwrap();
+    request(Method::POST, "/api/v1/range-sessions")
+        .token(&alice.token)
+        .json(&json!({ "place_id": range["id"], "lines": [
+            { "item_id": weapon.json["id"], "ammo_type_id": product.json["id"], "shots": 5,
+              "boxes": [{ "box_id": second_box, "rounds": 5 }] },
+            { "foreign_ammo": "Demo", "foreign_calibre_id": calibre, "shots": 1 },
+        ] }))
+        .send(&app)
+        .await
+        .assert(StatusCode::CREATED);
     sqlx::query("DELETE FROM inventories WHERE id = $1")
         .bind(alice.inventory)
         .execute(&pool)
@@ -874,6 +891,9 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         "purchases",
         "ammo_boxes",
         "ammo_movements",
+        "range_sessions",
+        "session_lines",
+        "session_line_boxes",
     ] {
         let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE inventory_id = $1"

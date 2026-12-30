@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM session_line_boxes c USING session_lines l\n         WHERE l.id = c.session_line_id AND l.session_id = $1 AND c.inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b1f660cea512e1a8a0822b2d32e5d1a74621c3cc39e5dff6b6d31de91798ae8"
+}

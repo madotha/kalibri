@@ -1,0 +1,198 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id, l.session_id, l.sort, l.item_id, l.foreign_weapon, l.ammo_type_id,\n                  l.foreign_ammo, l.foreign_calibre_id, l.shots, l.consumed, l.approximate,\n                  l.books_stock, l.unallocated,\n                  ARRAY(SELECT c.box_id FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_box_ids!\",\n                  ARRAY(SELECT c.rounds FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_rounds!\",\n                  l.note\n           FROM session_lines l JOIN range_sessions s ON s.id = l.session_id\n           WHERE l.inventory_id = $1\n           ORDER BY s.date, s.created_at, s.id, l.sort, l.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "session_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sort",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "sort"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "foreign_weapon",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "foreign_weapon"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "ammo_type_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "ammo_type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "foreign_ammo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "foreign_ammo"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "foreign_calibre_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "foreign_calibre_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "shots",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "shots"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "consumed",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "consumed"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "approximate",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "approximate"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "books_stock",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "books_stock"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "unallocated",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "unallocated"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "chosen_box_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "chosen_rounds!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "note"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "57a178904dd1a49661938918fd4740037cecd5490285bf5213c71b8e7ac63d1f"
+}

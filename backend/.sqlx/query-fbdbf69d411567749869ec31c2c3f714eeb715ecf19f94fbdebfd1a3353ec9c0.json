@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, rounds, reason AS \"reason: MovementReason\", date, note, created_at\n           FROM ammo_movements WHERE box_id = $1 AND inventory_id = $2\n           ORDER BY date, created_at, id",
+  "query": "SELECT id, date, place_id, facility_id, note, deleted_at, created_at\n         FROM range_sessions WHERE inventory_id = $1 ORDER BY date, created_at, id",
   "describe": {
     "columns": [
       {
@@ -9,41 +9,41 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "ammo_movements",
+            "table": "range_sessions",
             "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "rounds",
-        "type_info": "Int4",
+        "name": "date",
+        "type_info": "Date",
         "origin": {
           "Table": {
-            "table": "ammo_movements",
-            "name": "rounds"
+            "table": "range_sessions",
+            "name": "date"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "reason: MovementReason",
-        "type_info": "Text",
+        "name": "place_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "ammo_movements",
-            "name": "reason"
+            "table": "range_sessions",
+            "name": "place_id"
           }
         }
       },
       {
         "ordinal": 3,
-        "name": "date",
-        "type_info": "Date",
+        "name": "facility_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "ammo_movements",
-            "name": "date"
+            "table": "range_sessions",
+            "name": "facility_id"
           }
         }
       },
@@ -53,18 +53,29 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "ammo_movements",
+            "table": "range_sessions",
             "name": "note"
           }
         }
       },
       {
         "ordinal": 5,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "range_sessions",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "ammo_movements",
+            "table": "range_sessions",
             "name": "created_at"
           }
         }
@@ -72,18 +83,18 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
-      false,
-      false,
+      true,
+      true,
+      true,
       true,
       false
     ]
   },
-  "hash": "5e8be7310f6adac31e2b5c8be97016cb3364e4c2976b3d9598fd44a3e5442547"
+  "hash": "fbdbf69d411567749869ec31c2c3f714eeb715ecf19f94fbdebfd1a3353ec9c0"
 }

@@ -430,6 +430,13 @@ Decided in M1.2 (new; Gefuel has no inventory):
 - Classes of the places (M2.1): in `places` and `facilities`, the names, name keys, `note`, `rate_rappen` and the
   link of a facility to its place are **B** (they say where someone shoots); IDs, `inventory_id`, `hidden`,
   `version` and the timestamps are **C**. No class A.
+- Classes of the sessions (M2.2): in `range_sessions`, `date`, `place_id`, `facility_id` and `note`; in
+  `session_lines`, `item_id`, `foreign_weapon` (may name a friend's gun), `ammo_type_id`, `foreign_ammo`,
+  `foreign_calibre_id`, `shots`, `consumed`, `approximate`, `books_stock`, `unallocated` and `note`; in
+  `session_line_boxes`, the box and its rounds; and `ammo_movements.session_line_id` are **B** (they say when, where
+  and with what someone shot). IDs, `inventory_id`, `client_id` (a random ID made by the form), `sort`,
+  `deleted_at`, `version` and the timestamps are **C**. No class A: a session names a weapon by its item, never by
+  its serial number. Saving, editing and deleting sessions are ordinary edits and are not audited.
 
 ### 4.3 Class A on the way to the screen
 

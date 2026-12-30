@@ -9,7 +9,8 @@
 //! in the path and in the body. Every write holds the inventory's row
 //! ([`db::lists::locked`]), so the checks of the unique keys hold.
 //!
-//! Later tables that refer to a list (items since M1.5, ammunition since M1.8) use a foreign
+//! Later tables that refer to a list (items since M1.5, ammunition since M1.8, sessions since
+//! M2.2) use a foreign
 //! key without a delete action, which makes `delete` answer `in_use` by itself, and add their
 //! `UPDATE` to [`merge`]; `tests/server/lists.rs` pins the references so that neither is
 //! forgotten. An item or product whose references a merge changes gets a new `version`: an
@@ -1330,6 +1331,23 @@ async fn merge_calibres(
     .execute(&mut *tx)
     .await?;
     merge_item_calibres(&mut *tx, scope, from, into).await?;
+    sqlx::query!(
+        "UPDATE range_sessions SET version = version + 1 WHERE inventory_id = $2
+         AND id IN (SELECT session_id FROM session_lines WHERE foreign_calibre_id = $1)",
+        from,
+        scope_id,
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE session_lines SET foreign_calibre_id = $2
+         WHERE foreign_calibre_id = $1 AND inventory_id = $3",
+        from,
+        into,
+        scope_id,
+    )
+    .execute(&mut *tx)
+    .await?;
     merge_ammo_types(&mut *tx, scope, ListName::Calibres, from, into).await?;
     remove(&mut *tx, scope, ListName::Calibres, from).await?;
     db::lists::insert_alias(&mut *tx, scope, into, &source.name).await?;

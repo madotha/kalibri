@@ -39,6 +39,7 @@ Asked in German; the English is for the repository. A follow-up was sent on 2026
 | O-16 | Who installs and updates on the friend's server: he alone with the wiki, or the owner with him the first time? The owner should not keep access to that server | He installs with the wiki page, the owner at hand; no remote access for the owner | M0.19 |
 | O-17 | How does the owner support the first real import without seeing the file? | The friend runs the preview on his instance and reads out or screenshots warnings without serial numbers; the fixtures are extended from what is found | M1.14 |
 | O-19 | Vault mode and passkeys left the plan (decision log). Agreed? | Yes; disk encryption on his server covers the case for all data | |
+| O-20 | Cost of a session's rounds: by their place in the box's ledger, computed when read (the parts of a box add up to its price; deleting or editing an earlier session moves a later one's cost by up to one Rappen per box), or fixed when booked (never moves, but the parts of a box no longer add up after a deletion)? | By place, computed when read (built in M2.2, [data-model.md](data-model.md) 7.1) | M2.8 |
 
 ## Legal context to confirm (not advice)
 
