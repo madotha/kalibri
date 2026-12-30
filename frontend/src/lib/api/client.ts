@@ -126,10 +126,16 @@ export type PurchaseLine = Schemas['PurchaseLine'];
 export type PurchaseInput = Schemas['PurchaseInput'];
 export type PurchaseDetail = Schemas['PurchaseDetail'];
 export type StockCountInput = Schemas['StockCountInput'];
+/** Shooting sessions (M2.2, M2.3): lines with a weapon and ammunition, booked out of the boxes. */
+export type RangeSession = Schemas['RangeSession'];
+export type SessionLine = Schemas['SessionLine'];
+export type SessionSummary = Schemas['SessionSummary'];
+export type SessionInput = Schemas['SessionInput'];
+export type LineInput = Schemas['LineInput'];
 /** The start page's numbers (M1.14): counts, values, stock per calibre, open tasks, the trash. No class A, no names. */
 export type Overview = Schemas['Overview'];
 export type KindCount = Schemas['KindCount'];
-/** The items and boxes in the trash, the last deleted first. */
+/** The items, boxes and sessions in the trash, the last deleted first. */
 export type Trash = Schemas['Trash'];
 export type TrashEmptied = Schemas['TrashEmptied'];
 /** Export (M1.10): what a file holds and in which format. */
@@ -418,6 +424,8 @@ const typePath = (id: string, rest = '') =>
 	`/api/v1/ammo/types/${encodeURIComponent(id)}${rest}` as const;
 const boxPath = (id: string, rest = '') =>
 	`/api/v1/ammo/boxes/${encodeURIComponent(id)}${rest}` as const;
+const rangePath = (id: string, rest = '') =>
+	`/api/v1/range-sessions/${encodeURIComponent(id)}${rest}` as const;
 const uploadPath = (id: string, rest = '') =>
 	`/api/v1/import/uploads/${encodeURIComponent(id)}${rest}` as const;
 const userPath = (id: string, rest: string) =>
@@ -574,6 +582,21 @@ export const api = {
 		request<SerialMatches>('POST', '/api/v1/items/serial-search', {
 			serial_number: serialNumber
 		}),
+	/** Shooting sessions, newest first. */
+	rangeSessions: () => request<SessionSummary[]>('GET', '/api/v1/range-sessions'),
+	rangeSession: (id: string) => request<RangeSession>('GET', rangePath(id)),
+	/** With a `client_id` that saved a session before, the answer is that session. */
+	createRangeSession: (body: SessionInput) =>
+		request<RangeSession>('POST', '/api/v1/range-sessions', body),
+	/** Refused (409 version_conflict) when the session changed since `body.version` was read. */
+	updateRangeSession: (id: string, body: SessionInput) =>
+		request<RangeSession>('PUT', rangePath(id), body),
+	/** Into the trash for 30 days; its rounds go back into the boxes. */
+	deleteRangeSession: (id: string) => request<void>('DELETE', rangePath(id)),
+	restoreRangeSession: (id: string) => request<RangeSession>('POST', rangePath(id, '/restore')),
+	/** Needs the step-up. */
+	deleteTrashedSession: (id: string) =>
+		request<void>('DELETE', `/api/v1/trash/sessions/${encodeURIComponent(id)}`),
 	ammoStock: () => request<AmmoStock>('GET', '/api/v1/ammo/stock'),
 	ammoTypes: () => request<AmmoType[]>('GET', '/api/v1/ammo/types'),
 	ammoType: (id: string) => request<AmmoType>('GET', typePath(id)),

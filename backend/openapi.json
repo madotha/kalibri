@@ -6724,11 +6724,11 @@
         "tags": [
           "trash"
         ],
-        "summary": "`GET /trash`: the items and boxes in the trash.",
+        "summary": "`GET /trash`: the items, boxes and sessions in the trash.",
         "operationId": "get_trash",
         "responses": {
           "200": {
-            "description": "Items and boxes deleted in the last 30 days, the last deleted first; no class A value",
+            "description": "Items, boxes and sessions deleted in the last 30 days, the last deleted first; no class A value",
             "content": {
               "application/json": {
                 "schema": {
@@ -6757,7 +6757,7 @@
         "operationId": "empty_trash",
         "responses": {
           "200": {
-            "description": "How many items and boxes were deleted for good",
+            "description": "How many items, boxes and sessions were deleted for good",
             "content": {
               "application/json": {
                 "schema": {
@@ -6900,6 +6900,62 @@
           },
           "409": {
             "description": "`used_in_sessions`: session lines name it; it stays while they exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "`DELETE /trash/sessions/{id}`: deletes one shooting session of the trash for good, with its\nlines.",
+        "operationId": "delete_trashed_range_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted for good"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no session of this inventory in the trash",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11980,6 +12036,8 @@
           "id",
           "date",
           "lines",
+          "item_ids",
+          "ammo_type_ids",
           "shots",
           "unallocated",
           "version",
@@ -11987,6 +12045,14 @@
           "updated_at"
         ],
         "properties": {
+          "ammo_type_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The products of the stock that the lines name, each once."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -12013,6 +12079,14 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The weapons of the inventory that the lines name, each once."
           },
           "lines": {
             "type": "integer",
@@ -12591,7 +12665,8 @@
         "description": "The trash of the inventory: what can still be restored, the last deleted first.",
         "required": [
           "items",
-          "boxes"
+          "boxes",
+          "sessions"
         ],
         "properties": {
           "boxes": {
@@ -12607,6 +12682,13 @@
               "$ref": "#/components/schemas/Item"
             },
             "description": "Items deleted in the last 30 days; no class A value."
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSummary"
+            },
+            "description": "Shooting sessions deleted in the last 30 days."
           }
         }
       },
@@ -12615,7 +12697,8 @@
         "description": "How many rows the trash holds that can still be restored.",
         "required": [
           "items",
-          "boxes"
+          "boxes",
+          "sessions"
         ],
         "properties": {
           "boxes": {
@@ -12623,6 +12706,10 @@
             "format": "int64"
           },
           "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
             "type": "integer",
             "format": "int64"
           }
@@ -12633,7 +12720,8 @@
         "description": "What was deleted for good.",
         "required": [
           "items",
-          "boxes"
+          "boxes",
+          "sessions"
         ],
         "properties": {
           "boxes": {
@@ -12642,6 +12730,11 @@
             "minimum": 0
           },
           "items": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sessions": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -13071,7 +13164,7 @@
     },
     {
       "name": "trash",
-      "description": "Items and ammunition boxes in the trash (30 days), and deleting them for good (a step-up first; audited)"
+      "description": "Items, ammunition boxes and shooting sessions in the trash (30 days), and deleting them for good (a step-up first; audited)"
     },
     {
       "name": "lists",

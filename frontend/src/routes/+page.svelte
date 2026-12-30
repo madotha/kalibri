@@ -113,7 +113,9 @@
 			});
 		return list;
 	});
-	const inTrash = $derived(overview ? overview.trash.items + overview.trash.boxes : 0);
+	const inTrash = $derived(
+		overview ? overview.trash.items + overview.trash.boxes + overview.trash.sessions : 0
+	);
 </script>
 
 <main class="page">
@@ -124,6 +126,7 @@
 		</header>
 		<h1 class="page-title">{m.home_title()}</h1>
 		<p class="muted">{m.home_signed_in({ name: data.me.display_name })}</p>
+		<Button size="large" href={resolve('/sessions/new')}>{m.ses_new()}</Button>
 		{#if lastLogin.failedCodeAttempts > 0}
 			<p class="warning" role="status">
 				{m.home_failed_codes({ count: lastLogin.failedCodeAttempts })}
@@ -228,7 +231,8 @@
 				<p class="muted">
 					{m.home_trash_count({
 						items: count(overview.trash.items),
-						boxes: count(overview.trash.boxes)
+						boxes: count(overview.trash.boxes),
+						sessions: count(overview.trash.sessions)
 					})}
 				</p>
 			{/if}
@@ -237,6 +241,7 @@
 		{/if}
 
 		<nav class="menu" aria-label={m.home_menu()}>
+			<Button href={resolve('/sessions')}>{m.ses_title()}</Button>
 			<Button href={resolve('/items')}>{m.items_title()}</Button>
 			<Button href={resolve('/ammo')}>{m.ammo_title()}</Button>
 			<Button variant="tinted" href={resolve('/lists')}>{m.lists_title()}</Button>

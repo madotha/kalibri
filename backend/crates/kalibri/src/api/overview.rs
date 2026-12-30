@@ -84,6 +84,7 @@ pub struct Tasks {
 pub struct TrashCount {
     pub items: i64,
     pub boxes: i64,
+    pub sessions: i64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -183,6 +184,7 @@ pub async fn get(
         trash: TrashCount {
             items: trash.items,
             boxes: trash.boxes,
+            sessions: trash.sessions,
         },
     }))
 }

@@ -38,6 +38,10 @@ pub struct SessionSummary {
     pub note: Option<String>,
     /// How many lines.
     pub lines: i64,
+    /// The weapons of the inventory that the lines name, each once.
+    pub item_ids: Vec<Uuid>,
+    /// The products of the stock that the lines name, each once.
+    pub ammo_type_ids: Vec<Uuid>,
     /// Shots of all lines.
     pub shots: i64,
     /// Rounds of all lines that no box could give: an open task.
@@ -64,6 +68,11 @@ pub async fn summaries(
         SessionSummary,
         r#"SELECT s.id, s.date, s.place_id, s.facility_id, s.note,
                   count(l.id) AS "lines!",
+                  coalesce(array_agg(DISTINCT l.item_id) FILTER (WHERE l.item_id IS NOT NULL),
+                           '{}') AS "item_ids!",
+                  coalesce(array_agg(DISTINCT l.ammo_type_id)
+                               FILTER (WHERE l.ammo_type_id IS NOT NULL),
+                           '{}') AS "ammo_type_ids!",
                   coalesce(sum(l.shots), 0)::int8 AS "shots!",
                   coalesce(sum(l.unallocated), 0)::int8 AS "unallocated!",
                   s.deleted_at, s.version, s.created_at, s.updated_at

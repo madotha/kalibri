@@ -16,7 +16,14 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
   300 m range, a clay stand), each with an optional rent per hour. Rename, hide, merge and delete them like the other
   lists; merging two places moves the facilities, and two of the same name become one. The full export (JSON) holds
   them, and the demo data brings invented ones.
-- Shooting sessions in the API (`/api/v1/range-sessions`; the pages follow): a session has a date, a place and
+- Logging shooting on the phone (start page → "Schiessen erfassen"): date, place and facility (the last ones are
+  filled in), then a line per weapon and ammunition with the shots. The pickers show what fits the weapon and was
+  used last first, with the stock; the form shows which boxes the rounds come from, lets you choose others (with a
+  note when an older one has rounds left), and asks what to do when the stock does not suffice. "Wie letztes Mal"
+  takes over weapons and ammunition of the last visit. The draft stays on the device until it is saved, also
+  without a connection. A list of the sessions, each with its boxes and cost, to edit or move to the trash.
+- The trash page lists deleted sessions too: restore them or delete them for good.
+- Shooting sessions in the API (`/api/v1/range-sessions`): a session has a date, a place and
   facility, a remark and its lines; a line names a weapon of the inventory (own or borrowed) or a foreign one, and
   ammunition from the stock or foreign ammunition, with shots, rounds consumed, "approximately" and a remark.
   Saving books the rounds out of the boxes in the same step: oldest first, a started box before a sealed one, or

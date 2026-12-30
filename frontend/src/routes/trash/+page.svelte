@@ -8,6 +8,7 @@
 		type AmmoType,
 		type Item,
 		type Lists,
+		type SessionSummary,
 		type Trash
 	} from '#lib/api/client.ts';
 	import { failureMessage } from '#lib/api/messages.ts';
@@ -18,11 +19,12 @@
 	import { dayOf, formatCount, formatDate } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
+	import { lineCount, sessionName } from '#lib/sessions/view.ts';
 	import { withStepUp } from '#lib/step-up.svelte.ts';
 	import { Button, DiscreetSwitch } from '#lib/ui/index.ts';
 
 	/**
-	 * Mehr → Papierkorb (concept/flows.md 5.2, data-model.md 9): the items and ammunition boxes deleted in the last 30
+	 * Mehr → Papierkorb (concept/flows.md 5.2, data-model.md 9): the items, ammunition boxes and sessions deleted in the last 30
 	 * days, the last deleted first. Each can be restored, or deleted for good after asking; so can everything at once.
 	 * Deleting for good asks for a step-up when the last full sign-in is older than 10 minutes (withStepUp) and is
 	 * audited. The page keeps nothing typed, so a pull loads it again as it is.
@@ -34,7 +36,11 @@
 	let notice = $state('');
 	let busy = $state(false);
 	/** What is about to be deleted for good, waiting for the second tap. */
-	let asking = $state<{ kind: 'item' | 'box' | 'all'; id: string; name: string } | null>(null);
+	let asking = $state<{
+		kind: 'item' | 'box' | 'session' | 'all';
+		id: string;
+		name: string;
+	} | null>(null);
 
 	let asked = 0;
 	async function load() {
@@ -58,6 +64,8 @@
 		const product = type ? productName(type, lists) : '';
 		return m.trash_box_name({ product, number: `#${box.box_no}` });
 	}
+	const nameOfSession = (session: SessionSummary) =>
+		m.ses_name({ date: sessionName(lists, session) });
 	const deletedOn = (at: string | null | undefined) =>
 		at ? m.trash_deleted_on({ date: formatDate(dayOf(at)) }) : '';
 
@@ -84,6 +92,8 @@
 
 	const restoreItem = (item: Item) => act(() => api.restoreItem(item.id), m.items_restored());
 	const restoreBox = (box: AmmoBox) => act(() => api.restoreAmmoBox(box.id), m.items_restored());
+	const restoreSession = (session: SessionSummary) =>
+		act(() => api.restoreRangeSession(session.id), m.ses_restored());
 	function deleteForGood() {
 		const what = asking;
 		if (!what) return;
@@ -92,11 +102,15 @@
 				? () => api.deleteTrashedItem(what.id)
 				: what.kind === 'box'
 					? () => api.deleteTrashedBox(what.id)
-					: () => api.emptyTrash();
+					: what.kind === 'session'
+						? () => api.deleteTrashedSession(what.id)
+						: () => api.emptyTrash();
 		void act(() => withStepUp(run), what.kind === 'all' ? m.trash_emptied() : m.trash_deleted());
 	}
 
-	const empty = $derived(trash !== null && trash.items.length + trash.boxes.length === 0);
+	const empty = $derived(
+		trash !== null && trash.items.length + trash.boxes.length + trash.sessions.length === 0
+	);
 </script>
 
 <main class="page">
@@ -116,7 +130,8 @@
 				{asking.kind === 'all'
 					? m.trash_empty_confirm({
 							items: formatCount(trash?.items.length ?? 0),
-							boxes: formatCount(trash?.boxes.length ?? 0)
+							boxes: formatCount(trash?.boxes.length ?? 0),
+							sessions: formatCount(trash?.sessions.length ?? 0)
 						})
 					: m.trash_delete_confirm({ name: asking.name })}
 			</p>
@@ -190,6 +205,46 @@
 									disabled={busy}
 									aria-label={m.trash_delete_named({ name: nameOfBox(box) })}
 									onclick={() => (asking = { kind: 'box', id: box.id, name: nameOfBox(box) })}
+								>
+									{m.trash_delete()}
+								</Button>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+		{#if trash.sessions.length > 0}
+			<section aria-labelledby="trash-sessions">
+				<h2 id="trash-sessions">{m.trash_sessions()}</h2>
+				<ul>
+					{#each trash.sessions as session (session.id)}
+						<li>
+							<div>
+								<p class="name">{nameOfSession(session)}</p>
+								<p class="muted">
+									{m.ses_summary({
+										lines: lineCount(session.lines),
+										shots: formatCount(session.shots)
+									})}
+								</p>
+								<p class="muted">{deletedOn(session.deleted_at)}</p>
+							</div>
+							<div class="actions">
+								<Button
+									variant="tinted"
+									disabled={busy}
+									aria-label={m.trash_restore_named({ name: nameOfSession(session) })}
+									onclick={() => restoreSession(session)}
+								>
+									{m.trash_restore()}
+								</Button>
+								<Button
+									variant="danger"
+									disabled={busy}
+									aria-label={m.trash_delete_named({ name: nameOfSession(session) })}
+									onclick={() =>
+										(asking = { kind: 'session', id: session.id, name: nameOfSession(session) })}
 								>
 									{m.trash_delete()}
 								</Button>

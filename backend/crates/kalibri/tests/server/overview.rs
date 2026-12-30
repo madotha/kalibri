@@ -33,7 +33,7 @@ async fn the_overview_counts_values_stock_and_open_tasks(pool: PgPool) {
                 "unassigned_accessories": 0, "boxes_without_price": 0, "low_stock_calibres": 0,
                 "data_key_available": true,
             },
-            "trash": { "items": 0, "boxes": 0 },
+            "trash": { "items": 0, "boxes": 0, "sessions": 0 },
         })
     );
 
@@ -107,7 +107,10 @@ async fn the_overview_counts_values_stock_and_open_tasks(pool: PgPool) {
         .await
         .assert(StatusCode::NO_CONTENT);
     let after = overview(&app, &alice.token).await;
-    assert_eq!(after["trash"], json!({ "items": 1, "boxes": 0 }));
+    assert_eq!(
+        after["trash"],
+        json!({ "items": 1, "boxes": 0, "sessions": 0 })
+    );
     assert_eq!(after["items"]["totals"]["count"], 7);
     assert_eq!(after["items"]["totals"]["paid_rappen"], 463_000);
     // Its red dot counts as free while the pistol is in the trash.

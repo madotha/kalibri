@@ -235,6 +235,11 @@ export function fieldMessage(field: string, code: string): string {
 			return m.field_text_invalid();
 		case 'default_language:unsupported':
 			return m.field_language_unsupported();
+		case 'boxes:sum':
+			return m.field_boxes_sum();
+		case 'shots:invalid':
+		case 'consumed:invalid':
+			return m.field_count_invalid();
 		case 'name:taken':
 			return m.field_list_name_taken();
 		case 'aliases:taken':

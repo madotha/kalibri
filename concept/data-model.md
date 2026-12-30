@@ -65,7 +65,8 @@ The lists (built in M1.3; places and facilities in M2.1, `api/places.rs`):
   target. Facilities only within one place; the rate and remark fill gaps of the one that stays.
 - The full export (JSON) holds places and facilities with the other lists.
 - The forms of sessions (M2.3) and events (M3.3) pick them with `frontend/src/lib/lists/PlacePicker.svelte`: place,
-  then a facility of that place, each creatable from the picker. "Last used first" comes with the sessions.
+  then a facility of that place, each creatable from the picker. A new session starts with the last one's place and
+  facility.
 
 There is no table of persons: participants are names inside an event (section 6).
 
@@ -369,15 +370,17 @@ Tables `range_sessions`, `session_lines`, `session_line_boxes`; `ammo_movements.
 - Trash: `DELETE` removes the session's movements at once (its rounds are back in the boxes) and keeps its lines
   and chosen boxes; `POST …/restore` within 30 days books it again: chosen lines as chosen, the others oldest
   first; what the stock no longer holds becomes unallocated, a restore is never refused for it. After 30 days it
-  is deleted for good (lazily, when a session goes to the trash). Deleting for good before that, and the
-  sessions on the trash page, come with the session pages (M2.3).
+  is deleted for good (lazily, when a session goes to the trash). Before that it can be deleted for good from the
+  trash page (`DELETE /trash/sessions/{id}`, or emptying the trash: step-up, audited; M2.3).
 - A box that a session took from cannot go to the trash (`409 used_in_sessions`); an item named by a line is not
-  deleted for good (`409 used_in_sessions`, and emptying the trash leaves it); an item with lines keeps a category
+  deleted for good while a line names it (`409 used_in_sessions`; emptying the trash deletes the trashed sessions
+  first and leaves an item that another session names); an item with lines keeps a category
   of the `shooting` kind (`422 category_id: in_sessions`). Products, calibres, places and facilities named by
   sessions are in use (`409 in_use`) and their merges move the sessions (with a new `version`).
 - Answers: a session with its lines, per line the boxes taken (number, rounds, cost) and for a chosen box the
   hint `older_box_id` (7.5); totals of shots, unallocated rounds and cost, and the lines with a box without price.
-  The list gives per session the number of lines, shots and unallocated rounds. A box's ledger names the session
+  The list gives per session the number of lines, shots and unallocated rounds, and the weapons and products its
+  lines name (for "last used"). A box's ledger names the session
   of a `session` movement.
 - The JSON export holds `range_sessions` and `session_lines` (with their chosen boxes), the trash included, and
   each movement's `session_line_id`.

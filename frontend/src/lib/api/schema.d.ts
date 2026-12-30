@@ -1894,7 +1894,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** `GET /trash`: the items and boxes in the trash. */
+        /** `GET /trash`: the items, boxes and sessions in the trash. */
         get: operations["get_trash"];
         put?: never;
         post?: never;
@@ -1940,6 +1940,26 @@ export interface paths {
         post?: never;
         /** `DELETE /trash/items/{id}`: deletes one item of the trash for good, with its assignments. */
         delete: operations["delete_trashed_item"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trash/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * `DELETE /trash/sessions/{id}`: deletes one shooting session of the trash for good, with its
+         *     lines.
+         */
+        delete: operations["delete_trashed_range_session"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4008,6 +4028,8 @@ export interface components {
         };
         /** @description A session as lists show it, without its lines. */
         SessionSummary: {
+            /** @description The products of the stock that the lines name, each once. */
+            ammo_type_ids: string[];
             /** Format: date-time */
             created_at: string;
             /** Format: date */
@@ -4021,6 +4043,8 @@ export interface components {
             facility_id?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description The weapons of the inventory that the lines name, each once. */
+            item_ids: string[];
             /**
              * Format: int64
              * @description How many lines.
@@ -4299,6 +4323,8 @@ export interface components {
             boxes: components["schemas"]["AmmoBox"][];
             /** @description Items deleted in the last 30 days; no class A value. */
             items: components["schemas"]["Item"][];
+            /** @description Shooting sessions deleted in the last 30 days. */
+            sessions: components["schemas"]["SessionSummary"][];
         };
         /** @description How many rows the trash holds that can still be restored. */
         TrashCount: {
@@ -4306,6 +4332,8 @@ export interface components {
             boxes: number;
             /** Format: int64 */
             items: number;
+            /** Format: int64 */
+            sessions: number;
         };
         /** @description What was deleted for good. */
         TrashEmptied: {
@@ -4313,6 +4341,8 @@ export interface components {
             boxes: number;
             /** Format: int64 */
             items: number;
+            /** Format: int64 */
+            sessions: number;
         };
         /** @description The whole calibre: the aliases and accepted calibres named here replace the old ones. */
         UpdateCalibre: {
@@ -9932,7 +9962,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Items and boxes deleted in the last 30 days, the last deleted first; no class A value */
+            /** @description Items, boxes and sessions deleted in the last 30 days, the last deleted first; no class A value */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9961,7 +9991,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description How many items and boxes were deleted for good */
+            /** @description How many items, boxes and sessions were deleted for good */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10086,6 +10116,54 @@ export interface operations {
             };
             /** @description `used_in_sessions`: session lines name it; it stays while they exist */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_trashed_range_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no session of this inventory in the trash */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

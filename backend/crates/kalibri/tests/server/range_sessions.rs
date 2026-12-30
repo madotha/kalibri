@@ -762,12 +762,6 @@ async fn the_trash_gives_the_rounds_back_and_restore_books_them_again(pool: PgPo
         .await;
     reply.assert(StatusCode::CONFLICT);
     assert_eq!(reply.code(), "used_in_sessions");
-    let emptied = request(Method::DELETE, "/api/v1/trash")
-        .token(&alice.token)
-        .send(&app)
-        .await;
-    emptied.assert(StatusCode::OK);
-    assert_eq!(emptied.json["items"], 0);
     // Restored, it books again: the chosen box as chosen, the other line oldest first.
     let restored = sessions(
         &app,
@@ -1135,4 +1129,83 @@ async fn another_inventory_answers_404_on_every_session_route(pool: PgPool) {
     assert_eq!(remaining(&app, &alice, &her_box[0]).await, 47);
     assert_eq!(remaining(&app, &bob, &his_box[0]).await, 50);
     assert_sessions(&pool).await;
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn a_session_in_the_trash_is_deleted_for_good_only_by_its_owner_with_a_fresh_sign_in(
+    pool: PgPool,
+) {
+    let TwoUsers { app, alice, bob } = two_users(pool.clone()).await;
+    let lists = Lists::of(&app, &alice).await;
+    let own = weapon(&app, &alice, &lists, "own").await;
+    let line = json!({ "item_id": own, "foreign_ammo": "Demo Fremd", "shots": 5 });
+    let first = save(&app, &alice, json!({ "lines": [line] })).await;
+    let second = save(&app, &alice, json!({ "lines": [line] })).await;
+    let live = sessions(&app, &alice, Method::GET, "", Value::Null).await;
+    assert_eq!(live.json[0]["item_ids"], json!([own]));
+    assert_eq!(live.json[0]["ammo_type_ids"], json!([]));
+    let send = async |user: &SignedIn, path: String| {
+        request(Method::DELETE, &format!("/api/v1{path}"))
+            .token(&user.token)
+            .send(&app)
+            .await
+    };
+    let one = format!("/trash/sessions/{}", id(&first));
+    // Only what is in the trash.
+    send(&alice, one.clone())
+        .await
+        .assert(StatusCode::NOT_FOUND);
+    for session in [&first, &second] {
+        send(&alice, format!("/range-sessions/{}", id(session)))
+            .await
+            .assert(StatusCode::NO_CONTENT);
+    }
+    send(&alice, format!("/items/{own}"))
+        .await
+        .assert(StatusCode::NO_CONTENT);
+    send(&bob, one.clone()).await.assert(StatusCode::NOT_FOUND);
+    let his = send(&bob, "/trash".to_owned()).await;
+    assert_eq!(his.json["sessions"], 0);
+
+    sqlx::query("UPDATE sessions SET authenticated_at = now() - interval '11 minutes'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let refused = send(&alice, one.clone()).await;
+    refused.assert(StatusCode::FORBIDDEN);
+    assert_eq!(refused.code(), "step_up_required");
+    sqlx::query("UPDATE sessions SET authenticated_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    send(&alice, one.clone())
+        .await
+        .assert(StatusCode::NO_CONTENT);
+    send(&alice, one).await.assert(StatusCode::NOT_FOUND);
+    // Emptying takes the other session first, so the weapon it named can go too.
+    let emptied = send(&alice, "/trash".to_owned()).await;
+    emptied.assert(StatusCode::OK);
+    assert_eq!(
+        emptied.json,
+        json!({ "items": 1, "boxes": 0, "sessions": 1 })
+    );
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM session_lines")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    let audited: Vec<Value> = sqlx::query_scalar(
+        "SELECT details FROM audit_log WHERE action = 'trash_emptied' ORDER BY at, id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        audited,
+        [
+            json!({ "items": 0, "boxes": 0, "sessions": 1, "all": false }),
+            json!({ "items": 1, "boxes": 0, "sessions": 1, "all": true }),
+        ]
+    );
 }

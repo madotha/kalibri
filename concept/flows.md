@@ -82,6 +82,13 @@ Goal: three weapons in under 60 seconds.
 | 7 | Repeat 2 to 6; a line can be duplicated (same weapon, other ammunition) | Running total of shots and cost at the bottom |
 | 8 | "Speichern" | One transaction: session, lines, movements. Toast: "3 Zeilen, 289 Schuss, CHF 74.20 gebucht" |
 
+Built in M2.3 (`/sessions`, start page → "Schiessen erfassen" or "Schiessen"): the list, the form (also for editing)
+and the page of one session with the boxes each line took, "Bearbeiten" and "In den Papierkorb" ("Rückgängig" on the
+list; the trash page restores or deletes for good). "Ganze Schachtel" sets the shots to the product's rounds per box.
+"Wie letztes Mal" is offered while nothing is typed. The shortage of 3.3 shows on the line and is asked about when
+saving. The preview computes with the same rules as the server, so it shows what will be booked. The open task on the
+overview and the last sessions there come with M2.8.
+
 Without a connection the draft stays on the phone; "Speichern" says so and works when the connection is back. There
 is no offline booking and no sync: what was not typed at the range is typed at home.
 
@@ -187,7 +194,7 @@ accessories came with M1.7. The search and filters are not kept (memory only). T
 the sum paid, those without a paid price, and "Nicht mitgezählt: Leihwaffen N, Archiv N". "Löschen" on an item's page
 asks first, moves it to the trash and offers "Rückgängig" on the list.
 
-Built in M1.14, the trash page (start page → Papierkorb): the items and ammunition boxes deleted in the last 30 days,
+Built in M1.14, the trash page (start page → Papierkorb): the items, ammunition boxes and sessions deleted in the last 30 days,
 the last deleted first, each with "Wiederherstellen" and "Endgültig löschen", and "Papierkorb leeren". Deleting for
 good asks once more on the page, then for the step-up when the last full sign-in is older than 10 minutes.
 

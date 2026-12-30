@@ -71,7 +71,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "export", description = "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"),
         (name = "import", description = "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"),
         (name = "sessions", description = "Shooting sessions (Schiessen) of the inventory: lines with a weapon (own, borrowed or foreign) and ammunition (from the stock or foreign), booked out of the boxes oldest first or as chosen, in one transaction; the trash gives the rounds back"),
-        (name = "trash", description = "Items and ammunition boxes in the trash (30 days), and deleting them for good (a step-up first; audited)"),
+        (name = "trash", description = "Items, ammunition boxes and shooting sessions in the trash (30 days), and deleting them for good (a step-up first; audited)"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres, places, facilities"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
@@ -128,6 +128,7 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(trash::list, trash::empty))
         .routes(routes!(trash::delete_item))
         .routes(routes!(trash::delete_box))
+        .routes(routes!(trash::delete_session))
         .routes(routes!(lists::all))
         .routes(routes!(lists::create_category))
         .routes(routes!(lists::update_category))

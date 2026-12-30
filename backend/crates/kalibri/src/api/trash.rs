@@ -1,8 +1,9 @@
-//! `/trash` (M1.14, `concept/flows.md` 5.2, `data-model.md` 9): the items and ammunition boxes
-//! in the trash on one page, and deleting them for good before their 30 days are over.
-//! Restoring stays with `POST /items/{id}/restore` and `POST /ammo/boxes/{id}/restore`.
+//! `/trash` (M1.14, `concept/flows.md` 5.2, `data-model.md` 9): the items, ammunition boxes and
+//! shooting sessions in the trash on one page, and deleting them for good before their 30 days
+//! are over. Restoring stays with `POST /items/{id}/restore`, `POST /ammo/boxes/{id}/restore`
+//! and `POST /range-sessions/{id}/restore`.
 //!
-//! - Every handler takes [`CurrentInventory`]; an item or box of another inventory, or one that
+//! - Every handler takes [`CurrentInventory`]; an item, box or session of another inventory, or one that
 //!   is not in the trash, answers `404` and nothing is deleted.
 //! - Deleting for good cannot be undone, so it takes [`StepUp`] (a sign-in confirmed within
 //!   the last 10 minutes) and is audited (`trash_emptied`, with counts only).
@@ -24,6 +25,7 @@ use crate::{
         ammo::AmmoBox,
         audit::Action,
         items::{Item, Selection},
+        range_sessions::SessionSummary,
     },
     error::{ApiError, ProblemDoc},
     web::AppState,
@@ -36,6 +38,8 @@ pub struct Trash {
     pub items: Vec<Item>,
     /// Ammunition boxes deleted in the last 30 days.
     pub boxes: Vec<AmmoBox>,
+    /// Shooting sessions deleted in the last 30 days.
+    pub sessions: Vec<SessionSummary>,
 }
 
 /// What was deleted for good.
@@ -43,16 +47,17 @@ pub struct Trash {
 pub struct TrashEmptied {
     pub items: u64,
     pub boxes: u64,
+    pub sessions: u64,
 }
 
-/// `GET /trash`: the items and boxes in the trash.
+/// `GET /trash`: the items, boxes and sessions in the trash.
 #[utoipa::path(
     get,
     path = "/trash",
     operation_id = "get_trash",
     tag = "trash",
     responses(
-        (status = 200, description = "Items and boxes deleted in the last 30 days, the last deleted first; no class A value", body = Trash),
+        (status = 200, description = "Items, boxes and sessions deleted in the last 30 days, the last deleted first; no class A value", body = Trash),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
@@ -68,52 +73,76 @@ pub async fn list(
     let mut tx = state.pool.begin().await?;
     let items = db::items::select(&mut *tx, scope, &selection).await?;
     let boxes = db::ammo::trash_boxes(&mut *tx, scope).await?;
+    let sessions = db::range_sessions::summaries(&mut *tx, scope, true, None).await?;
     tx.commit().await?;
-    Ok(Json(Trash { items, boxes }))
+    Ok(Json(Trash {
+        items,
+        boxes,
+        sessions,
+    }))
 }
 
-/// Deletes for good what `item` and `ammo_box` name (or everything in the trash), audited.
+/// What one request deletes for good.
+#[derive(Clone, Copy)]
+enum What {
+    All,
+    Item(Uuid),
+    Box(Uuid),
+    Session(Uuid),
+}
+
+/// Deletes for good what `what` names, audited. Sessions go before items: emptying the trash
+/// also deletes an item that only trashed sessions named.
 async fn delete(
     state: &AppState,
     inventory: &CurrentInventory,
     client: ClientIp,
-    item: Option<Uuid>,
-    ammo_box: Option<Uuid>,
+    what: What,
 ) -> Result<TrashEmptied, ApiError> {
-    let all = item.is_none() && ammo_box.is_none();
+    let all = matches!(what, What::All);
     let scope = inventory.id();
     let mut tx = db::lists::locked(&state.pool, scope).await?;
-    let items = if all || item.is_some() {
-        db::trash::delete_items(&mut tx, scope, item).await?
-    } else {
-        0
+    let sessions = match what {
+        What::All => db::trash::delete_sessions(&mut tx, scope, None).await?,
+        What::Session(id) => db::trash::delete_sessions(&mut tx, scope, Some(id)).await?,
+        _ => 0,
     };
-    let boxes = if all || ammo_box.is_some() {
-        db::trash::delete_boxes(&mut tx, scope, ammo_box).await?
-    } else {
-        0
+    let items = match what {
+        What::All => db::trash::delete_items(&mut tx, scope, None).await?,
+        What::Item(id) => db::trash::delete_items(&mut tx, scope, Some(id)).await?,
+        _ => 0,
     };
-    if !all && items + boxes == 0 {
-        if let Some(id) = item
+    let boxes = match what {
+        What::All => db::trash::delete_boxes(&mut tx, scope, None).await?,
+        What::Box(id) => db::trash::delete_boxes(&mut tx, scope, Some(id)).await?,
+        _ => 0,
+    };
+    let none = items + boxes + sessions == 0;
+    if !all && none {
+        if let What::Item(id) = what
             && db::trash::item_in_sessions(&mut tx, scope, id).await?
         {
             return Err(ApiError::Conflict("used_in_sessions"));
         }
         return Err(ApiError::NotFound);
     }
-    if items + boxes > 0 {
+    if !none {
         db::audit::record(
             &mut tx,
             Some(inventory.user.id()),
             Action::TrashEmptied,
             Some(("inventory", scope.get())),
             Some(client.0),
-            json!({ "items": items, "boxes": boxes, "all": all }),
+            json!({ "items": items, "boxes": boxes, "sessions": sessions, "all": all }),
         )
         .await?;
     }
     tx.commit().await?;
-    Ok(TrashEmptied { items, boxes })
+    Ok(TrashEmptied {
+        items,
+        boxes,
+        sessions,
+    })
 }
 
 /// `DELETE /trash`: empties the trash; everything in it is deleted for good, except items that
@@ -124,7 +153,7 @@ async fn delete(
     operation_id = "empty_trash",
     tag = "trash",
     responses(
-        (status = 200, description = "How many items and boxes were deleted for good", body = TrashEmptied),
+        (status = 200, description = "How many items, boxes and sessions were deleted for good", body = TrashEmptied),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
     )
@@ -135,7 +164,7 @@ pub async fn empty(
     _fresh: StepUp,
     client: ClientIp,
 ) -> Result<Json<TrashEmptied>, ApiError> {
-    Ok(Json(delete(&state, &inventory, client, None, None).await?))
+    Ok(Json(delete(&state, &inventory, client, What::All).await?))
 }
 
 /// `DELETE /trash/items/{id}`: deletes one item of the trash for good, with its assignments.
@@ -160,7 +189,7 @@ pub async fn delete_item(
     client: ClientIp,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-    delete(&state, &inventory, client, Some(id), None).await?;
+    delete(&state, &inventory, client, What::Item(id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -186,6 +215,32 @@ pub async fn delete_box(
     client: ClientIp,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-    delete(&state, &inventory, client, None, Some(id)).await?;
+    delete(&state, &inventory, client, What::Box(id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /trash/sessions/{id}`: deletes one shooting session of the trash for good, with its
+/// lines.
+#[utoipa::path(
+    delete,
+    path = "/trash/sessions/{id}",
+    operation_id = "delete_trashed_range_session",
+    tag = "trash",
+    params(("id" = Uuid, Path, description = "Session ID")),
+    responses(
+        (status = 204, description = "Deleted for good"),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 404, description = "`not_found`: no session of this inventory in the trash", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn delete_session(
+    State(state): State<AppState>,
+    inventory: CurrentInventory,
+    _fresh: StepUp,
+    client: ClientIp,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    delete(&state, &inventory, client, What::Session(id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -140,8 +140,8 @@ pub enum Action {
     ImportUploaded,
     /// An import batch was undone (detail: how many rows went).
     ImportUndone,
-    /// Rows of the trash were deleted for good before their 30 days (detail: how many items
-    /// and boxes, whether the whole trash was emptied). Never what they were.
+    /// Rows of the trash were deleted for good before their 30 days (detail: how many items,
+    /// boxes and sessions, whether the whole trash was emptied). Never what they were.
     TrashEmptied,
 }
 

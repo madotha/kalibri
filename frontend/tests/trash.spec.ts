@@ -66,7 +66,9 @@ test('trash: restore, delete for good, empty', async ({ page, guard }) => {
 
 	await test.step('from the overview to the trash', async () => {
 		await page.goto('/');
-		await expect(page.getByText('Im Papierkorb: 2 Gegenstände, 1 Schachteln')).toBeVisible();
+		await expect(
+			page.getByText('Im Papierkorb: 2 Gegenstände, 1 Schachteln, 0 Schiessen')
+		).toBeVisible();
 		await page.getByRole('link', { name: 'Papierkorb', exact: true }).click();
 		await expect(heading('Papierkorb')).toBeVisible();
 		await expect(items.getByText('Demo Klinge')).toBeVisible();
@@ -112,7 +114,9 @@ test('trash: restore, delete for good, empty', async ({ page, guard }) => {
 
 	await test.step('empty the trash', async () => {
 		await button('Papierkorb leeren').click();
-		await expect(page.getByRole('alert')).toContainText('(0 Gegenstände, 1 Schachteln)');
+		await expect(page.getByRole('alert')).toContainText(
+			'(0 Gegenstände, 1 Schachteln, 0 Schiessen)'
+		);
 		await button('Papierkorb leeren').click();
 		await expect(page.getByRole('status')).toHaveText('Papierkorb geleert.');
 		await expect(page.getByText('Der Papierkorb ist leer.')).toBeVisible();
