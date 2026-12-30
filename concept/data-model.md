@@ -135,6 +135,17 @@ Built in M1.7 (`mounts`, `api/mounts.rs`):
 Derived per item: round count = `round_count_start` + sum of `shots` of its session lines; last used; shots per
 year; value as configured = own paid price + paid price of the accessories assigned now.
 
+Built in M2.5 (computed when read, never stored; no migration):
+- A session line counts when its session is not in the trash, whatever it books: stock, foreign ammunition and
+  imported history alike. A line with a foreign weapon counts for no item.
+- "Last used" is the date of the newest such session that names the item, also with 0 shots.
+- The item (list and detail) carries `round_count`, `rounds_approximate` (a counted line is "ungefähr") and
+  `last_used`. `GET /api/v1/items/{id}/usage` adds `round_count_start`, `history_unknown`, `shots_recorded`, the
+  shots per year and month (only months with a session) and the sessions with their shots, newest first. An item in
+  the trash or of another inventory answers `404`.
+- With `history_unknown` the page's count is `shots_recorded`; a starting value is named apart. The list sorts by
+  the known `round_count`.
+
 Rules:
 - A disposed item stays readable with its history, is hidden from pickers and counted separately in totals.
 - A borrowed item behaves like an own one in sessions (it is in the picker, books ammunition, counts rounds). It is

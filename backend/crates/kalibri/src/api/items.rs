@@ -801,6 +801,141 @@ pub async fn get(
     Ok(Json(item))
 }
 
+/// Shots in one month.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UsageMonth {
+    /// 1 to 12.
+    pub month: u8,
+    pub shots: i64,
+    /// One of the lines is marked "approximately".
+    pub approximate: bool,
+}
+
+/// Shots in one year, with its months (newest first; only months with a session).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UsageYear {
+    pub year: i32,
+    pub shots: i64,
+    pub approximate: bool,
+    pub months: Vec<UsageMonth>,
+}
+
+/// One session that names the item: the shots of its lines together.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UsageSession {
+    pub session_id: Uuid,
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub date: Date,
+    pub place_id: Option<Uuid>,
+    pub facility_id: Option<Uuid>,
+    pub shots: i64,
+    pub approximate: bool,
+}
+
+/// How much an item was used, and when. Sessions in the trash do not count.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ItemUsage {
+    /// Known shots before the app.
+    pub round_count_start: i32,
+    /// "Vorgeschichte unbekannt": the count is only what was recorded.
+    pub history_unknown: bool,
+    /// Shots of the sessions.
+    pub shots_recorded: i64,
+    /// `round_count_start` and `shots_recorded`.
+    pub round_count: i64,
+    /// A line of the sessions is marked "approximately".
+    pub approximate: bool,
+    /// Date of the newest session.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    pub last_used: Option<Date>,
+    /// Newest first.
+    pub years: Vec<UsageYear>,
+    /// Newest first.
+    pub sessions: Vec<UsageSession>,
+}
+
+impl ItemUsage {
+    /// `used` newest first, as [`db::usage::of_item`] answers it.
+    fn new(item: &Item, used: Vec<db::usage::Used>) -> Self {
+        let mut years: Vec<UsageYear> = Vec::new();
+        for session in &used {
+            let (year, month) = (session.date.year(), u8::from(session.date.month()));
+            if years.last().is_none_or(|y| y.year != year) {
+                years.push(UsageYear {
+                    year,
+                    shots: 0,
+                    approximate: false,
+                    months: Vec::new(),
+                });
+            }
+            let Some(of_year) = years.last_mut() else {
+                continue;
+            };
+            of_year.shots += session.shots;
+            of_year.approximate |= session.approximate;
+            if of_year.months.last().is_none_or(|m| m.month != month) {
+                of_year.months.push(UsageMonth {
+                    month,
+                    shots: 0,
+                    approximate: false,
+                });
+            }
+            if let Some(of_month) = of_year.months.last_mut() {
+                of_month.shots += session.shots;
+                of_month.approximate |= session.approximate;
+            }
+        }
+        let shots_recorded = used.iter().map(|s| s.shots).sum();
+        Self {
+            round_count_start: item.round_count_start,
+            history_unknown: item.history_unknown,
+            shots_recorded,
+            round_count: i64::from(item.round_count_start) + shots_recorded,
+            approximate: used.iter().any(|s| s.approximate),
+            last_used: used.first().map(|s| s.date),
+            years,
+            sessions: used
+                .into_iter()
+                .map(|s| UsageSession {
+                    session_id: s.session_id,
+                    date: s.date,
+                    place_id: s.place_id,
+                    facility_id: s.facility_id,
+                    shots: s.shots,
+                    approximate: s.approximate,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// `GET /items/{id}/usage`: the round count with its sessions, years and months.
+#[utoipa::path(
+    get,
+    path = "/items/{id}/usage",
+    operation_id = "item_usage",
+    tag = "items",
+    params(("id" = Uuid, Path, description = "Item ID")),
+    responses(
+        (status = 200, description = "How much the item was used, and when", body = ItemUsage),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 404, description = "`not_found`: no such item in this inventory", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn usage(
+    State(state): State<AppState>,
+    inventory: CurrentInventory,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<ItemUsage>, ApiError> {
+    let item = db::items::one(&state.pool, inventory.id(), id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let used = db::usage::of_item(&state.pool, inventory.id(), id).await?;
+    Ok(Json(ItemUsage::new(&item, used)))
+}
+
 /// `PUT /items/{id}`: the whole item with the `version` that was read. Class A fields that
 /// are left out stay. Changing to `own` removes the lender.
 #[utoipa::path(

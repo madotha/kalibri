@@ -7,6 +7,7 @@ import {
 	decimalText,
 	fitsDecimals,
 	formatDate,
+	formatMonth,
 	formatMoney,
 	formatNumber,
 	rappenOf,
@@ -91,6 +92,13 @@ describe('fitsDecimals', () => {
 	it('refuses a decimal too many', () => {
 		for (const text of ['12', '12.', '12,50']) expect(fitsDecimals(text, 2), text).toBe(true);
 		expect(fitsDecimals('12.505', 2)).toBe(false);
+	});
+});
+
+describe('formatMonth', () => {
+	it('names a month in the language', () => {
+		expect(formatMonth(3, 'de')).toBe('März');
+		expect(formatMonth(12, 'en')).toBe('December');
 	});
 });
 

@@ -23,7 +23,7 @@
 		sortItems,
 		type Sort
 	} from '#lib/items/view.ts';
-	import { formatDate, formatMoney, formatNumber } from '#lib/number.ts';
+	import { formatCount, formatDate, formatMoney, formatNumber } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
 	import { Button, DiscreetSwitch, TextField } from '#lib/ui/index.ts';
@@ -171,9 +171,21 @@
 		serialMatches = null;
 		unassigned = true;
 	}
+	/** What a weapon's row adds when the list is sorted by use. */
+	const usedBy = (item: Item) => {
+		if (item.kind !== 'shooting') return '';
+		if (sort === 'used')
+			return item.last_used ? m.items_usage_last({ date: formatDate(item.last_used) }) : '';
+		if (sort !== 'rounds' || discreet.on) return '';
+		const count = formatCount(item.round_count);
+		return m.items_usage_count({
+			count: item.rounds_approximate ? m.ses_approximately({ count }) : count
+		});
+	};
 	const detail = (item: Item) =>
 		[
 			itemDetail(item, lists),
+			usedBy(item),
 			item.accessory_count > 0 && !discreet.on
 				? m.accessories_count({ count: formatNumber(String(item.accessory_count)) })
 				: ''
@@ -272,6 +284,8 @@
 					<option value="name">{m.items_sort_name()}</option>
 					<option value="date">{m.items_sort_date()}</option>
 					<option value="price">{m.items_sort_price()}</option>
+					<option value="used">{m.items_sort_used()}</option>
+					<option value="rounds">{m.items_sort_rounds()}</option>
 				</select>
 			</div>
 		</div>

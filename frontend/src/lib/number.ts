@@ -109,6 +109,14 @@ export function formatDate(value: string, language: string = getLocale()): strin
 	}).format(new Date(`${value}T00:00:00Z`));
 }
 
+/** The name of a month (1 to 12): "März", "March". */
+export function formatMonth(month: number, language: string = getLocale()): string {
+	return new Intl.DateTimeFormat(DATES[language] ?? DATES.de, {
+		month: 'long',
+		timeZone: 'UTC'
+	}).format(new Date(Date.UTC(2000, month - 1, 1)));
+}
+
 /** The local calendar day (`YYYY-MM-DD`) of an RFC 3339 timestamp from the server, for `formatDate`. */
 export function dayOf(timestamp: string): string {
 	const at = new Date(timestamp);

@@ -151,6 +151,7 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(items::serial_search))
         .routes(routes!(items::get, items::update, items::trash))
         .routes(routes!(items::sensitive))
+        .routes(routes!(items::usage))
         .routes(routes!(items::dispose, items::undo_disposal))
         .routes(routes!(items::restore))
         .routes(routes!(mounts::accessories))

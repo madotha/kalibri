@@ -9,6 +9,7 @@
 		redirectFor,
 		type Item,
 		type ItemAccessories,
+		type ItemUsage,
 		type Lists
 	} from '#lib/api/client.ts';
 	import { failureMessage } from '#lib/api/messages.ts';
@@ -18,6 +19,7 @@
 	import DisposalForm from '#lib/items/DisposalForm.svelte';
 	import MountSection from '#lib/items/MountSection.svelte';
 	import SensitiveValue from '#lib/items/SensitiveValue.svelte';
+	import UsageSection from '#lib/items/UsageSection.svelte';
 	import { disposalLabel, hasCalibres, itemName } from '#lib/items/view.ts';
 	import { formatDate, formatMoney, formatNumber } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -38,6 +40,8 @@
 	let assigned = $state<ItemAccessories | null>(null);
 	let free = $state<Item[]>([]);
 	let weapons = $state<Item[]>([]);
+	/** A weapon: how much and when it was used. */
+	let usage = $state<ItemUsage | null>(null);
 	let message = $state('');
 	let notice = $state('');
 	let disposing = $state(false);
@@ -54,10 +58,11 @@
 	async function load(which: string = id) {
 		try {
 			const [found, all] = await Promise.all([api.item(which), api.lists()]);
-			const [on, unassigned, guns] = await Promise.all([
+			const [on, unassigned, guns, used] = await Promise.all([
 				found.kind === 'shooting' ? api.accessories(which) : null,
 				found.kind === 'shooting' ? api.items({ kind: 'accessory', unassigned: true }) : null,
-				found.kind === 'accessory' ? api.items({ kind: 'shooting' }) : null
+				found.kind === 'accessory' ? api.items({ kind: 'shooting' }) : null,
+				found.kind === 'shooting' ? api.itemUsage(which) : null
 			]);
 			if (which !== id) return;
 			item = found;
@@ -65,6 +70,7 @@
 			assigned = on;
 			free = unassigned?.items ?? [];
 			weapons = guns?.items ?? [];
+			usage = used;
 			message = '';
 			duplicates = await Promise.all(found.serial_duplicates.slice(0, 5).map((o) => api.item(o)));
 		} catch (caught) {
@@ -79,6 +85,7 @@
 			item = null;
 			duplicates = [];
 			assigned = null;
+			usage = null;
 			notice = '';
 			disposing = false;
 			confirmDelete = false;
@@ -91,7 +98,6 @@
 		entries?.find((entry) => entry.id === key)?.name ?? '';
 	const money = (rappen: number | null | undefined) =>
 		rappen == null ? '' : discreet.on ? HIDDEN : formatMoney(rappen);
-	const count = (value: number) => (discreet.on ? HIDDEN : formatNumber(String(value)));
 	const safeUrl = (url: string | null | undefined) =>
 		url && /^https?:\/\//i.test(url) ? url : null;
 
@@ -220,17 +226,17 @@
 				)}
 				{#if item.has_lender}{@render secret('lender', m.items_f_lender())}{/if}
 				{#if item.kind === 'shooting'}
-					{@render row(
-						m.items_f_rounds(),
-						item.history_unknown
-							? `${count(item.round_count_start)} · ${m.items_f_history_unknown()}`
-							: count(item.round_count_start)
-					)}
 					{@render row(m.items_f_prep(), money(item.prep_rate_rappen))}
 				{/if}
 				{#if item.has_notes}{@render secret('notes', m.items_f_notes())}{/if}
 			</dl>
 		</section>
+
+		{#if usage}
+			{#key item.id}
+				<UsageSection {usage} {lists} />
+			{/key}
+		{/if}
 
 		<section class="card" aria-labelledby="purchase">
 			<h2 id="purchase">

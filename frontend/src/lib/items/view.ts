@@ -68,9 +68,9 @@ export function groupItems(items: Item[], lists: Lists | null): Group[] {
 	return [...groups, borrowed, archive].filter((group) => group.items.length > 0);
 }
 
-export type Sort = 'name' | 'date' | 'price';
+export type Sort = 'name' | 'date' | 'price' | 'used' | 'rounds';
 
-/** Sorted within the groups; the server answers by manufacturer and model. Newest and dearest first. */
+/** Sorted within the groups; the server answers by manufacturer and model. Newest, dearest, last used and most shot first. */
 export function sortItems(items: Item[], sort: Sort, name: (item: Item) => string): Item[] {
 	const byName = (a: Item, b: Item) => name(a).localeCompare(name(b), 'de-CH');
 	const later = <T>(x: T | null | undefined, y: T | null | undefined) =>
@@ -78,6 +78,8 @@ export function sortItems(items: Item[], sort: Sort, name: (item: Item) => strin
 	return [...items].sort((a, b) => {
 		if (sort === 'date') return later(a.purchase_date, b.purchase_date) || byName(a, b);
 		if (sort === 'price') return later(a.paid_price_rappen, b.paid_price_rappen) || byName(a, b);
+		if (sort === 'used') return later(a.last_used, b.last_used) || byName(a, b);
+		if (sort === 'rounds') return b.round_count - a.round_count || byName(a, b);
 		return byName(a, b);
 	});
 }

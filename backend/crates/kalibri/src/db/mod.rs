@@ -30,6 +30,7 @@ pub mod range_sessions;
 pub mod sessions;
 pub mod totp;
 pub mod trash;
+pub mod usage;
 pub mod users;
 
 /// The migrations, embedded in the binary. Forward only; they run at startup

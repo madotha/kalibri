@@ -107,7 +107,15 @@ cmd_short() {
     echo "  $tests: $unknown" >&2
     picked+="$tests "
   fi
-  { for n in $picked; do echo "$n"; done; core; } | awk -v p="$SHORT" 'NF && !seen[$0]++ {print $0 ":" p}'
+  { for n in $picked; do echo "$n"; done; core; } | awk 'NF && !seen[$0]++' | while read -r n; do
+    # A file that skips itself on a phone as a whole would only cost its fresh database. Read from the one line that
+    # does that; written any other way, the file runs (and skips) as before.
+    if grep -q '^test\.skip(({ isMobile }) => isMobile,' "frontend/tests/$n.spec.ts"; then
+      echo "  not on $SHORT, no tests there: $n" >&2
+    else
+      echo "$n:$SHORT"
+    fi
+  done
 }
 
 cmd_full() {

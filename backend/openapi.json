@@ -4265,6 +4265,59 @@
         }
       }
     },
+    "/api/v1/items/{id}/usage": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "`GET /items/{id}/usage`: the round count with its sessions, years and months.",
+        "operationId": "item_usage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How much the item was used, and when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemUsage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such item in this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/lists": {
       "get": {
         "tags": [
@@ -9303,6 +9356,8 @@
           "has_lender",
           "round_count_start",
           "history_unknown",
+          "round_count",
+          "rounds_approximate",
           "status",
           "accessory_count",
           "version",
@@ -9399,6 +9454,14 @@
             ],
             "description": "Own short code, unique per inventory."
           },
+          "last_used": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Date of the newest session that names it."
+          },
           "list_price_rappen": {
             "type": [
               "integer",
@@ -9463,10 +9526,19 @@
             "type": "integer",
             "format": "int32"
           },
+          "round_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Known shots: the starting value and the shots of its sessions (not those in the trash)."
+          },
           "round_count_start": {
             "type": "integer",
             "format": "int32",
             "description": "Known shots before the app."
+          },
+          "rounds_approximate": {
+            "type": "boolean",
+            "description": "One of those sessions has a line marked \"approximately\"."
           },
           "serial_duplicates": {
             "type": "array",
@@ -9886,6 +9958,66 @@
             "type": "integer",
             "format": "int64",
             "description": "Own, active items shown without a paid price."
+          }
+        }
+      },
+      "ItemUsage": {
+        "type": "object",
+        "description": "How much an item was used, and when. Sessions in the trash do not count.",
+        "required": [
+          "round_count_start",
+          "history_unknown",
+          "shots_recorded",
+          "round_count",
+          "approximate",
+          "years",
+          "sessions"
+        ],
+        "properties": {
+          "approximate": {
+            "type": "boolean",
+            "description": "A line of the sessions is marked \"approximately\"."
+          },
+          "history_unknown": {
+            "type": "boolean",
+            "description": "\"Vorgeschichte unbekannt\": the count is only what was recorded."
+          },
+          "last_used": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Date of the newest session."
+          },
+          "round_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`round_count_start` and `shots_recorded`."
+          },
+          "round_count_start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Known shots before the app."
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSession"
+            },
+            "description": "Newest first."
+          },
+          "shots_recorded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots of the sessions."
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageYear"
+            },
+            "description": "Newest first."
           }
         }
       },
@@ -13049,6 +13181,101 @@
           }
         },
         "additionalProperties": false
+      },
+      "UsageMonth": {
+        "type": "object",
+        "description": "Shots in one month.",
+        "required": [
+          "month",
+          "shots",
+          "approximate"
+        ],
+        "properties": {
+          "approximate": {
+            "type": "boolean",
+            "description": "One of the lines is marked \"approximately\"."
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 12.",
+            "minimum": 0
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UsageSession": {
+        "type": "object",
+        "description": "One session that names the item: the shots of its lines together.",
+        "required": [
+          "session_id",
+          "date",
+          "shots",
+          "approximate"
+        ],
+        "properties": {
+          "approximate": {
+            "type": "boolean"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UsageYear": {
+        "type": "object",
+        "description": "Shots in one year, with its months (newest first; only months with a session).",
+        "required": [
+          "year",
+          "shots",
+          "approximate",
+          "months"
+        ],
+        "properties": {
+          "approximate": {
+            "type": "boolean"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageMonth"
+            }
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "UserPage": {
         "type": "object",

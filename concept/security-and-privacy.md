@@ -481,6 +481,9 @@ Decided in M1.5 (new; Gefuel has no encrypted fields):
   `prep_rate_rappen`, `status`, `disposal_kind`, `disposal_date`, `disposal_price_rappen` and `item_calibres` are
   **B**; IDs, `inventory_id`, `deleted_at`, `version`, `created_at` and `updated_at` are **C**.
 
+Derived in M2.5: an item's `round_count`, `rounds_approximate` and `last_used` and the answer of
+`GET /api/v1/items/{id}/usage` are **B** like the session lines they come from. Nothing new is stored.
+
 Decided in M1.6 (the items pages):
 
 - Each class A value is revealed on its own ("Seriennummer anzeigen"): the tap fetches `…/sensitive`, the page keeps

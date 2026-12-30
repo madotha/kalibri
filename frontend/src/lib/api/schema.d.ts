@@ -1174,6 +1174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /items/{id}/usage`: the round count with its sessions, years and months. */
+        get: operations["item_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lists": {
         parameters: {
             query?: never;
@@ -2971,6 +2988,11 @@ export interface components {
             kind: components["schemas"]["ItemKind"];
             /** @description Own short code, unique per inventory. */
             label?: string | null;
+            /**
+             * Format: date
+             * @description Date of the newest session that names it.
+             */
+            last_used?: string | null;
             /** Format: int64 */
             list_price_rappen?: number | null;
             /** Format: uuid */
@@ -2994,10 +3016,17 @@ export interface components {
             /** Format: int32 */
             quantity: number;
             /**
+             * Format: int64
+             * @description Known shots: the starting value and the shots of its sessions (not those in the trash).
+             */
+            round_count: number;
+            /**
              * Format: int32
              * @description Known shots before the app.
              */
             round_count_start: number;
+            /** @description One of those sessions has a line marked "approximately". */
+            rounds_approximate: boolean;
             /**
              * @description Other items of the inventory with the same serial number (compared through its keyed
              *     hash, after normalising): a hint, not an error.
@@ -3162,6 +3191,37 @@ export interface components {
              * @description Own, active items shown without a paid price.
              */
             without_paid_price: number;
+        };
+        /** @description How much an item was used, and when. Sessions in the trash do not count. */
+        ItemUsage: {
+            /** @description A line of the sessions is marked "approximately". */
+            approximate: boolean;
+            /** @description "Vorgeschichte unbekannt": the count is only what was recorded. */
+            history_unknown: boolean;
+            /**
+             * Format: date
+             * @description Date of the newest session.
+             */
+            last_used?: string | null;
+            /**
+             * Format: int64
+             * @description `round_count_start` and `shots_recorded`.
+             */
+            round_count: number;
+            /**
+             * Format: int32
+             * @description Known shots before the app.
+             */
+            round_count_start: number;
+            /** @description Newest first. */
+            sessions: components["schemas"]["UsageSession"][];
+            /**
+             * Format: int64
+             * @description Shots of the sessions.
+             */
+            shots_recorded: number;
+            /** @description Newest first. */
+            years: components["schemas"]["UsageYear"][];
         };
         /** @description The items as a table. */
         ItemsExport: {
@@ -4442,6 +4502,41 @@ export interface components {
             content: string;
             /** @description The file's name, for the list of batches; a path before it is dropped. */
             file_name: string;
+        };
+        /** @description Shots in one month. */
+        UsageMonth: {
+            /** @description One of the lines is marked "approximately". */
+            approximate: boolean;
+            /**
+             * Format: int32
+             * @description 1 to 12.
+             */
+            month: number;
+            /** Format: int64 */
+            shots: number;
+        };
+        /** @description One session that names the item: the shots of its lines together. */
+        UsageSession: {
+            approximate: boolean;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: uuid */
+            place_id?: string | null;
+            /** Format: uuid */
+            session_id: string;
+            /** Format: int64 */
+            shots: number;
+        };
+        /** @description Shots in one year, with its months (newest first; only months with a session). */
+        UsageYear: {
+            approximate: boolean;
+            months: components["schemas"]["UsageMonth"][];
+            /** Format: int64 */
+            shots: number;
+            /** Format: int32 */
+            year: number;
         };
         UserPage: {
             /** @description Pass as `after` for the next page; `null` on the last page. */
@@ -7898,6 +7993,47 @@ export interface operations {
             };
             /** @description `too_many_requests`: more than 30 a minute */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    item_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How much the item was used, and when */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemUsage"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no such item in this inventory */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

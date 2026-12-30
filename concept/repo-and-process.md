@@ -193,7 +193,8 @@ There is no key that turns on a third-party request.
 
 ## 6. Tests and CI
 
-The levels and what each tests: [architecture.md](architecture.md) 8.
+The levels and what each tests: [architecture.md](architecture.md) 8. The short run leaves out a browser test file that skips itself on the phone as a
+whole (a line starting `test.skip(({ isMobile }) => isMobile,`), so no database is set up for it.
 
 | Run | When | Content |
 |---|---|---|

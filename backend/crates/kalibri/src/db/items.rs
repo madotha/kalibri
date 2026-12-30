@@ -159,6 +159,14 @@ pub struct Item {
     pub round_count_start: i32,
     /// "Vorgeschichte unbekannt".
     pub history_unknown: bool,
+    /// Known shots: the starting value and the shots of its sessions (not those in the trash).
+    pub round_count: i64,
+    /// One of those sessions has a line marked "approximately".
+    pub rounds_approximate: bool,
+    /// Date of the newest session that names it.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    pub last_used: Option<Date>,
     /// Default amount for "Material bereitstellen / Reinigung" at an event.
     pub prep_rate_rappen: Option<i64>,
     pub status: ItemStatus,
@@ -263,6 +271,9 @@ struct Row {
     condition: Option<Condition>,
     round_count_start: i32,
     history_unknown: bool,
+    round_count: i64,
+    rounds_approximate: bool,
+    last_used: Option<Date>,
     prep_rate_rappen: Option<i64>,
     status: ItemStatus,
     disposal_kind: Option<DisposalKind>,
@@ -307,6 +318,9 @@ impl From<Row> for Item {
             condition: row.condition,
             round_count_start: row.round_count_start,
             history_unknown: row.history_unknown,
+            round_count: row.round_count,
+            rounds_approximate: row.rounds_approximate,
+            last_used: row.last_used,
             prep_rate_rappen: row.prep_rate_rappen,
             status: row.status,
             disposal: row
@@ -373,6 +387,8 @@ pub async fn select(
                   i.list_price_rappen, i.paid_price_rappen, i.purchase_date, i.vendor_id,
                   i.purchase_url, i.article_no, i.condition AS "condition: Condition",
                   i.round_count_start, i.history_unknown, i.prep_rate_rappen,
+                  i.round_count_start + u.shots AS "round_count!",
+                  u.approximate AS "rounds_approximate!", u.last_used AS "last_used?",
                   i.status AS "status: ItemStatus",
                   i.disposal_kind AS "disposal_kind: DisposalKind", i.disposal_date,
                   i.disposal_price_rappen,
@@ -392,6 +408,14 @@ pub async fn select(
                JOIN items h ON h.id = x.host_item_id AND h.deleted_at IS NULL
                WHERE x.accessory_item_id = i.id AND x.removed_on IS NULL
            ) mo ON true
+           CROSS JOIN LATERAL (
+               SELECT coalesce(sum(l.shots), 0)::bigint AS shots,
+                      coalesce(bool_or(l.approximate), false) AS approximate,
+                      max(s.date) AS last_used
+               FROM session_lines l
+               JOIN range_sessions s ON s.id = l.session_id AND s.deleted_at IS NULL
+               WHERE l.item_id = i.id AND l.inventory_id = i.inventory_id
+           ) u
            WHERE i.inventory_id = $1
              AND ($2::uuid IS NULL OR i.id = $2)
              AND CASE WHEN $3 THEN i.deleted_at > now() - interval '30 days'

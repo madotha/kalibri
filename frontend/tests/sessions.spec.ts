@@ -4,7 +4,8 @@ import { base32Decode, codeAt, nowStep } from './otp.ts';
 
 // Schiessen on a phone (M2.3): three lines in one session with the boxes they will take, a chosen box with the hint for
 // an older one, the shortage dialog, a draft that survives a reload and a save without a connection, then the saved
-// session: edit, the trash and its undo, "Wie letztes Mal" with the keyboard alone, and deleting for good. Needs a
+// session: edit, the trash and its undo, "Wie letztes Mal" with the keyboard alone, the weapon's count and history
+// with the list sorted by it, and deleting for good. Needs a
 // database that was just created; the first run and the master data go through the API. Allocation, the ledger, the
 // double submit and the access rules are tested on the API (tests/server/range_sessions.rs) and in calc. A wide
 // window has a table instead (session-table.spec.ts): in the desktop's engine this runs in a narrow one.
@@ -199,6 +200,28 @@ test('a session with three weapons', async ({ page, context, guard, isMobile }) 
 		await shots(line(2)).focus();
 		await page.keyboard.press('Enter');
 		await expect(page.getByText('2 Zeilen, 10 Schuss, CHF 4.00 gebucht')).toBeVisible();
+	});
+
+	await test.step("the weapon's page: how much and when, and the list sorted by use", async () => {
+		// The saved session, where the next step goes on.
+		const saved = page.url();
+		await page.goto('/items');
+		await page.getByLabel('Sortieren', { exact: true }).selectOption({ label: 'Schusszahl' });
+		const rows = page.locator('a.row');
+		// Within its group: "Eins" was shot 10 + 5 times, "Zwei" 40 + 5 times.
+		await expect(rows.first()).toContainText('Demo Pistole Zwei');
+		await expect(rows.first()).toContainText('45 Schuss');
+		await checkPage(page);
+		await rows.first().click();
+		await expect(page.getByText('45 Schuss', { exact: true })).toBeVisible();
+		await expect(page.getByRole('table', { name: 'Schuss pro Jahr und Monat' })).toBeVisible();
+		await checkPage(page);
+		await page
+			.getByRole('link', { name: /Demo Schiessstand/ })
+			.first()
+			.click();
+		await expect(button('In den Papierkorb')).toBeVisible();
+		await page.goto(saved);
 	});
 
 	await test.step('deleted for good from the trash', async () => {

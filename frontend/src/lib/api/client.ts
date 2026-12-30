@@ -108,6 +108,8 @@ export type Revealed = Schemas['Revealed'];
 export type SerialMatches = Schemas['SerialMatches'];
 /** The accessories assigned to a weapon now, with the value as configured. */
 export type ItemAccessories = Schemas['ItemAccessories'];
+/** How much an item was used, and when (M2.5). */
+export type ItemUsage = Schemas['ItemUsage'];
 export type MountInput = Schemas['MountInput'];
 
 /** Ammunition (M1.8): products, boxes, purchases and their ledger. */
@@ -557,6 +559,7 @@ export const api = {
 		return request<ItemList>('GET', query ? `/api/v1/items?${query}` : '/api/v1/items');
 	},
 	item: (id: string) => request<Item>('GET', itemPath(id)),
+	itemUsage: (id: string) => request<ItemUsage>('GET', itemPath(id, '/usage')),
 	createItem: (body: ItemInput) => request<Item>('POST', '/api/v1/items', body),
 	/** Refused (409 version_conflict) when the item changed since `body.version` was read. */
 	updateItem: (id: string, body: ItemInput) => request<Item>('PUT', itemPath(id), body),

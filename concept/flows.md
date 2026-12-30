@@ -193,11 +193,11 @@ Search over manufacturer, model, description and label (never over the encrypted
 number is found by typing it completely, through its keyed hash). Filter by Art, Unterklasse, calibre, status.
 Grouping by Art, with "Leihwaffen" and "Archiv" as groups of their own. Footer: count and sum of paid prices of the
 own, active items shown. Sorting by name, purchase date, price, last used, round count. A weapon's row shows how
-many accessories are assigned.
+many accessories are assigned, and, when sorted by one of the last two, when it was last used or its count.
 
 Built in M1.6: search, filters (Art, Unterklasse once an Art is chosen, Kaliber, "Zeigen": Aktiv, Aktiv und Archiv,
-Nur Archiv) and sorting by name, purchase date and price; last used and round count join with M2.5, the count of
-accessories came with M1.7. The search and filters are not kept (memory only). Totals: "Eigene, aktive Gegenstände" with
+Nur Archiv) and sorting by name, purchase date and price; last used and round count joined with M2.5 (within the
+groups, newest and highest first), the count of accessories came with M1.7. The search and filters are not kept (memory only). Totals: "Eigene, aktive Gegenstände" with
 the sum paid, those without a paid price, and "Nicht mitgezählt: Leihwaffen N, Archiv N". "Löschen" on an item's page
 asks first, moves it to the trash and offers "Rückgängig" on the list.
 
@@ -241,6 +241,14 @@ movement `given`, `defective` or `lost`.
 Built in M1.9: one stepper per box, starting at what is recorded ("Leere zeigen" adds empty boxes); only changed
 counts are sent. After `stock_changed` the new numbers are shown beside what was typed, and the next "Speichern"
 books it. The count is kept as a draft, with what the page showed for each typed box.
+
+### 5.4 How much a weapon was used (R-12, R-56)
+
+The page of a weapon (also a borrowed or disposed one) has the section "Verwendung": the count ("N Schuss", with
+"ca." when a counted line is "ungefähr"; with an unknown history "N Schuss seit Erfassung (Vorgeschichte
+unbekannt)"), what is known from before the app, "Zuletzt benutzt am", a table of the shots per year and month and
+the sessions, newest first, each a link to the session (the first 10, the rest on a tap). Discreet mode hides the
+counts. Built in M2.5; accessories get their count with M4.2.
 
 ## 6. Import of the existing file (R-39)
 

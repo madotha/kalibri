@@ -12,6 +12,11 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- How much a weapon was used, and when (the weapon's page, "Verwendung"): the round count with the shots from before
+  the app, "seit Erfassung" when the history is unknown and "ca." when a line was entered as approximate; when it was
+  last used; the shots per year and month; and its sessions, each a tap away. The list of items sorts by "Zuletzt
+  benutzt" and "Schusszahl". In the API: `GET /api/v1/items/{id}/usage`, and `round_count`, `rounds_approximate` and
+  `last_used` on each item.
 - Places and facilities (start page → Listen → Orte): where you shoot, and the facilities inside a place (a hall, a
   300 m range, a clay stand), each with an optional rent per hour. Rename, hide, merge and delete them like the other
   lists; merging two places moves the facilities, and two of the same name become one. The full export (JSON) holds

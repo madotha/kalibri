@@ -142,6 +142,7 @@ Newest first. "F-n" and "O-n" are the question numbers of [open-questions.md](op
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-30 | M2.5: round counts are computed when read from the session lines outside the trash, whatever they book; "last used" also counts a line with 0 shots. With an unknown history the item page shows the recorded shots as "seit Erfassung" and names a starting value apart; the list sorts by all known shots. Sorting stays within the groups of the list | No second record to keep in step; an imported or foreign-ammunition line is history of the weapon like any other |
 | 2026-12-30 | M2.4: the desktop table is the same route and form as the phone's cards, chosen by the window's width (64 rem); there is no page of its own | One draft, one set of rules, one address; a route of its own would need the same logic twice and a choice the user would have to know about |
 | 2026-12-30 | M2.4: keys of the table: Alt+S boxes, Alt+C "ungefähr" (as "ca."; Alt+U is a dead key on a Mac), Alt+Shift+Delete removes a row, Ctrl or ⌘ with Enter saves (with Shift: and next session); Enter alone never saves | Alt chords collide neither with text editing nor with browser shortcuts in the fields; Ctrl+Delete deletes a word in a text field |
 | 2026-12-30 | M2.4: a date typed without a year means the last such day up to today; the desktop shows it as `26.12.2026` in both languages | Sessions are written down after they happened; a native date field does not take `26.12.` |

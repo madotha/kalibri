@@ -38,6 +38,8 @@ function item(over: Partial<Item>): Item {
 		has_lender: false,
 		round_count_start: 0,
 		history_unknown: false,
+		round_count: 0,
+		rounds_approximate: false,
 		status: 'active',
 		version: 1,
 		created_at: '2026-12-29T10:00:00Z',
@@ -81,6 +83,16 @@ describe('the list', () => {
 		expect(ids('name')).toEqual(['a', 'b', 'c']);
 		expect(ids('date')).toEqual(['c', 'a', 'b']);
 		expect(ids('price')).toEqual(['b', 'a', 'c']);
+	});
+
+	it('sorts by last use and by round count; never used last', () => {
+		const a = item({ id: 'a', model: 'a', round_count: 5 });
+		const b = item({ id: 'b', model: 'b', round_count: 20, last_used: '2026-01-02' });
+		const c = item({ id: 'c', model: 'c', last_used: '2026-03-04' });
+		const ids = (sort: 'used' | 'rounds') =>
+			sortItems([a, b, c], sort, (i) => i.model).map((i) => i.id);
+		expect(ids('used')).toEqual(['c', 'b', 'a']);
+		expect(ids('rounds')).toEqual(['b', 'a', 'c']);
 	});
 });
 

@@ -35,8 +35,8 @@ when frontend/static/* frontend/scripts/* : none
 # The drafts: every form that keeps one.
 when frontend/src/lib/draft* : first-run pages lists items mounts ammo import sessions session-table
 # The items: their pages, the masked values, discreet mode and their routes.
-when frontend/src/routes/items/* frontend/src/lib/items/* frontend/src/lib/discreet* frontend/src/lib/ui/DiscreetSwitch.svelte : items mounts overview
-when backend/crates/kalibri/src/api/items.rs backend/crates/kalibri/src/db/items.rs : items mounts
+when frontend/src/routes/items/* frontend/src/lib/items/* frontend/src/lib/discreet* frontend/src/lib/ui/DiscreetSwitch.svelte : items mounts overview sessions
+when backend/crates/kalibri/src/api/items.rs backend/crates/kalibri/src/db/items.rs backend/crates/kalibri/src/db/usage.rs : items mounts sessions
 when backend/crates/kalibri/src/api/mounts.rs backend/crates/kalibri/src/db/mounts.rs : mounts
 # Ammunition: its pages and routes.
 when frontend/src/routes/ammo/* frontend/src/lib/ammo/* frontend/src/lib/ui/Stepper.svelte : ammo sessions session-table
