@@ -32,14 +32,15 @@ const BUYER: &str = "DEMO Export Buyer";
 const REMARK: &str = "DEMO export remark";
 const SECRETS: [&str; 5] = [SERIAL, NOTES, LENDER, BUYER, REMARK];
 
-const ROUTES: [(&str, &str); 4] = [
+const ROUTES: [(&str, &str); 5] = [
     ("items", r#"{"format":"csv","sensitive":true}"#),
     ("ammo-boxes", r#"{"format":"xlsx"}"#),
     ("movements", r#"{"format":"csv"}"#),
+    ("range-sessions", r#"{"format":"csv","sensitive":true}"#),
     ("all", r#"{"sensitive":true}"#),
 ];
 
-async fn export(app: &Router, user: &SignedIn, route: &str, body: Value) -> Reply {
+pub(crate) async fn export(app: &Router, user: &SignedIn, route: &str, body: Value) -> Reply {
     request(Method::POST, &format!("/api/v1/export/{route}"))
         .token(&user.token)
         .json(&body)
@@ -47,20 +48,20 @@ async fn export(app: &Router, user: &SignedIn, route: &str, body: Value) -> Repl
         .await
 }
 
-async fn file(app: &Router, user: &SignedIn, route: &str, body: Value) -> Reply {
+pub(crate) async fn file(app: &Router, user: &SignedIn, route: &str, body: Value) -> Reply {
     let reply = export(app, user, route, body).await;
     reply.assert(StatusCode::OK);
     reply
 }
 
-fn contains(haystack: &[u8], needle: &str) -> bool {
+pub(crate) fn contains(haystack: &[u8], needle: &str) -> bool {
     haystack
         .windows(needle.len())
         .any(|window| window == needle.as_bytes())
 }
 
 /// The rows of a CSV export (`;`, quoted fields, CRLF, a byte order mark first).
-fn csv(reply: &Reply) -> Vec<Vec<String>> {
+pub(crate) fn csv(reply: &Reply) -> Vec<Vec<String>> {
     let text = std::str::from_utf8(&reply.body).unwrap();
     let text = text.strip_prefix('\u{feff}').expect("a byte order mark");
     let mut rows = Vec::new();
@@ -99,7 +100,7 @@ fn as_number(text: &str) -> String {
 }
 
 /// The only sheet of an XLSX export, its name, and the sheet's formulas (there must be none).
-fn xlsx(reply: &Reply) -> (String, Vec<Vec<Data>>, usize) {
+pub(crate) fn xlsx(reply: &Reply) -> (String, Vec<Vec<Data>>, usize) {
     let mut book = Xlsx::new(Cursor::new(reply.body.clone())).expect("an XLSX file");
     let names = book.sheet_names();
     assert_eq!(names.len(), 1);
@@ -135,7 +136,7 @@ fn as_csv_text(cell: &Data) -> String {
 }
 
 /// The same table, read from the CSV and from the XLSX export.
-fn assert_same_table(csv_rows: &[Vec<String>], xlsx_rows: &[Vec<Data>]) {
+pub(crate) fn assert_same_table(csv_rows: &[Vec<String>], xlsx_rows: &[Vec<Data>]) {
     assert_eq!(csv_rows.len(), xlsx_rows.len());
     for (csv_row, xlsx_row) in csv_rows.iter().zip(xlsx_rows) {
         let from_csv: Vec<String> = csv_row.iter().map(|t| as_number(t)).collect();
@@ -146,7 +147,7 @@ fn assert_same_table(csv_rows: &[Vec<String>], xlsx_rows: &[Vec<Data>]) {
 }
 
 /// The value of column `header` in each data row.
-fn column(rows: &[Vec<String>], header: &str) -> Vec<String> {
+pub(crate) fn column(rows: &[Vec<String>], header: &str) -> Vec<String> {
     let index = rows[0]
         .iter()
         .position(|h| h == header)
@@ -822,6 +823,7 @@ async fn every_export_needs_the_step_up_and_is_audited_without_values(pool: PgPo
         "inventar-mit-sensiblen-feldern",
         "munition",
         "buchungen",
+        "schiessdaten-mit-sensiblen-feldern",
         "alles-mit-sensiblen-feldern",
     ]) {
         let reply = file(&app, &alice, route, serde_json::from_str(body).unwrap()).await;
@@ -865,6 +867,11 @@ async fn every_export_needs_the_step_up_and_is_audited_without_values(pool: PgPo
             ),
             (
                 Some(alice.id),
+                target.clone(),
+                json!({ "what": "range_sessions", "format": "csv", "sensitive": true })
+            ),
+            (
+                Some(alice.id),
                 target,
                 json!({ "what": "all", "format": "json", "sensitive": true })
             ),
@@ -885,12 +892,22 @@ async fn another_inventory_never_appears_in_an_export(pool: PgPool) {
     let TwoUsers { app, alice, bob } = two_users(pool).await;
     fill(&app, &alice).await;
     let his = Lists::of(&app, &bob).await;
-    create(
+    let his_weapon = create(
         &app,
         &bob,
         json!({ "category_id": his.firearm(), "model": "Bobs DEMO Model", "serial_number": "DEMO-BOB-1" }),
     )
     .await;
+    // A session of his names his weapon (the sessions export, M2.7).
+    request(Method::POST, "/api/v1/range-sessions")
+        .token(&bob.token)
+        .json(&json!({
+            "date": "2026-02-01",
+            "lines": [{ "item_id": id(&his_weapon), "foreign_ammo": "Demo", "shots": 5 }],
+        }))
+        .send(&app)
+        .await
+        .assert(StatusCode::CREATED);
     for (route, body) in ROUTES.into_iter().chain([
         ("ammo-boxes", r#"{"format":"csv"}"#),
         ("items", r#"{"format":"xlsx","sensitive":true}"#),
@@ -924,17 +941,24 @@ async fn a_closed_data_key_refuses_only_the_sensitive_exports(pool: PgPool) {
         token: login(&closed, "alice", PASSWORD).await,
         ..alice
     };
-    for route in ["items", "all"] {
-        let body = if route == "items" {
-            json!({ "format": "csv", "sensitive": true })
-        } else {
+    for route in ["items", "range-sessions", "all"] {
+        let body = if route == "all" {
             json!({ "sensitive": true })
+        } else {
+            json!({ "format": "csv", "sensitive": true })
         };
         let reply = export(&closed, &alice, route, body).await;
         reply.assert(StatusCode::CONFLICT);
         assert_eq!(reply.code(), "data_key_unavailable");
     }
     file(&closed, &alice, "items", json!({ "format": "csv" })).await;
+    file(
+        &closed,
+        &alice,
+        "range-sessions",
+        json!({ "format": "csv" }),
+    )
+    .await;
     file(&closed, &alice, "all", json!({})).await;
 }
 

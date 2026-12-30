@@ -14,6 +14,7 @@ import {
 	sessionInput,
 	sortCalibres,
 	sortProducts,
+	stockBoxes,
 	type LineValues
 } from './form.ts';
 
@@ -79,6 +80,12 @@ describe('the box preview', () => {
 		expect(second?.takes.map((t) => [t.box.boxNo, t.rounds, t.held])).toEqual([[64, 40, 40]]);
 		expect(second?.unallocated).toBe(10);
 		expect(first?.cost).toBe(600);
+	});
+	it('takes no box for a session of the past (imported): it books no stock', () => {
+		const history = { history: true, lines: [] } as unknown as RangeSession;
+		const lines = [line({ ammo: 'p', shots: '30' })];
+		expect(preview(lines, types, boxes, history)).toEqual([null]);
+		expect(stockBoxes(boxes, history)).toEqual([]);
 	});
 });
 

@@ -4,6 +4,8 @@
  * Pure functions, no Svelte.
  */
 import type {
+	AmmoChoice,
+	AmmoPreview,
 	BoxChoice,
 	ImportField,
 	ImportList,
@@ -13,7 +15,9 @@ import type {
 	PlanRequest,
 	SheetInfo,
 	SheetKind,
-	UploadInfo
+	UploadInfo,
+	WeaponChoice,
+	WeaponPreview
 } from '../api/client.ts';
 
 /** The fields of each kind of sheet, in the order they are offered (backend/crates/kalibri/src/import). */
@@ -53,13 +57,32 @@ export const FIELDS: Record<SheetKind, readonly ImportField[]> = {
 		'url',
 		'lot_no',
 		'remark'
+	],
+	sessions: [
+		'date',
+		'manufacturer',
+		'model',
+		'serial_number',
+		'label',
+		'calibre',
+		'ammo_brand',
+		'description',
+		'shots',
+		'defective',
+		'defect_cause',
+		'approximate',
+		'place',
+		'facility',
+		'remark',
+		'session_note'
 	]
 };
 
 /** The fields a column must be chosen for. */
 export const REQUIRED: Record<SheetKind, readonly ImportField[]> = {
 	items: ['category', 'model'],
-	ammo: ['category', 'calibre', 'manufacturer', 'description', 'rounds', 'purchase_date']
+	ammo: ['category', 'calibre', 'manufacturer', 'description', 'rounds', 'purchase_date'],
+	sessions: ['date', 'shots']
 };
 
 export interface SheetState {
@@ -139,9 +162,15 @@ export const listKey = (value: {
 
 export type ListChoices = Record<string, ListChoice>;
 
+/** The list whose entries a list's entries belong to. */
+const CHILD: Partial<Record<ImportList, ImportList>> = {
+	category: 'subcategory',
+	place: 'facility'
+};
+
 /**
- * Changes the choice of a value. A new choice of category forgets the choices of its subcategories: an entry chosen
- * for one belongs to the category before.
+ * Changes the choice of a value. A new choice of category forgets the choices of its subcategories, a new choice of
+ * place those of its facilities: an entry chosen for one belongs to the one before.
  */
 export function withListChoice(
 	choices: ListChoices,
@@ -154,9 +183,10 @@ export function withListChoice(
 		? { list: value.list, key: value.key, parent_key: value.parent_key }
 		: (choices[id] ?? { list: value.list, key: value.key, parent_key: value.parent_key });
 	const next = { ...choices, [id]: { ...base, ...patch } };
-	if (value.list === 'category' && 'use_id' in patch) {
+	const child = CHILD[value.list];
+	if (child && 'use_id' in patch) {
 		for (const [other, choice] of Object.entries(next)) {
-			if (choice.list === 'subcategory' && choice.parent_key === value.key) delete next[other];
+			if (choice.list === child && choice.parent_key === value.key) delete next[other];
 		}
 	}
 	return next;
@@ -178,11 +208,23 @@ export function sheetsToImport(sheets: SheetState[]): SheetState[] {
 	return sheets.filter((sheet) => sheet.kind !== 'skip');
 }
 
-/** The plan of the choices. Choices for rows that are no rows below a header of an ammunition sheet are left out. */
+/** The choices for the weapons and the ammunition of usage rows, by the key of the preview. */
+export interface Matching {
+	weapons: Record<string, WeaponChoice>;
+	ammo: Record<string, AmmoChoice>;
+}
+
+export const noMatching = (): Matching => ({ weapons: {}, ammo: {} });
+
+/**
+ * The plan of the choices. Choices for rows that are no rows below a header of an ammunition sheet are left out, and
+ * choices for weapons and ammunition when no sheet holds usage rows.
+ */
 export function buildPlan(
 	sheets: SheetState[],
 	lists: ListChoices,
-	boxes: BoxChoices
+	boxes: BoxChoices,
+	matching: Matching = noMatching()
 ): PlanRequest {
 	const taken = sheetsToImport(sheets);
 	const headerOf = new Map(taken.map((s) => [s.sheet, Number(s.headerRow.trim()) || 0]));
@@ -199,8 +241,31 @@ export function buildPlan(
 		lists: Object.values(lists),
 		boxes: Object.values(boxes).filter(
 			(b) => ammo.has(b.sheet) && b.row > (headerOf.get(b.sheet) ?? 0)
-		)
+		),
+		...(taken.some((s) => s.kind === 'sessions')
+			? { weapons: Object.values(matching.weapons), ammo: Object.values(matching.ammo) }
+			: {})
 	};
+}
+
+/**
+ * What the preview proposed for each weapon and ammunition before the user chose for it: the choices offered name it
+ * ("as proposed"), as for list values.
+ */
+export function collectMatching(
+	known: { weapons: Record<string, WeaponPreview>; ammo: Record<string, AmmoPreview> },
+	preview: ImportPreview,
+	matching: Matching
+): { weapons: Record<string, WeaponPreview>; ammo: Record<string, AmmoPreview> } {
+	const weapons = { ...known.weapons };
+	for (const weapon of preview.weapons) {
+		if (!matching.weapons[weapon.key] || !weapons[weapon.key]) weapons[weapon.key] = weapon;
+	}
+	const ammo = { ...known.ammo };
+	for (const one of preview.ammo) {
+		if (!matching.ammo[one.key] || !ammo[one.key]) ammo[one.key] = one;
+	}
+	return { weapons, ammo };
 }
 
 /** What the user decided about one row. */
@@ -371,7 +436,12 @@ export function restoredMapping(
 		for (const state of sheets) {
 			const found = parsed.sheets.find((s) => s.sheet === state.sheet);
 			const kind = found?.kind;
-			if (!found || (kind !== 'skip' && kind !== 'items' && kind !== 'ammo')) continue;
+			if (
+				!found ||
+				(kind !== 'skip' && kind !== 'items' && kind !== 'ammo' && kind !== 'sessions')
+			) {
+				continue;
+			}
 			const columns = found.columns;
 			if (!Array.isArray(columns) || columns.length !== state.columns.length) continue;
 			const fits = columns.every(

@@ -172,6 +172,7 @@
 			<li>{named(lists.categories, item.category_id)}</li>
 			{#if item.subcategory_id}<li>{named(lists.subcategories, item.subcategory_id)}</li>{/if}
 			{#if item.ownership === 'borrowed'}<li>{m.items_borrowed()}</li>{/if}
+			{#if item.to_complete}<li>{m.items_to_complete()}</li>{/if}
 			{#if item.disposal}
 				<li class="archived">{disposalLabel(item.disposal.kind)}</li>
 			{:else}

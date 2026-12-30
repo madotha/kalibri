@@ -62,6 +62,8 @@
 	const items = () => run(() => api.exportItems({ format: tableFormat, sensitive: withSensitive }));
 	const boxes = () => run(() => api.exportAmmoBoxes({ format: tableFormat }));
 	const movements = () => run(() => api.exportMovements({ format: tableFormat }));
+	const sessions = () =>
+		run(() => api.exportSessions({ format: tableFormat, sensitive: withSensitive }));
 	const all = () => run(() => api.exportAll({ sensitive: withSensitive }));
 </script>
 
@@ -108,6 +110,13 @@
 			<p>{m.export_movements_text()}</p>
 			<Button variant="tinted" onclick={movements} disabled={busy}>
 				{m.export_movements_button()}
+			</Button>
+		</li>
+		<li>
+			<h2>{m.export_sessions_title()}</h2>
+			<p>{withSensitive ? m.export_sessions_with() : m.export_sessions_without()}</p>
+			<Button variant="tinted" onclick={sessions} disabled={busy}>
+				{m.export_sessions_button()}
 			</Button>
 		</li>
 		<li>

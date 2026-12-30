@@ -10,8 +10,8 @@
 //! - Open tasks of M1: accessories on no weapon (M1.7), boxes with rounds left and without a
 //!   price, calibres below their threshold, and a closed data key. Tasks of the instance (the
 //!   recovery kit, the backup key on the server) are an admin's, from `GET
-//!   /admin/recovery-kit`. Unallocated rounds, items "zu ergänzen", open drafts and open
-//!   settlements come with sessions and events (M2, M3).
+//!   /admin/recovery-kit`. Items "zu ergänzen" (weapons an import of usage rows created, M2.7)
+//!   are counted; unallocated rounds, open drafts and open settlements come with M2.8 and M3.
 
 use axum::{Json, extract::State};
 use serde::Serialize;
@@ -69,6 +69,8 @@ pub struct AmmoOverview {
 pub struct Tasks {
     /// "Zubehör zuordnen": active accessories on no weapon.
     pub unassigned_accessories: i64,
+    /// "Zu ergänzen": weapons an import created from usage rows, not saved since (M2.7).
+    pub items_to_complete: i64,
     /// Boxes with rounds left and without a price: not in any value.
     pub boxes_without_price: i64,
     /// Calibres with fewer rounds than their threshold.
@@ -167,6 +169,7 @@ pub async fn get(
         kalibri_calc::total(&[totals.paid_rappen, ammo_value]).map_err(ApiError::internal)?;
     let tasks = Tasks {
         unassigned_accessories,
+        items_to_complete: count(items.iter().filter(|item| item.to_complete).count()),
         boxes_without_price: calibres.iter().map(|c| c.boxes_without_price).sum(),
         low_stock_calibres: count(calibres.iter().filter(|c| c.low).count()),
         data_key_available: data_key_available(&state).await?,

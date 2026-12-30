@@ -54,7 +54,7 @@
 {#each sheets as state (state.sheet)}
 	{const problems = $derived(columnProblems(state))}
 	{const sheet = $derived(info(state.sheet))}
-	{const kind = $derived(state.kind === 'ammo' ? 'ammo' : 'items')}
+	{const kind = $derived(state.kind === 'skip' ? 'items' : state.kind)}
 	<section aria-labelledby="columns-{state.sheet}">
 		<h3 id="columns-{state.sheet}">{state.name}: {kindLabel(state.kind)}</h3>
 		<TextField

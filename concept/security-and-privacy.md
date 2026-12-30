@@ -540,7 +540,7 @@ Decided in M1.10 (export):
   `[redacted]` in debug output), never part of an error. A closed data key refuses such an export with `409
   data_key_unavailable`; a value that does not open is "nicht entschlüsselbar" in the file (in the JSON `null`,
   named in `unreadable`).
-- Audit `data_exported` with `what` (`items`, `ammo_boxes`, `movements`, `all`), `format` (`csv`, `xlsx`,
+- Audit `data_exported` with `what` (`items`, `ammo_boxes`, `movements`, `all`; from M2.7 `range_sessions`), `format` (`csv`, `xlsx`,
   `json`) and `sensitive`; the target is the inventory. Written after the file was made; a refused request writes
   none.
 - No new column: the export stores nothing. The JSON leaves out the inventory's name (at first the account's
@@ -575,6 +575,23 @@ Decided in M1.11 (import engine):
   need it). After `rotate-data-key` rows imported before are no longer recognised (the index key changed).
 - Audit `import_uploaded` (file type, number of sheets), `data_imported` (file type, kinds of sheets, counts of
   rows and of new entries per list) and `import_undone` (the counts); never the file name, a cell or a value.
+
+Decided in M2.7 (import and export of sessions):
+
+- No new class A field. New columns: `range_sessions.history` (a session of the past, from an import: its lines
+  book no stock, also after an edit) is **B** like the session's other fields; `import_batch_id` on
+  `range_sessions`, `places` and `facilities`, `items.to_complete` ("zu ergänzen": made by an import from a usage
+  row, cleared by the first save) and the value `sessions` of `import_rows.sheet_kind` are **C**.
+- A usage row names its weapon by maker, model, own label or serial number. The serial number is compared by its
+  keyed hash (`serial_bidx`) only; a weapon kept as foreign gets the text "Hersteller Modell (Kürzel)" and never
+  the serial number; a weapon created from the row gets it sealed like a typed one. The preview says only whether
+  a weapon has one (`has_serial`).
+- The choices of the plan for weapons (`item_id`, `category_id`) and ammunition (`ammo_type_id`) are looked up in
+  the session's inventory; an ID of another inventory answers `404`.
+- The export of the sessions (`POST /api/v1/export/range-sessions`) is a route like the other exports (M1.10):
+  `CurrentInventory`, `StepUp`, `no-store`, a file name without personal data (`kalibri-schiessdaten-<day>`), audit
+  `data_exported` with `what` `range_sessions`. The weapon's serial number (class A) is in the file only with
+  `sensitive: true`; sessions in the trash are left out.
 
 Decided in M1.13 (import pages):
 

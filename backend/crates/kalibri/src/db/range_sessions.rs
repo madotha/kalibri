@@ -48,6 +48,9 @@ pub struct SessionSummary {
     pub defective: i64,
     /// Rounds of all lines that no box could give: an open task.
     pub unallocated: i64,
+    /// A session of the past, imported from the usage sheet: its lines book no stock, also
+    /// when it is edited.
+    pub history: bool,
     /// Only for a session in the trash: since when (it is gone for good 30 days later).
     #[serde(with = "time::serde::rfc3339::option")]
     pub deleted_at: Option<OffsetDateTime>,
@@ -78,7 +81,7 @@ pub async fn summaries(
                   coalesce(sum(l.shots), 0)::int8 AS "shots!",
                   coalesce(sum(l.defective), 0)::int8 AS "defective!",
                   coalesce(sum(l.unallocated), 0)::int8 AS "unallocated!",
-                  s.deleted_at, s.version, s.created_at, s.updated_at
+                  s.history, s.deleted_at, s.version, s.created_at, s.updated_at
            FROM range_sessions s
            LEFT JOIN session_lines l ON l.session_id = s.id
            WHERE s.inventory_id = $1
@@ -169,6 +172,9 @@ pub struct RangeSession {
     pub note: Option<String>,
     /// The ID the form made with its draft.
     pub client_id: Option<Uuid>,
+    /// A session of the past, imported from the usage sheet: its lines book no stock (no
+    /// boxes may be chosen), also when it is edited.
+    pub history: bool,
     pub lines: Vec<SessionLine>,
     pub shots: i64,
     /// Defective rounds of all lines.
@@ -442,6 +448,7 @@ struct SessionRow {
     facility_id: Option<Uuid>,
     note: Option<String>,
     client_id: Option<Uuid>,
+    history: bool,
     deleted_at: Option<OffsetDateTime>,
     version: i32,
     created_at: OffsetDateTime,
@@ -543,7 +550,7 @@ pub async fn detail(
 ) -> Result<Option<RangeSession>, ApiError> {
     let Some(row) = sqlx::query_as!(
         SessionRow,
-        "SELECT id, date, place_id, facility_id, note, client_id, deleted_at, version,
+        "SELECT id, date, place_id, facility_id, note, client_id, history, deleted_at, version,
                 created_at, updated_at
          FROM range_sessions
          WHERE id = $1 AND inventory_id = $2
@@ -627,6 +634,7 @@ pub async fn detail(
         facility_id: row.facility_id,
         note: row.note,
         client_id: row.client_id,
+        history: row.history,
         lines,
         shots,
         defective,

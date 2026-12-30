@@ -21,26 +21,27 @@ use std::{sync::Arc, time::Instant};
 
 use axum::{Json, extract::State, http::StatusCode};
 use base64::Engine;
-use kalibri_crypto::Zeroizing;
+use kalibri_crypto::{FieldKeys, Zeroizing};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    access::{CurrentInventory, StepUp},
+    access::{CurrentInventory, InventoryId, StepUp},
     api::extract::{ApiJson, ApiPath},
     client_ip::ClientIp,
     db::{
         self,
         audit::Action,
-        import::{Batch, EntryIds},
+        import::{Batch, EntryIds, WrittenIds},
     },
     error::{ApiError, ProblemDoc},
     import::{
         Field, FileType, LIMITS, SheetKind, ammo, detect, items,
         plan::{self, PlanRequest, Preview, RowData},
-        read,
+        read, sessions,
         store::{self, Upload},
     },
     keys::{KeyError, Unlocked},
@@ -314,9 +315,9 @@ fn upload_of(
         (status = 200, description = "The preview; `ready` says whether the commit would run", body = Preview),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 404, description = "`not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 404, description = "`not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list, or a `weapons[n].item_id`, `weapons[n].category_id` or `ammo[n].ammo_type_id` not of this inventory", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 409, description = "`data_key_unavailable`", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 422, description = "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid`; `weapons`: `no_weapon_category` (a weapon to create, and the inventory has no category of kind `shooting`)", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn preview(
@@ -382,42 +383,7 @@ pub async fn commit(
     let batch =
         db::import::insert_batch(&mut tx, scope, &upload.file_name, upload.workbook.file_type)
             .await?;
-    let created = db::import::create_entries(&mut tx, scope, batch, &plan).await?;
-    let ids = EntryIds {
-        plan: &plan,
-        created: &created,
-    };
-    let mut boxes = Vec::new();
-    for row in &plan.rows {
-        match &row.data {
-            RowData::Item(item) => {
-                items::write(&mut tx, scope, &keys.fields, batch, item, &ids).await?;
-            }
-            RowData::Box(data) => boxes.push(data),
-        }
-        db::import::insert_row(
-            &mut tx,
-            scope,
-            batch,
-            row.kind,
-            &row.fingerprint,
-            row.occurrence,
-        )
-        .await?;
-    }
-    if !boxes.is_empty() {
-        let reusable = db::import::reusable_categories(&mut tx, scope).await?;
-        ammo::write(
-            &mut tx,
-            scope,
-            batch,
-            &plan.products,
-            &boxes,
-            &ids,
-            &|category| reusable.get(&category).copied().unwrap_or(false),
-        )
-        .await?;
-    }
+    write_rows(&mut tx, scope, &keys.fields, batch, &plan).await?;
     let (counted, _) = db::import::created(&mut tx, scope, batch).await?;
     let summary = db::import::summary(&plan, counted);
     db::import::finish(&mut tx, scope, batch, &summary).await?;
@@ -445,6 +411,86 @@ pub async fn commit(
     drop(plan);
     state.imports.remove(id, scope, inventory.user.session_id());
     Ok((StatusCode::CREATED, Json(batch)))
+}
+
+/// Writes the rows of a plan into the batch: list entries, items, boxes with their products, and
+/// the sessions of usage rows with the weapons they create.
+async fn write_rows(
+    tx: &mut PgConnection,
+    scope: InventoryId,
+    keys: &FieldKeys,
+    batch: Uuid,
+    plan: &plan::Plan,
+) -> Result<(), ApiError> {
+    let created = db::import::create_entries(&mut *tx, scope, batch, plan).await?;
+    let ids = EntryIds {
+        plan,
+        created: &created,
+    };
+    let mut boxes = Vec::new();
+    let mut lines = Vec::new();
+    let mut written = std::collections::HashMap::new();
+    for row in &plan.rows {
+        match &row.data {
+            RowData::Item(item) => {
+                let id = items::write(&mut *tx, scope, keys, batch, item, &ids).await?;
+                written.insert(row.at, id);
+            }
+            RowData::Box(data) => boxes.push(data),
+            RowData::Line(line) => lines.push(line),
+        }
+        db::import::insert_row(
+            &mut *tx,
+            scope,
+            batch,
+            row.kind,
+            &row.fingerprint,
+            row.occurrence,
+        )
+        .await?;
+    }
+    let products = if boxes.is_empty() {
+        Vec::new()
+    } else {
+        let reusable = db::import::reusable_categories(&mut *tx, scope).await?;
+        ammo::write(
+            &mut *tx,
+            scope,
+            batch,
+            &plan.products,
+            &boxes,
+            &ids,
+            &|category| reusable.get(&category).copied().unwrap_or(false),
+        )
+        .await?
+    };
+    if !lines.is_empty() {
+        let written = WrittenIds {
+            entries: ids,
+            items: written,
+            products,
+        };
+        let created = sessions::write_weapons(
+            &mut *tx,
+            scope,
+            keys,
+            batch,
+            &plan.matching.weapons,
+            &written,
+        )
+        .await?;
+        sessions::write(
+            &mut *tx,
+            scope,
+            batch,
+            &plan.matching,
+            &lines,
+            &created,
+            &written,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// `GET /import/batches`: the batches of the inventory, newest first, undone ones included.

@@ -1,0 +1,129 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             (SELECT count(*) FROM items WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"items!\",\n             (SELECT count(*) FROM calibre_aliases WHERE inventory_id = $1\n                AND import_batch_id = $2) AS \"calibre_aliases!\",\n             (SELECT count(*) FROM ammo_types WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"ammo_types!\",\n             (SELECT count(*) FROM purchases WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"purchases!\",\n             (SELECT count(*) FROM ammo_boxes WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"ammo_boxes!\",\n             (SELECT count(*) FROM ammo_movements WHERE inventory_id = $1\n                AND import_batch_id = $2) AS \"ammo_movements!\",\n             (SELECT count(*) FROM categories WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"categories!\",\n             (SELECT count(*) FROM subcategories WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"subcategories!\",\n             (SELECT count(*) FROM manufacturers WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"manufacturers!\",\n             (SELECT count(*) FROM vendors WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"vendors!\",\n             (SELECT count(*) FROM calibres WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"calibres!\",\n             (SELECT count(*) FROM range_sessions WHERE inventory_id = $1\n                AND import_batch_id = $2) AS \"range_sessions!\",\n             (SELECT count(*) FROM session_lines l JOIN range_sessions s ON s.id = l.session_id\n                WHERE s.inventory_id = $1 AND s.import_batch_id = $2) AS \"session_lines!\",\n             (SELECT count(*) FROM places WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"places!\",\n             (SELECT count(*) FROM facilities WHERE inventory_id = $1 AND import_batch_id = $2)\n               AS \"facilities!\",\n             (SELECT count(*) FROM items WHERE inventory_id = $1 AND import_batch_id = $2\n                AND version <> 1)\n             + (SELECT count(*) FROM categories WHERE inventory_id = $1 AND import_batch_id = $2\n                AND version <> 1)\n             + (SELECT count(*) FROM subcategories WHERE inventory_id = $1\n                AND import_batch_id = $2 AND version <> 1)\n             + (SELECT count(*) FROM manufacturers WHERE inventory_id = $1\n                AND import_batch_id = $2 AND version <> 1)\n             + (SELECT count(*) FROM vendors WHERE inventory_id = $1 AND import_batch_id = $2\n                AND version <> 1)\n             + (SELECT count(*) FROM calibres WHERE inventory_id = $1 AND import_batch_id = $2\n                AND version <> 1)\n             + (SELECT count(*) FROM ammo_types WHERE inventory_id = $1\n                AND import_batch_id = $2 AND version <> 1)\n             + (SELECT count(*) FROM purchases WHERE inventory_id = $1\n                AND import_batch_id = $2 AND version <> 1)\n             + (SELECT count(*) FROM ammo_boxes WHERE inventory_id = $1\n                AND import_batch_id = $2 AND (version <> 1 OR deleted_at IS NOT NULL))\n             + (SELECT count(*) FROM ammo_movements m JOIN ammo_boxes b ON b.id = m.box_id\n                WHERE b.inventory_id = $1 AND b.import_batch_id = $2\n                  AND m.import_batch_id IS DISTINCT FROM $2)\n             + (SELECT count(*) FROM range_sessions WHERE inventory_id = $1\n                AND import_batch_id = $2 AND (version <> 1 OR deleted_at IS NOT NULL))\n             + (SELECT count(*) FROM places WHERE inventory_id = $1 AND import_batch_id = $2\n                AND version <> 1)\n             + (SELECT count(*) FROM facilities WHERE inventory_id = $1\n                AND import_batch_id = $2 AND version <> 1)\n               AS \"changed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "items!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "calibre_aliases!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "ammo_types!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "purchases!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "ammo_boxes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "ammo_movements!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "categories!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "subcategories!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "manufacturers!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "vendors!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "calibres!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "range_sessions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "session_lines!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "places!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "facilities!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "changed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "996e59a085be44569f1726756daf516078283ee2c5dd6b45458a346b732fd712"
+}

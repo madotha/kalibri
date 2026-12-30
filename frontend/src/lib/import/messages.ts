@@ -6,6 +6,7 @@ import { m } from '../paraglide/messages.js';
 
 export function fieldLabel(field: ImportField, kind: SheetKind): string {
 	const ammo = kind === 'ammo';
+	const usage = kind === 'sessions';
 	switch (field) {
 		case 'category':
 			return m.items_f_category();
@@ -16,12 +17,13 @@ export function fieldLabel(field: ImportField, kind: SheetKind): string {
 		case 'model':
 			return m.items_f_model();
 		case 'calibre':
-			return m.items_f_calibres();
+			return usage ? m.lists_calibres() : m.items_f_calibres();
 		case 'serial_number':
 			return m.items_f_serial();
 		case 'description':
-			return m.items_f_description();
+			return usage ? m.imp_f_ammo_description() : m.items_f_description();
 		case 'remark':
+			if (usage) return m.ses_line_note();
 			return ammo ? m.imp_f_remark_box() : m.imp_f_remark();
 		case 'label':
 			return m.items_f_label();
@@ -51,6 +53,24 @@ export function fieldLabel(field: ImportField, kind: SheetKind): string {
 			return m.imp_f_price_per_round();
 		case 'lot_no':
 			return m.ammo_f_lot();
+		case 'date':
+			return m.ses_date();
+		case 'ammo_brand':
+			return m.imp_f_ammo_brand();
+		case 'shots':
+			return m.ses_shots();
+		case 'defective':
+			return m.ses_defective();
+		case 'defect_cause':
+			return m.ses_defect_cause();
+		case 'approximate':
+			return m.imp_f_approximate();
+		case 'place':
+			return m.imp_f_place();
+		case 'facility':
+			return m.imp_f_facility();
+		case 'session_note':
+			return m.imp_f_session_note();
 	}
 }
 
@@ -59,7 +79,9 @@ export function fieldLabel(field: ImportField, kind: SheetKind): string {
  * dates and numbers arrive as `2019-04-12` and `89.9`); anything else stays as written.
  */
 export function shownValue(field: ImportField, value: string): string {
-	if (field === 'purchase_date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
+	if ((field === 'purchase_date' || field === 'date') && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+		return formatDate(value);
+	}
 	if ((field === 'list_price' || field === 'paid_price') && /^\d+(\.\d{1,2})?$/.test(value)) {
 		return formatNumber(value, 2);
 	}
@@ -67,7 +89,12 @@ export function shownValue(field: ImportField, value: string): string {
 }
 
 export const kindLabel = (kind: SheetKind | 'skip'): string =>
-	kind === 'items' ? m.imp_kind_items() : kind === 'ammo' ? m.imp_kind_ammo() : m.imp_kind_skip();
+	({
+		items: m.imp_kind_items,
+		ammo: m.imp_kind_ammo,
+		sessions: m.imp_kind_sessions,
+		skip: m.imp_kind_skip
+	})[kind]();
 
 export function importListLabel(list: ImportList): string {
 	switch (list) {
@@ -83,6 +110,10 @@ export function importListLabel(list: ImportList): string {
 			return m.lists_calibres();
 		case 'ammo_category':
 			return m.lists_ammo_categories();
+		case 'place':
+			return m.lists_places();
+		case 'facility':
+			return m.imp_list_facilities();
 	}
 }
 
@@ -115,6 +146,8 @@ export function problemMessage(problem: ImportProblem, kind: SheetKind): string 
 				return m.imp_p_serial_twice();
 			case 'serial_exists':
 				return m.imp_p_serial_exists();
+			case 'weapon_ambiguous':
+				return m.imp_p_weapon_ambiguous();
 			default:
 				return m.imp_p_invalid();
 		}
@@ -157,6 +190,7 @@ export function planMessage(field: string, code: string): string {
 		return code === 'nothing_to_import' ? m.imp_e_nothing() : m.imp_e_rows();
 	}
 	if (field === 'lists') return m.imp_e_lists();
+	if (field === 'weapons') return m.imp_e_no_weapon_category();
 	if (field === 'sheets') return m.imp_e_no_sheet();
 	if (field.startsWith('boxes[')) {
 		if (field.endsWith('.description')) return m.imp_e_description();

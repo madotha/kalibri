@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO items (id, inventory_id, category_id, manufacturer_id, model, label,\n                                serial_number_enc, serial_bidx, ownership, to_complete,\n                                import_batch_id)\n             VALUES ($1, $2, $3, $4, $5,\n                     (SELECT $6::text WHERE NOT EXISTS (SELECT 1 FROM items\n                        WHERE inventory_id = $2 AND lower(label) = lower($6::text))),\n                     $7, $8, $9, true, $10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "31e761686c9273cded539b69a59999b31571a7c28e8fcc2ee11f870b4d6d8f24"
+}

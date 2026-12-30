@@ -19,10 +19,13 @@
 //! - [`ammo`]: the boxes ("Amunation", M1.12): one box per row, its product from brand,
 //!   calibre and description, the old numbers kept, duplicates within a product resolved by the
 //!   user, the Verschleiss as an `opening` movement.
+//! - [`sessions`]: the usage sheet ("Waffen Verbrauch", "Schiessdaten", M2.7): rows of one
+//!   date, Ort and Anlage are one session of the past; weapons and ammunition matched, chosen
+//!   by the user where not found; no stock booked.
 //! - [`similar`]: the calibre a spelling probably means ("9mm Para/Luger", "7.5x55"), proposed
 //!   as an alias.
 //!
-//! # Adding a kind of sheet (M2.7: Schiessdaten)
+//! # Adding a kind of sheet
 //!
 //! 1. A variant of [`SheetKind`] (and of `import_rows.sheet_kind` in a migration), its known
 //!    sheet names in [`detect::KNOWN_SHEETS`], its fields in [`Field`] with their headers in
@@ -43,6 +46,7 @@ pub mod fingerprint;
 pub mod items;
 pub mod plan;
 pub mod read;
+pub mod sessions;
 pub mod similar;
 pub mod store;
 pub mod value;
@@ -107,8 +111,8 @@ impl FileType {
     }
 }
 
-/// What a sheet holds: items (M1.11) and ammunition boxes (M1.12). The other sheets of the old
-/// file (Schiessdaten: M2.7, Abrechnung: never) are recognised by name and skipped.
+/// What a sheet holds: items (M1.11), ammunition boxes (M1.12) and usage rows (M2.7). The
+/// settlement sheet of the old file (Abrechnung) is recognised by name and skipped.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
@@ -118,6 +122,8 @@ pub enum SheetKind {
     Items,
     /// One ammunition box per row ("Amunation", "Munition").
     Ammo,
+    /// One session line per row ("Waffen Verbrauch", "Schiessdaten").
+    Sessions,
 }
 
 impl SheetKind {
@@ -127,6 +133,7 @@ impl SheetKind {
         match self {
             Self::Items => "items",
             Self::Ammo => "ammo",
+            Self::Sessions => "sessions",
         }
     }
 
@@ -136,6 +143,7 @@ impl SheetKind {
         match self {
             Self::Items => items::FIELDS,
             Self::Ammo => ammo::FIELDS,
+            Self::Sessions => sessions::FIELDS,
         }
     }
 
@@ -145,6 +153,7 @@ impl SheetKind {
         match self {
             Self::Items => items::REQUIRED,
             Self::Ammo => ammo::REQUIRED,
+            Self::Sessions => sessions::REQUIRED,
         }
     }
 }
@@ -152,7 +161,9 @@ impl SheetKind {
 /// A field a column can be mapped to. A column mapped to nothing is skipped. The same field
 /// means the same thing in every kind: for a box, `manufacturer` is its brand (Marke),
 /// `description` its product (Beschreibung), `paid_price` the price of the box (Preis Total)
-/// and `remark` goes into its note.
+/// and `remark` goes into its note. For a usage row, `manufacturer`, `model`, `serial_number`
+/// and `label` name the weapon, `ammo_brand`, `calibre` and `description` the ammunition, and
+/// `remark` goes into the line's note.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
@@ -196,6 +207,24 @@ pub enum Field {
     PricePerRound,
     /// Losnummer.
     LotNo,
+    /// Datum of a usage row.
+    Date,
+    /// Marke of the ammunition in a usage row (the weapon's maker is `manufacturer`).
+    AmmoBrand,
+    /// Verbrauch: the shots of a usage row.
+    Shots,
+    /// Rounds that did not fire or could not be used (not among the shots).
+    Defective,
+    /// Why they failed.
+    DefectCause,
+    /// The counts are not exact ("ja", "x", "ca.").
+    Approximate,
+    /// Ort (a list: places).
+    Place,
+    /// Anlage (a list: facilities, within the place).
+    Facility,
+    /// A remark on the whole session (the first one of its rows).
+    SessionNote,
 }
 
 impl Field {
@@ -224,6 +253,15 @@ impl Field {
             Self::RoundsRemaining => "rounds_remaining",
             Self::PricePerRound => "price_per_round",
             Self::LotNo => "lot_no",
+            Self::Date => "date",
+            Self::AmmoBrand => "ammo_brand",
+            Self::Shots => "shots",
+            Self::Defective => "defective",
+            Self::DefectCause => "defect_cause",
+            Self::Approximate => "approximate",
+            Self::Place => "place",
+            Self::Facility => "facility",
+            Self::SessionNote => "session_note",
         }
     }
 

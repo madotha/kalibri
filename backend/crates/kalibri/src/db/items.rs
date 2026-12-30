@@ -159,6 +159,9 @@ pub struct Item {
     pub round_count_start: i32,
     /// "Vorgeschichte unbekannt".
     pub history_unknown: bool,
+    /// "Zu ergänzen": created by an import from a usage row with only what that row says;
+    /// cleared when the item is saved.
+    pub to_complete: bool,
     /// Known shots: the starting value and the shots of its sessions (not those in the trash).
     pub round_count: i64,
     /// One of those sessions has a line marked "approximately".
@@ -271,6 +274,7 @@ struct Row {
     condition: Option<Condition>,
     round_count_start: i32,
     history_unknown: bool,
+    to_complete: bool,
     round_count: i64,
     rounds_approximate: bool,
     last_used: Option<Date>,
@@ -318,6 +322,7 @@ impl From<Row> for Item {
             condition: row.condition,
             round_count_start: row.round_count_start,
             history_unknown: row.history_unknown,
+            to_complete: row.to_complete,
             round_count: row.round_count,
             rounds_approximate: row.rounds_approximate,
             last_used: row.last_used,
@@ -386,7 +391,7 @@ pub async fn select(
                   i.lender_enc IS NOT NULL AS "has_lender!",
                   i.list_price_rappen, i.paid_price_rappen, i.purchase_date, i.vendor_id,
                   i.purchase_url, i.article_no, i.condition AS "condition: Condition",
-                  i.round_count_start, i.history_unknown, i.prep_rate_rappen,
+                  i.round_count_start, i.history_unknown, i.to_complete, i.prep_rate_rappen,
                   i.round_count_start + u.shots AS "round_count!",
                   u.approximate AS "rounds_approximate!", u.last_used AS "last_used?",
                   i.status AS "status: ItemStatus",

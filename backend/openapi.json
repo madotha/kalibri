@@ -2616,6 +2616,82 @@
         }
       }
     },
+    "/api/v1/export/range-sessions": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "`POST /export/range-sessions`: the shooting sessions (not those in the trash) as CSV or\nXLSX, one row per line with the columns of the old usage sheet and the boxes used; the\nimport reads the file back. With `sensitive`, also the serial numbers of the weapons.",
+        "operationId": "export_range_sessions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionsExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file (`Content-Disposition: attachment`)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`data_key_unavailable`: the serial numbers cannot be opened",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`body`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -3045,7 +3121,7 @@
             }
           },
           "404": {
-            "description": "`not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list",
+            "description": "`not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list, or a `weapons[n].item_id`, `weapons[n].category_id` or `ammo[n].ammo_type_id` not of this inventory",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3065,7 +3141,7 @@
             }
           },
           "422": {
-            "description": "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid`",
+            "description": "`sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid`; `weapons`: `no_weapon_category` (a weapon to create, and the inventory has no category of kind `shooting`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6539,7 +6615,7 @@
             }
           },
           "422": {
-            "description": "`lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`",
+            "description": "`lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, without a product, or in a session of the past), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7194,6 +7270,13 @@
           }
         }
       },
+      "AmmoAction": {
+        "type": "string",
+        "enum": [
+          "use_existing",
+          "foreign"
+        ]
+      },
       "AmmoBox": {
         "type": "object",
         "description": "A box as lists and details show it.",
@@ -7339,6 +7422,27 @@
           }
         }
       },
+      "AmmoChoice": {
+        "type": "object",
+        "description": "A choice for one ammunition of the preview (`ammo[].key`).",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "ammo_type_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A product of the inventory. Left out (`null`): foreign ammunition, kept as text."
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AmmoOverview": {
         "type": "object",
         "description": "The ammunition of the inventory.",
@@ -7370,6 +7474,69 @@
             "type": "integer",
             "format": "int64",
             "description": "The value of the rounds left, of the boxes with a price."
+          }
+        }
+      },
+      "AmmoPreview": {
+        "type": "object",
+        "description": "What the preview shows of an ammunition.",
+        "required": [
+          "key",
+          "description",
+          "rows",
+          "found",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/AmmoAction",
+            "description": "`use_existing`: the lines name the product; `foreign`: the text."
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calibre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "foreign_ammo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `foreign`: the text the lines keep."
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Whether a product was found."
+          },
+          "key": {
+            "type": "string",
+            "description": "For `ammo[].key` of the plan."
+          },
+          "product": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WeaponItem",
+                "description": "The product used: of the inventory (`id`), or one this import creates (`id` null)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -8127,6 +8294,11 @@
             "format": "int64",
             "default": 0
           },
+          "facilities": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
           "items": {
             "type": "integer",
             "format": "int64",
@@ -8137,7 +8309,23 @@
             "format": "int64",
             "default": 0
           },
+          "places": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
           "purchases": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
+          },
+          "range_sessions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sessions of the usage rows (history, no stock booked).",
+            "default": 0
+          },
+          "session_lines": {
             "type": "integer",
             "format": "int64",
             "default": 0
@@ -8666,6 +8854,7 @@
           "ownership",
           "round_count_start",
           "history_unknown",
+          "to_complete",
           "status",
           "created_at",
           "updated_at"
@@ -8837,6 +9026,10 @@
             ],
             "format": "uuid"
           },
+          "to_complete": {
+            "type": "boolean",
+            "description": "Created by an import from a usage row (\"zu ergänzen\") and not saved since."
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
@@ -8994,6 +9187,7 @@
         "required": [
           "id",
           "date",
+          "history",
           "created_at"
         ],
         "properties": {
@@ -9019,6 +9213,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "history": {
+            "type": "boolean",
+            "description": "A session of the past (imported): its lines book no stock."
           },
           "id": {
             "type": "string",
@@ -9193,7 +9391,7 @@
       },
       "Field": {
         "type": "string",
-        "description": "A field a column can be mapped to. A column mapped to nothing is skipped. The same field\nmeans the same thing in every kind: for a box, `manufacturer` is its brand (Marke),\n`description` its product (Beschreibung), `paid_price` the price of the box (Preis Total)\nand `remark` goes into its note.",
+        "description": "A field a column can be mapped to. A column mapped to nothing is skipped. The same field\nmeans the same thing in every kind: for a box, `manufacturer` is its brand (Marke),\n`description` its product (Beschreibung), `paid_price` the price of the box (Preis Total)\nand `remark` goes into its note. For a usage row, `manufacturer`, `model`, `serial_number`\nand `label` name the weapon, `ammo_brand`, `calibre` and `description` the ammunition, and\n`remark` goes into the line's note.",
         "enum": [
           "category",
           "subcategory",
@@ -9216,7 +9414,16 @@
           "rounds_used",
           "rounds_remaining",
           "price_per_round",
-          "lot_no"
+          "lot_no",
+          "date",
+          "ammo_brand",
+          "shots",
+          "defective",
+          "defect_cause",
+          "approximate",
+          "place",
+          "facility",
+          "session_note"
         ]
       },
       "FieldError": {
@@ -9305,7 +9512,9 @@
           "manufacturer",
           "vendor",
           "calibre",
-          "ammo_category"
+          "ammo_category",
+          "place",
+          "facility"
         ]
       },
       "InstanceSettings": {
@@ -9470,6 +9679,7 @@
           "has_lender",
           "round_count_start",
           "history_unknown",
+          "to_complete",
           "round_count",
           "rounds_approximate",
           "status",
@@ -9671,6 +9881,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "to_complete": {
+            "type": "boolean",
+            "description": "\"Zu ergänzen\": created by an import from a usage row with only what that row says;\ncleared when the item is saved."
           },
           "updated_at": {
             "type": "string",
@@ -10461,7 +10675,7 @@
               "string",
               "null"
             ],
-            "description": "For a subcategory: the `parent_key` from the preview (its category)."
+            "description": "For a subcategory: the `parent_key` from the preview (its category); for a facility its\nplace."
           },
           "take_proposal": {
             "type": [
@@ -10476,7 +10690,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Use this entry of the list instead (of this inventory; for a subcategory one of its\ncategory). Left out: the entry with the same key, else a new one."
+            "description": "Use this entry of the list instead (of this inventory; for a subcategory one of its\ncategory, for a facility one of its place). Left out: the entry with the same key, else\na new one."
           },
           "vendor_kind": {
             "oneOf": [
@@ -11237,6 +11451,13 @@
           "sheets"
         ],
         "properties": {
+          "ammo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AmmoChoice"
+            },
+            "description": "Choices for the ammunition of usage rows (`ammo[].key` of the preview); without one the\nproduct found is used, else the text is kept."
+          },
           "boxes": {
             "type": "array",
             "items": {
@@ -11257,6 +11478,13 @@
               "$ref": "#/components/schemas/SheetRequest"
             },
             "description": "The sheets to import; the others are skipped."
+          },
+          "weapons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeaponChoice"
+            },
+            "description": "Choices for the weapons of usage rows (`weapons[].key` of the preview); a weapon without\none is the one found, else foreign."
           }
         },
         "additionalProperties": false
@@ -11268,10 +11496,20 @@
           "sheets",
           "lists",
           "products",
+          "weapons",
+          "ammo",
+          "sessions",
           "counts",
           "ready"
         ],
         "properties": {
+          "ammo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AmmoPreview"
+            },
+            "description": "The ammunition of the usage rows to import, with the product each names."
+          },
           "counts": {
             "$ref": "#/components/schemas/RowCounts"
           },
@@ -11292,11 +11530,24 @@
             "type": "boolean",
             "description": "Whether the commit would run: no row to import has an error, and there is one to import."
           },
+          "sessions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sessions the commit creates from the usage rows.",
+            "minimum": 0
+          },
           "sheets": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SheetPreview"
             }
+          },
+          "weapons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeaponPreview"
+            },
+            "description": "The weapons of the usage rows to import, with what becomes of each."
           }
         }
       },
@@ -11672,6 +11923,7 @@
         "required": [
           "id",
           "date",
+          "history",
           "lines",
           "shots",
           "defective",
@@ -11722,6 +11974,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "history": {
+            "type": "boolean",
+            "description": "A session of the past, imported from the usage sheet: its lines book no stock (no\nboxes may be chosen), also when it is edited."
           },
           "id": {
             "type": "string",
@@ -12001,7 +12257,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Errors: `required`, `too_long`, `invalid`, `taken` (an own label of another item),\n`twice_in_file`, `not_for_kind` (a calibre for an Art that has none); for boxes\n`duplicate_number` (two boxes of one product carry the number), `number_given` (the\nproduct gave it before), `more_than_box` (Verschleiss or Noch verfügbar above Stück),\n`mismatch` (Stück is not Verschleiss plus Noch verfügbar). Warnings: `future_date`,\n`serial_twice` (another row of the file has the serial number), `serial_exists` (an\nitem of the inventory has it)."
+            "description": "Errors: `required`, `too_long`, `invalid`, `taken` (an own label of another item),\n`twice_in_file`, `not_for_kind` (a calibre for an Art that has none); for boxes\n`duplicate_number` (two boxes of one product carry the number), `number_given` (the\nproduct gave it before), `more_than_box` (Verschleiss or Noch verfügbar above Stück),\n`mismatch` (Stück is not Verschleiss plus Noch verfügbar); for usage rows\n`weapon_ambiguous` (more than one weapon of the inventory fits: choose one). Warnings:\n`future_date`,\n`serial_twice` (another row of the file has the serial number), `serial_exists` (an\nitem of the inventory has it)."
           },
           "field": {
             "oneOf": [
@@ -12340,6 +12596,7 @@
           "shots",
           "defective",
           "unallocated",
+          "history",
           "version",
           "created_at",
           "updated_at"
@@ -12380,6 +12637,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "history": {
+            "type": "boolean",
+            "description": "A session of the past, imported from the usage sheet: its lines book no stock, also\nwhen it is edited."
           },
           "id": {
             "type": "string",
@@ -12430,6 +12691,23 @@
             "format": "int32"
           }
         }
+      },
+      "SessionsExport": {
+        "type": "object",
+        "description": "The shooting sessions as a table.",
+        "required": [
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/TableFormat"
+          },
+          "sensitive": {
+            "type": "boolean",
+            "description": "With the serial numbers of the weapons. `false` if left out."
+          }
+        },
+        "additionalProperties": false
       },
       "SetAdmin": {
         "type": "object",
@@ -12524,10 +12802,11 @@
       },
       "SheetKind": {
         "type": "string",
-        "description": "What a sheet holds: items (M1.11) and ammunition boxes (M1.12). The other sheets of the old\nfile (Schiessdaten: M2.7, Abrechnung: never) are recognised by name and skipped.",
+        "description": "What a sheet holds: items (M1.11), ammunition boxes (M1.12) and usage rows (M2.7). The\nsettlement sheet of the old file (Abrechnung) is recognised by name and skipped.",
         "enum": [
           "items",
-          "ammo"
+          "ammo",
+          "sessions"
         ]
       },
       "SheetPreview": {
@@ -12849,6 +13128,7 @@
         "description": "The open tasks of the inventory.",
         "required": [
           "unassigned_accessories",
+          "items_to_complete",
           "boxes_without_price",
           "low_stock_calibres",
           "data_key_available"
@@ -12862,6 +13142,11 @@
           "data_key_available": {
             "type": "boolean",
             "description": "`false`: the server's key file does not open the data key (after a restore without it);\nthe sensitive fields cannot be read or written until an admin runs `kalibri admin\nrecover-data-key`."
+          },
+          "items_to_complete": {
+            "type": "integer",
+            "format": "int64",
+            "description": "\"Zu ergänzen\": weapons an import created from usage rows, not saved since (M2.7)."
           },
           "low_stock_calibres": {
             "type": "integer",
@@ -13522,6 +13807,172 @@
           "person",
           "other"
         ]
+      },
+      "WeaponAction": {
+        "type": "string",
+        "description": "What the user chose for a weapon of the preview.",
+        "enum": [
+          "map",
+          "create",
+          "create_borrowed",
+          "foreign"
+        ]
+      },
+      "WeaponChoice": {
+        "type": "object",
+        "description": "A choice for one weapon of the preview (`weapons[].key`).",
+        "required": [
+          "key",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/WeaponAction"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For `create` and `create_borrowed`: a category of kind `shooting`. Left out: the first\none (\"Schusswaffe\")."
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For `map`: a weapon of the inventory (kind `shooting`, not in the trash). Left out: the\none found."
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WeaponItem": {
+        "type": "object",
+        "description": "A weapon a line uses.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "WeaponPreview": {
+        "type": "object",
+        "description": "What the preview shows of a weapon.",
+        "required": [
+          "key",
+          "title",
+          "has_serial",
+          "rows",
+          "status",
+          "candidates"
+        ],
+        "properties": {
+          "action": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WeaponAction",
+                "description": "What the commit does; `null` while a weapon found twice is not chosen."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calibre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListEntry"
+            },
+            "description": "For `ambiguous`: the weapons of the inventory it may be."
+          },
+          "foreign_weapon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `foreign`: the text the lines keep."
+          },
+          "has_serial": {
+            "type": "boolean",
+            "description": "Whether the rows name a serial number (never the number)."
+          },
+          "item": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WeaponItem",
+                "description": "For `map`: the weapon used, an item of the inventory (`id`) or one of this import\n(`id` null)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "For `weapons[].key` of the plan."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "manufacturer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows to import that name it.",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/WeaponStatus",
+            "description": "`found` (one weapon), `ambiguous` (several), `not_found`."
+          },
+          "title": {
+            "type": "string",
+            "description": "\"Hersteller Modell (Kürzel)\" as written in its first row."
+          }
+        }
+      },
+      "WeaponStatus": {
+        "type": "string",
+        "enum": [
+          "found",
+          "ambiguous",
+          "not_found"
+        ]
       }
     }
   },
@@ -13552,7 +14003,7 @@
     },
     {
       "name": "export",
-      "description": "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"
+      "description": "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes, the movements and the shooting sessions, one JSON file of everything"
     },
     {
       "name": "import",

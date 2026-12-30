@@ -205,8 +205,13 @@ async fn an_upload_lists_its_sheets_with_the_proposals(pool: PgPool) {
         [
             ("Weapons & Tools", &json!("items"), &json!(3), &json!(43)),
             ("Amunation", &json!("ammo"), &json!(1), &json!(271)),
-            // Sheets of later steps are recognised and skipped.
-            ("Waffen Verbrauch", &Value::Null, &json!(1), &json!(121)),
+            // The usage sheet is recognised (M2.7); the settlement sheet is skipped.
+            (
+                "Waffen Verbrauch",
+                &json!("sessions"),
+                &json!(1),
+                &json!(121)
+            ),
             ("Abrechnung", &Value::Null, &json!(1), &json!(3)),
         ]
     );

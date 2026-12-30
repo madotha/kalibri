@@ -260,6 +260,8 @@ export function sortProducts(
 
 /** The boxes as this session sees them: what they hold, plus what it took from them when it was saved. */
 export function stockBoxes(boxes: AmmoBox[], saved: RangeSession | null): StockBox[] {
+	// A session of the past (imported) books no stock: nothing to take boxes from.
+	if (saved?.history) return [];
 	const own = new Map<string, number>();
 	for (const line of saved?.lines ?? []) {
 		for (const taken of line.boxes) {
@@ -339,6 +341,7 @@ export function preview(
 	boxes: AmmoBox[],
 	saved: RangeSession | null
 ): (LinePreview | null)[] {
+	if (saved?.history) return lines.map(() => null);
 	const stock = stockBoxes(boxes, saved);
 	const demands = lines.map((line) => {
 		if (!line.ammo || line.ammo === FOREIGN) return null;

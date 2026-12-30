@@ -1015,8 +1015,8 @@ pub async fn update(
                 serial_bidx = $11, ownership = $12, lender_enc = $13, list_price_rappen = $14,
                 paid_price_rappen = $15, purchase_date = $16, vendor_id = $17, purchase_url = $18,
                 article_no = $19, condition = $20, notes_enc = $21, round_count_start = $22,
-                history_unknown = $23, prep_rate_rappen = $24, version = version + 1,
-                updated_at = now()
+                history_unknown = $23, prep_rate_rappen = $24, to_complete = false,
+                version = version + 1, updated_at = now()
          WHERE id = $1 AND inventory_id = $2",
         id,
         scope.get(),

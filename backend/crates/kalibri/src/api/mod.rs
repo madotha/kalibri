@@ -68,7 +68,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data, and the overview of it"),
         (name = "items", description = "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"),
         (name = "ammo", description = "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"),
-        (name = "export", description = "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes and the movements, one JSON file of everything"),
+        (name = "export", description = "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes, the movements and the shooting sessions, one JSON file of everything"),
         (name = "import", description = "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"),
         (name = "sessions", description = "Shooting sessions (Schiessen) of the inventory: lines with a weapon (own, borrowed or foreign) and ammunition (from the stock or foreign), booked out of the boxes oldest first or as chosen, in one transaction; the trash gives the rounds back"),
         (name = "trash", description = "Items, ammunition boxes and shooting sessions in the trash (30 days), and deleting them for good (a step-up first; audited)"),
@@ -183,6 +183,7 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(export::export_items))
         .routes(routes!(export::export_boxes))
         .routes(routes!(export::export_movements))
+        .routes(routes!(export::export_sessions))
         .routes(routes!(export::export_all))
         .merge(import_upload())
         .routes(routes!(import::discard))

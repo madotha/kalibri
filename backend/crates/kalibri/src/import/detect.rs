@@ -8,8 +8,7 @@ use crate::lists::name_key;
 pub const HEADER_SEARCH_ROWS: usize = 20;
 
 /// Sheet names known from the old file and the export, by name key, and what they are. `None`:
-/// a sheet of a later step (Schiessdaten: M2.7) or one that is never imported (Abrechnung);
-/// skipped for now.
+/// a sheet that is never imported (Abrechnung); skipped.
 pub const KNOWN_SHEETS: &[(&str, Option<SheetKind>)] = &[
     ("weaponstools", Some(SheetKind::Items)),
     ("inventar", Some(SheetKind::Items)),
@@ -18,8 +17,11 @@ pub const KNOWN_SHEETS: &[(&str, Option<SheetKind>)] = &[
     ("amunation", Some(SheetKind::Ammo)),
     ("munition", Some(SheetKind::Ammo)),
     ("ammunition", Some(SheetKind::Ammo)),
-    ("waffenverbrauch", None),
-    ("schiessdaten", None),
+    ("waffenverbrauch", Some(SheetKind::Sessions)),
+    ("schiessdaten", Some(SheetKind::Sessions)),
+    ("verbrauch", Some(SheetKind::Sessions)),
+    ("sessions", Some(SheetKind::Sessions)),
+    ("shootingsessions", Some(SheetKind::Sessions)),
     ("abrechnung", None),
 ];
 
@@ -64,7 +66,10 @@ pub const HEADERS: &[(Field, &[&str])] = &[
         Field::Remark,
         &["bemerkung", "bemerkungen", "remark", "notiz"],
     ),
-    (Field::Label, &["eigeneskürzel", "kürzel", "label"]),
+    (
+        Field::Label,
+        &["eigeneskürzel", "kürzel", "label", "ownlabel"],
+    ),
     (Field::Quantity, &["anzahl", "quantity", "menge"]),
     (Field::ListPrice, &["katalogpreis", "listprice", "neupreis"]),
     (
@@ -112,21 +117,73 @@ pub const HEADERS: &[(Field, &[&str])] = &[
     (Field::LotNo, &["losnummer", "los", "lotnumber", "lotno"]),
 ];
 
-/// Headers of the sheets of later steps: they count for finding the header row only.
-const OTHER_HEADERS: &[&str] = &["grösse", "datum", "verbrauch", "ort", "anlage"];
+/// Header names of a usage sheet ("Waffen Verbrauch") and of the export's sessions (M2.7), by
+/// name key; they come before [`HEADERS`] for that kind: there "Marke" is the ammunition's brand
+/// (the weapon's maker is "Hersteller"), "Grösse" its calibre and "Verbrauch" the shots.
+pub const SESSION_HEADERS: &[(Field, &[&str])] = &[
+    (Field::Date, &["datum", "date", "schiessdatum"]),
+    (
+        Field::Calibre,
+        &["grösse", "groesse", "kaliber", "calibre", "caliber"],
+    ),
+    (
+        Field::AmmoBrand,
+        &["marke", "munitionsmarke", "brand", "ammunitionbrand"],
+    ),
+    (
+        Field::Description,
+        &["beschreibung", "munition", "description", "ammunition"],
+    ),
+    (Field::Shots, &["verbrauch", "schuss", "shots", "rounds"]),
+    (
+        Field::Defective,
+        &["defekt", "defekte", "davondefekt", "defective"],
+    ),
+    (
+        Field::DefectCause,
+        &["ursache", "defektursache", "cause", "defectcause"],
+    ),
+    (
+        Field::Approximate,
+        &["ungefähr", "ca", "circa", "approximate", "approximately"],
+    ),
+    (Field::Place, &["ort", "schiessplatz", "place", "range"]),
+    (Field::Facility, &["anlage", "stand", "facility"]),
+    (
+        Field::SessionNote,
+        &[
+            "bemerkungzumschiessen",
+            "bemerkungschiessen",
+            "sessionremark",
+            "remarkonthesession",
+        ],
+    ),
+    (
+        Field::Remark,
+        &["bemerkung", "bemerkungen", "remark", "notiz"],
+    ),
+];
 
-/// The field a header names, if any.
+/// The field a header names for a kind of sheet, if any.
 #[must_use]
-pub fn field_of(header: &str) -> Option<Field> {
+pub fn field_for(kind: SheetKind, header: &str) -> Option<Field> {
     let key = name_key(header);
-    HEADERS
-        .iter()
+    let own: &[(Field, &[&str])] = if kind == SheetKind::Sessions {
+        SESSION_HEADERS
+    } else {
+        &[]
+    };
+    own.iter()
+        .chain(HEADERS)
+        .filter(|(field, _)| kind.fields().contains(field))
         .find(|(_, names)| names.contains(&key.as_str()))
         .map(|(field, _)| *field)
 }
 
+const KINDS: [SheetKind; 3] = [SheetKind::Items, SheetKind::Ammo, SheetKind::Sessions];
+
 fn known_header(text: &str) -> bool {
-    field_of(text).is_some() || OTHER_HEADERS.contains(&name_key(text).as_str())
+    KINDS.iter().any(|kind| field_for(*kind, text).is_some())
 }
 
 /// What the wizard proposes for a sheet.
@@ -162,17 +219,15 @@ pub fn kind(name: &str, headers: &[String]) -> Option<SheetKind> {
     if let Some((_, kind)) = KNOWN_SHEETS.iter().find(|(known, _)| *known == key) {
         return *kind;
     }
-    let found: Vec<Field> = headers.iter().filter_map(|h| field_of(h)).collect();
-    [SheetKind::Items, SheetKind::Ammo]
-        .into_iter()
-        .find(|kind| {
-            kind.required().iter().all(|field| found.contains(field))
-                && found
-                    .iter()
-                    .filter(|field| kind.fields().contains(field))
-                    .count()
-                    > kind.required().len()
-        })
+    KINDS.into_iter().find(|kind| {
+        let found: Vec<Field> = headers.iter().filter_map(|h| field_for(*kind, h)).collect();
+        kind.required().iter().all(|field| found.contains(field))
+            && found
+                .iter()
+                .filter(|field| kind.fields().contains(field))
+                .count()
+                > kind.required().len()
+    })
 }
 
 /// The columns of the header row with the field each names, for `kind`: the first column of a
@@ -186,7 +241,7 @@ pub fn columns(headers: &[String], kind: Option<SheetKind>) -> Vec<Option<Field>
     headers
         .iter()
         .map(|header| {
-            let field = field_of(header).filter(|field| kind.fields().contains(field))?;
+            let field = field_for(kind, header)?;
             if taken.contains(&field) && !field.repeatable() {
                 return None;
             }
@@ -301,7 +356,11 @@ mod tests {
         let headers: Vec<String> = ITEMS.iter().map(|h| (*h).to_owned()).collect();
         assert_eq!(kind("Weapons & Tools", &[]), Some(SheetKind::Items));
         // The usage sheet has Hersteller, Modell and Seriennummer, but is not items.
-        assert_eq!(kind("Waffen Verbrauch", &headers), None);
+        assert_eq!(
+            kind("Waffen Verbrauch", &headers),
+            Some(SheetKind::Sessions)
+        );
+        assert_eq!(kind("Abrechnung", &headers), None);
         assert_eq!(kind("Amunation", &headers), Some(SheetKind::Ammo));
         assert_eq!(kind("Tabelle1", &headers), Some(SheetKind::Items));
         // The boxes of the old sheet and of the export, by their headers.
@@ -338,6 +397,47 @@ mod tests {
         assert_eq!(kind("Tabelle1", &no_model), None);
         // A model alone is not enough.
         assert_eq!(kind("Tabelle1", &["Modell".to_owned()]), None);
+    }
+
+    #[test]
+    fn a_usage_sheet_is_known_by_its_headers_and_marke_is_the_ammunition() {
+        let usage: Vec<String> = [
+            "Datum",
+            "Hersteller",
+            "Modell",
+            "Seriennummer",
+            "Grösse",
+            "Marke",
+            "Beschreibung",
+            "Verbrauch",
+            "Ort",
+            "Anlage",
+            "Bemerkung",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(kind("Tabelle1", &usage), Some(SheetKind::Sessions));
+        assert_eq!(
+            columns(&usage, Some(SheetKind::Sessions)),
+            [
+                Some(Field::Date),
+                Some(Field::Manufacturer),
+                Some(Field::Model),
+                Some(Field::SerialNumber),
+                Some(Field::Calibre),
+                Some(Field::AmmoBrand),
+                Some(Field::Description),
+                Some(Field::Shots),
+                Some(Field::Place),
+                Some(Field::Facility),
+                Some(Field::Remark),
+            ]
+        );
+        // In a sheet of boxes "Marke" stays the brand of the box.
+        assert_eq!(
+            field_for(SheetKind::Ammo, "Marke"),
+            Some(Field::Manufacturer)
+        );
     }
 
     #[test]

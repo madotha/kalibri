@@ -5,6 +5,7 @@
 	import ColumnsStep from '#lib/import/ColumnsStep.svelte';
 	import Created from '#lib/import/Created.svelte';
 	import ListsStep from '#lib/import/ListsStep.svelte';
+	import MatchingStep from '#lib/import/MatchingStep.svelte';
 	import PreviewStep from '#lib/import/PreviewStep.svelte';
 	import ProductsStep from '#lib/import/ProductsStep.svelte';
 	import SheetsStep from '#lib/import/SheetsStep.svelte';
@@ -26,7 +27,16 @@
 	let resultUndone = $state(false);
 	let heading = $state<HTMLHeadingElement>();
 
-	const STEPS: Step[] = ['file', 'sheets', 'columns', 'lists', 'products', 'preview', 'result'];
+	const STEPS: Step[] = [
+		'file',
+		'sheets',
+		'columns',
+		'lists',
+		'products',
+		'matching',
+		'preview',
+		'result'
+	];
 	const title = (step: Step): string =>
 		({
 			file: m.imp_step_file,
@@ -34,6 +44,7 @@
 			columns: m.imp_step_columns,
 			lists: m.imp_step_lists,
 			products: m.imp_step_products,
+			matching: m.imp_step_matching,
 			preview: m.imp_step_preview,
 			result: m.imp_step_result
 		})[step]();
@@ -50,7 +61,13 @@
 	});
 
 	// Pulling down loads the entries to choose from again; the choices stay.
-	onPullRefresh(() => (wizard.step === 'lists' ? wizard.loadLists() : undefined));
+	onPullRefresh(() =>
+		wizard.step === 'lists'
+			? wizard.loadLists()
+			: wizard.step === 'matching'
+				? Promise.all([wizard.loadLists(), wizard.loadInventory()])
+				: undefined
+	);
 	// Leaving the page: the server forgets the file (it holds serial numbers) now.
 	onDestroy(() => wizard.discard());
 
@@ -63,6 +80,17 @@
 			await wizard.upload(file);
 		}
 		input.value = '';
+	}
+
+	/** After the products: the weapons and ammunition of usage rows, when there are any. */
+	async function afterProducts() {
+		const preview = wizard.preview!;
+		if (preview.weapons.length + preview.ammo.length > 0) {
+			await wizard.loadInventory();
+			wizard.step = 'matching';
+		} else {
+			wizard.step = 'preview';
+		}
 	}
 
 	async function toLists() {
@@ -98,10 +126,13 @@
 		{:else if wizard.step === 'lists'}
 			<ListsStep
 				{wizard}
-				onnext={() => (wizard.step = wizard.preview!.products.length > 0 ? 'products' : 'preview')}
+				onnext={() =>
+					wizard.preview!.products.length > 0 ? (wizard.step = 'products') : afterProducts()}
 			/>
 		{:else if wizard.step === 'products'}
-			<ProductsStep {wizard} onnext={() => (wizard.step = 'preview')} />
+			<ProductsStep {wizard} onnext={afterProducts} />
+		{:else if wizard.step === 'matching'}
+			<MatchingStep {wizard} onnext={() => (wizard.step = 'preview')} />
 		{:else if wizard.step === 'preview'}
 			<PreviewStep {wizard} />
 		{:else if wizard.batch}
@@ -115,6 +146,9 @@
 			<div class="imp-actions">
 				<Button href={resolve('/items')}>{m.items_title()}</Button>
 				<Button variant="tinted" href={resolve('/ammo')}>{m.ammo_title()}</Button>
+				{#if wizard.batch.summary.created.range_sessions > 0}
+					<Button variant="tinted" href={resolve('/sessions')}>{m.ses_title()}</Button>
+				{/if}
 				<Button variant="tinted" onclick={() => (wizard.step = 'file')}>{m.imp_another()}</Button>
 			</div>
 		{/if}

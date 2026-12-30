@@ -74,6 +74,12 @@
 		<dt>{m.imp_c_warnings()}</dt>
 		<dd>{formatCount(preview.counts.warnings)}</dd>
 	</div>
+	{#if preview.sessions > 0}
+		<div>
+			<dt>{m.imp_c_sessions()}</dt>
+			<dd>{formatCount(preview.sessions)}</dd>
+		</div>
+	{/if}
 </dl>
 
 {#if open > 0}
@@ -147,7 +153,13 @@
 	</Button>
 	<Button
 		variant="tinted"
-		onclick={() => (wizard.step = preview.products.length > 0 ? 'products' : 'lists')}
+		onclick={() =>
+			(wizard.step =
+				preview.weapons.length + preview.ammo.length > 0
+					? 'matching'
+					: preview.products.length > 0
+						? 'products'
+						: 'lists')}
 	>
 		{m.imp_previous()}
 	</Button>

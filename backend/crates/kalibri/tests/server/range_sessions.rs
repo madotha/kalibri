@@ -20,7 +20,13 @@ use crate::{
     items::{Lists, field_errors, id, list_entry},
 };
 
-async fn sessions(app: &Router, user: &SignedIn, method: Method, path: &str, body: Value) -> Reply {
+pub(crate) async fn sessions(
+    app: &Router,
+    user: &SignedIn,
+    method: Method,
+    path: &str,
+    body: Value,
+) -> Reply {
     let mut call = request(method, &format!("/api/v1/range-sessions{path}")).token(&user.token);
     if !body.is_null() {
         call = call.json(&body);
@@ -28,13 +34,13 @@ async fn sessions(app: &Router, user: &SignedIn, method: Method, path: &str, bod
     call.send(app).await
 }
 
-async fn save(app: &Router, user: &SignedIn, body: Value) -> Value {
+pub(crate) async fn save(app: &Router, user: &SignedIn, body: Value) -> Value {
     let reply = sessions(app, user, Method::POST, "", body).await;
     reply.assert(StatusCode::CREATED);
     reply.json
 }
 
-async fn edit(app: &Router, user: &SignedIn, session: &Value, body: Value) -> Reply {
+pub(crate) async fn edit(app: &Router, user: &SignedIn, session: &Value, body: Value) -> Reply {
     let mut body = body;
     body["version"] = session["version"].clone();
     sessions(app, user, Method::PUT, &format!("/{}", id(session)), body).await
@@ -49,7 +55,7 @@ async fn api(app: &Router, user: &SignedIn, method: Method, path: &str, body: Va
 }
 
 /// A made-up product of the category and calibre.
-async fn product(
+pub(crate) async fn product(
     app: &Router,
     user: &SignedIn,
     lists: &Lists,
@@ -82,7 +88,7 @@ async fn product(
 }
 
 /// Buys `n` boxes of `size` rounds at `price` Rappen each; their IDs by number.
-async fn buy(
+pub(crate) async fn buy(
     app: &Router,
     user: &SignedIn,
     product: &str,
@@ -159,7 +165,7 @@ fn take(box_id: &str, rounds: i64) -> (String, i64) {
 /// The invariants of sessions on top of [`assert_ledger`]: every stock line of a live session
 /// has `consumed = -sum(its movements) + unallocated`, a line without stock and a session in
 /// the trash have no movements, and a movement's line is of the same inventory.
-async fn assert_sessions(pool: &PgPool) {
+pub(crate) async fn assert_sessions(pool: &PgPool) {
     assert_ledger(pool).await;
     let off: Vec<Uuid> = sqlx::query_scalar(
         "SELECT l.id FROM session_lines l

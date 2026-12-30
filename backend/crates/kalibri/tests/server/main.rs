@@ -16,6 +16,7 @@ mod health;
 mod import;
 mod import_ammo;
 mod import_fixtures;
+mod import_sessions;
 mod inventories;
 mod invitations;
 mod items;

@@ -31,7 +31,7 @@ async fn the_overview_counts_values_stock_and_open_tasks(pool: PgPool) {
             "value_rappen": 0,
             "tasks": {
                 "unassigned_accessories": 0, "boxes_without_price": 0, "low_stock_calibres": 0,
-                "data_key_available": true,
+                "items_to_complete": 0, "data_key_available": true,
             },
             "trash": { "items": 0, "boxes": 0, "sessions": 0 },
         })
@@ -84,7 +84,7 @@ async fn the_overview_counts_values_stock_and_open_tasks(pool: PgPool) {
         full["tasks"],
         json!({
             "unassigned_accessories": 1, "boxes_without_price": 3, "low_stock_calibres": 1,
-            "data_key_available": true,
+            "items_to_complete": 0, "data_key_available": true,
         })
     );
     // Nothing of a class A value or a name: counts and sums.

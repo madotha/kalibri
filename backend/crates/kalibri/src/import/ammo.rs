@@ -590,7 +590,8 @@ pub fn check(
 
 /// Writes the boxes of a batch: the new products, one purchase per purchase date and Kaufort,
 /// each box with its number (recorded by the database), and an `opening` movement for its
-/// Verschleiss. `reusable` tells it of an ammunition category (by ID).
+/// Verschleiss. `reusable` tells it of an ammunition category (by ID). The IDs of the
+/// products, in their order.
 pub async fn write(
     tx: &mut PgConnection,
     scope: InventoryId,
@@ -599,9 +600,10 @@ pub async fn write(
     rows: &[&BoxRow],
     ids: &impl Ids,
     reusable: &impl Fn(Uuid) -> bool,
-) -> Result<(), ApiError> {
+) -> Result<Vec<Uuid>, ApiError> {
     let product_ids = write_products(tx, scope, batch, products, ids, reusable).await?;
-    write_boxes(tx, scope, batch, &product_ids, rows, ids).await
+    write_boxes(tx, scope, batch, &product_ids, rows, ids).await?;
+    Ok(product_ids)
 }
 
 /// Creates the products that are not there yet; the IDs of all, in their order.

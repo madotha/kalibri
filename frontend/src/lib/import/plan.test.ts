@@ -53,6 +53,9 @@ const value = (over: Partial<ListValue> = {}): ListValue => ({
 const preview = (duplicates: { box_no: number; rows: number[] }[]): ImportPreview => ({
 	counts: { new: 0, imported_before: 0, excluded: 0, errors: 0, warnings: 0 },
 	lists: [],
+	weapons: [],
+	ammo: [],
+	sessions: 0,
 	ready: false,
 	sheets: [],
 	products: [
@@ -156,6 +159,21 @@ describe('the plan', () => {
 		expect(plan.boxes).toEqual([
 			{ sheet: 0, row: 5, renumber: true },
 			{ sheet: 0, row: 4, renumber: false, description: 'FMJ B' }
+		]);
+	});
+
+	it('sends the choices for weapons and ammunition only with a usage sheet', () => {
+		const sheets = initialSheets(upload());
+		const matching = {
+			weapons: { w1: { key: 'w1', action: 'create_borrowed' as const } },
+			ammo: { a1: { key: 'a1', ammo_type_id: null } }
+		};
+		expect(buildPlan(sheets, {}, {}, matching)).not.toHaveProperty('weapons');
+		sheets[0].kind = 'sessions';
+		const plan = buildPlan(sheets, {}, {}, matching);
+		expect([plan.weapons, plan.ammo]).toEqual([
+			[{ key: 'w1', action: 'create_borrowed' }],
+			[{ key: 'a1', ammo_type_id: null }]
 		]);
 	});
 

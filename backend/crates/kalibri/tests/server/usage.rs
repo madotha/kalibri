@@ -11,6 +11,7 @@ use sqlx::PgPool;
 
 use crate::{
     common::{Reply, SignedIn, TwoUsers, request, two_users},
+    import::{csv, proposal, step, uploaded},
     items::{Lists, create, get, id},
 };
 
@@ -36,7 +37,7 @@ fn shots(item: &str, shots: i32) -> Value {
 async fn the_count_is_the_starting_value_and_the_sessions_of_the_item(pool: PgPool) {
     let TwoUsers {
         app, alice, bob, ..
-    } = two_users(pool.clone()).await;
+    } = two_users(pool).await;
     let lists = Lists::of(&app, &alice).await;
     let weapon = |model: &str, start: i32, unknown: bool| {
         json!({
@@ -86,32 +87,21 @@ async fn the_count_is_the_starting_value_and_the_sessions_of_the_item(pool: PgPo
         .await
         .assert(StatusCode::NO_CONTENT);
 
-    // Imported history (M2.7): a line of a product that books nothing out of the stock.
-    sqlx::query(
-        "WITH brand AS (
-             INSERT INTO manufacturers (inventory_id, name, name_key)
-             VALUES ($1, 'Demo Alt', 'demo alt') RETURNING id),
-         product AS (
-             INSERT INTO ammo_types (inventory_id, category_id, calibre_id, manufacturer_id,
-                                     name, name_key)
-             SELECT $1, c.id, k.id, brand.id, 'Demo Alt', 'demo alt'
-             FROM brand,
-                  (SELECT id FROM categories WHERE inventory_id = $1 AND scope = 'ammo' LIMIT 1) c,
-                  (SELECT id FROM calibres WHERE inventory_id = $1 LIMIT 1) k
-             RETURNING id),
-         imported AS (
-             INSERT INTO range_sessions (inventory_id, date)
-             VALUES ($1, '2024-05-04') RETURNING id)
-         INSERT INTO session_lines (inventory_id, session_id, sort, item_id, ammo_type_id,
-                                    shots, consumed, books_stock)
-         SELECT $1, imported.id, 0, $2::uuid, product.id, 100, 100, false
-         FROM imported, product",
+    // Imported history (M2.7): a row of the old usage sheet, matched by the weapon's model; it
+    // books nothing out of the stock and counts.
+    let info = uploaded(
+        &app,
+        &alice,
+        "verbrauch.csv",
+        &csv(&[
+            "Datum;Modell;Marke;Beschreibung;Verbrauch",
+            "04.05.2024;Demo Eins;Demo Alt;Demo Alt;100",
+        ]),
     )
-    .bind(alice.inventory)
-    .bind(&used)
-    .execute(&pool)
-    .await
-    .unwrap();
+    .await;
+    step(&app, &alice, &info, "commit", &proposal(&info, 0))
+        .await
+        .assert(StatusCode::CREATED);
 
     let reply = usage(&app, &alice, &used).await;
     reply.assert(StatusCode::OK);

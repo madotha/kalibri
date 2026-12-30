@@ -1,4 +1,4 @@
-//! Import batches (M1.11, M1.12): what the plan needs of the inventory, writing a batch, listing
+//! Import batches (M1.11, M1.12, M2.7): what the plan needs of the inventory, writing a batch, listing
 //! and undoing batches. Every query takes the [`InventoryId`] of the session.
 
 use std::collections::HashMap;
@@ -29,6 +29,7 @@ use crate::{
 /// The box numbers (`ammo_box_numbers`) are not: they go with the products the batch created,
 /// and stay given in a product that was there before (M1.8: never given twice).
 pub const BATCH_TABLES: &[&str] = &[
+    "range_sessions",
     "ammo_movements",
     "ammo_boxes",
     "purchases",
@@ -40,6 +41,8 @@ pub const BATCH_TABLES: &[&str] = &[
     "manufacturers",
     "vendors",
     "calibres",
+    "facilities",
+    "places",
 ];
 
 /// Rows a batch created, per table.
@@ -60,6 +63,11 @@ pub struct Created {
     pub ammo_boxes: i64,
     /// The `opening` movements of the boxes (their Verschleiss).
     pub ammo_movements: i64,
+    /// Sessions of the usage rows (history, no stock booked).
+    pub range_sessions: i64,
+    pub session_lines: i64,
+    pub places: i64,
+    pub facilities: i64,
 }
 
 /// One sheet of a batch.
@@ -99,6 +107,7 @@ pub async fn context(conn: &mut PgConnection, scope: InventoryId) -> Result<Cont
     categories(conn, scope, &mut context).await?;
     other_lists(conn, scope, &mut context).await?;
     ammo_context(conn, scope, &mut context).await?;
+    weapons(conn, scope, &mut context).await?;
     context.today = Some(OffsetDateTime::now_utc().date());
     imported_before(conn, scope, &mut context).await?;
     Ok(context)
@@ -118,6 +127,9 @@ async fn categories(
         };
         match (category.scope, category.kind) {
             (CategoryScope::Item, Some(kind)) => {
+                if kind == ItemKind::Shooting {
+                    context.weapon_categories.push(entry.clone());
+                }
                 context.by_id.insert(
                     (ImportList::Category, entry.id),
                     (entry.clone(), None, Some(kind)),
@@ -224,6 +236,73 @@ async fn other_lists(
             .push((entry.name.clone(), entry.id));
         context.calibres.insert(name_key(&entry.name), entry);
     }
+    for place in db::lists::places(&mut *conn, scope, None).await? {
+        let entry = ListEntry {
+            id: place.id,
+            name: place.name,
+        };
+        context
+            .by_id
+            .insert((ImportList::Place, entry.id), (entry.clone(), None, None));
+        context.places.insert(name_key(&entry.name), entry);
+    }
+    for facility in db::lists::facilities(&mut *conn, scope, None).await? {
+        let entry = ListEntry {
+            id: facility.id,
+            name: facility.name,
+        };
+        context.by_id.insert(
+            (ImportList::Facility, entry.id),
+            (entry.clone(), Some(facility.place_id), None),
+        );
+        context
+            .facilities
+            .insert((facility.place_id, name_key(&entry.name)), entry);
+    }
+    Ok(())
+}
+
+/// The weapons usage rows are matched with: items of kind `shooting` not in the trash
+/// (disposed ones included: an old session names a weapon sold since).
+async fn weapons(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    context: &mut Context,
+) -> Result<(), ApiError> {
+    let rows = sqlx::query!(
+        r#"SELECT i.id, m.name AS "maker?", i.model, i.label, i.serial_bidx
+           FROM items i
+           JOIN categories c ON c.id = i.category_id
+           LEFT JOIN manufacturers m ON m.id = i.manufacturer_id
+           WHERE i.inventory_id = $1 AND i.deleted_at IS NULL AND c.kind = 'shooting'
+           ORDER BY i.created_at, i.id"#,
+        scope.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for row in rows {
+        let mut name = String::new();
+        if let Some(maker) = &row.maker {
+            name.push_str(maker);
+            name.push(' ');
+        }
+        name.push_str(&row.model);
+        if let Some(label) = &row.label {
+            name.push_str(" (");
+            name.push_str(label);
+            name.push(')');
+        }
+        context.weapons.push(crate::import::sessions::KnownWeapon {
+            id: row.id,
+            name,
+            manufacturer_key: row.maker.as_deref().map(name_key),
+            model_key: name_key(&row.model),
+            serial_index: row
+                .serial_bidx
+                .and_then(|index| <[u8; 32]>::try_from(index.as_slice()).ok()),
+            label: row.label.map(|label| label.to_lowercase()),
+        });
+    }
     Ok(())
 }
 
@@ -303,6 +382,7 @@ async fn imported_before(
         let kind = match row.sheet_kind.as_str() {
             "items" => SheetKind::Items,
             "ammo" => SheetKind::Ammo,
+            "sessions" => SheetKind::Sessions,
             _ => continue,
         };
         let Ok(print) = <[u8; 32]>::try_from(row.fingerprint.as_slice()) else {
@@ -447,6 +527,42 @@ pub async fn create_entries(
                 .fetch_one(&mut *conn)
                 .await?
             }
+            ImportList::Place => {
+                sqlx::query_scalar!(
+                    "INSERT INTO places (inventory_id, name, name_key, import_batch_id)
+                     VALUES ($1, $2, $3, $4) RETURNING id",
+                    scope.get(),
+                    name,
+                    key,
+                    batch,
+                )
+                .fetch_one(&mut *conn)
+                .await?
+            }
+            ImportList::Facility => {
+                let parent = value.parent.clone().unwrap_or_default();
+                let place = match plan.resolved.get(&(ImportList::Place, None, parent)) {
+                    Some(Resolved::Existing(id)) => *id,
+                    Some(Resolved::New(n)) => *ids
+                        .get(*n)
+                        .ok_or_else(|| ApiError::Internal("a facility before its place".into()))?,
+                    None => {
+                        return Err(ApiError::Internal("a facility without its place".into()));
+                    }
+                };
+                sqlx::query_scalar!(
+                    "INSERT INTO facilities (inventory_id, place_id, name, name_key,
+                                             import_batch_id)
+                     VALUES ($1, $2, $3, $4, $5) RETURNING id",
+                    scope.get(),
+                    place,
+                    name,
+                    key,
+                    batch,
+                )
+                .fetch_one(&mut *conn)
+                .await?
+            }
         };
         ids.push(id);
     }
@@ -537,6 +653,14 @@ pub async fn created(
                AS "vendors!",
              (SELECT count(*) FROM calibres WHERE inventory_id = $1 AND import_batch_id = $2)
                AS "calibres!",
+             (SELECT count(*) FROM range_sessions WHERE inventory_id = $1
+                AND import_batch_id = $2) AS "range_sessions!",
+             (SELECT count(*) FROM session_lines l JOIN range_sessions s ON s.id = l.session_id
+                WHERE s.inventory_id = $1 AND s.import_batch_id = $2) AS "session_lines!",
+             (SELECT count(*) FROM places WHERE inventory_id = $1 AND import_batch_id = $2)
+               AS "places!",
+             (SELECT count(*) FROM facilities WHERE inventory_id = $1 AND import_batch_id = $2)
+               AS "facilities!",
              (SELECT count(*) FROM items WHERE inventory_id = $1 AND import_batch_id = $2
                 AND version <> 1)
              + (SELECT count(*) FROM categories WHERE inventory_id = $1 AND import_batch_id = $2
@@ -558,6 +682,12 @@ pub async fn created(
              + (SELECT count(*) FROM ammo_movements m JOIN ammo_boxes b ON b.id = m.box_id
                 WHERE b.inventory_id = $1 AND b.import_batch_id = $2
                   AND m.import_batch_id IS DISTINCT FROM $2)
+             + (SELECT count(*) FROM range_sessions WHERE inventory_id = $1
+                AND import_batch_id = $2 AND (version <> 1 OR deleted_at IS NOT NULL))
+             + (SELECT count(*) FROM places WHERE inventory_id = $1 AND import_batch_id = $2
+                AND version <> 1)
+             + (SELECT count(*) FROM facilities WHERE inventory_id = $1
+                AND import_batch_id = $2 AND version <> 1)
                AS "changed!""#,
         scope.get(),
         batch,
@@ -577,6 +707,10 @@ pub async fn created(
             purchases: row.purchases,
             ammo_boxes: row.ammo_boxes,
             ammo_movements: row.ammo_movements,
+            range_sessions: row.range_sessions,
+            session_lines: row.session_lines,
+            places: row.places,
+            facilities: row.facilities,
         },
         row.changed,
     ))
@@ -685,8 +819,17 @@ pub async fn undo(
         }
         _ => ApiError::from(error),
     };
-    // The boxes' movements first (each recomputes its box), then the boxes, their purchases
-    // and products (with the numbers of those products).
+    // The sessions first (their lines go with them: they name items, products, calibres,
+    // places of the batch), then the boxes' movements (each recomputes its box), the boxes,
+    // their purchases and products (with the numbers of those products).
+    sqlx::query!(
+        "DELETE FROM range_sessions WHERE inventory_id = $1 AND import_batch_id = $2",
+        scope.get(),
+        batch,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(in_use)?;
     sqlx::query!(
         "DELETE FROM ammo_movements WHERE inventory_id = $1 AND import_batch_id = $2",
         scope.get(),
@@ -776,6 +919,22 @@ pub async fn undo(
     .await
     .map_err(in_use)?;
     sqlx::query!(
+        "DELETE FROM facilities WHERE inventory_id = $1 AND import_batch_id = $2",
+        scope.get(),
+        batch,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(in_use)?;
+    sqlx::query!(
+        "DELETE FROM places WHERE inventory_id = $1 AND import_batch_id = $2",
+        scope.get(),
+        batch,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(in_use)?;
+    sqlx::query!(
         "DELETE FROM import_rows WHERE inventory_id = $1 AND batch_id = $2",
         scope.get(),
         batch,
@@ -815,6 +974,40 @@ impl crate::import::items::Ids for EntryIds<'_> {
 
     fn moved_to(&self, subcategory: &crate::import::plan::ListRef) -> Option<Uuid> {
         self.plan.moved_to(subcategory)
+    }
+}
+
+/// The IDs of a commit: the list entries, the items of the item rows (by their row) and the
+/// products of the boxes, for the usage rows.
+pub struct WrittenIds<'a> {
+    pub entries: EntryIds<'a>,
+    pub items: HashMap<crate::import::ammo::RowRef, Uuid>,
+    pub products: Vec<Uuid>,
+}
+
+impl crate::import::items::Ids for WrittenIds<'_> {
+    fn id(&self, value: &crate::import::plan::ListRef) -> Result<Uuid, ApiError> {
+        self.entries.id(value)
+    }
+
+    fn moved_to(&self, subcategory: &crate::import::plan::ListRef) -> Option<Uuid> {
+        self.entries.moved_to(subcategory)
+    }
+}
+
+impl crate::import::sessions::Written for WrittenIds<'_> {
+    fn item(&self, at: crate::import::ammo::RowRef) -> Result<Uuid, ApiError> {
+        self.items
+            .get(&at)
+            .copied()
+            .ok_or_else(|| ApiError::Internal("a weapon of the import not written".into()))
+    }
+
+    fn product(&self, n: usize) -> Result<Uuid, ApiError> {
+        self.products
+            .get(n)
+            .copied()
+            .ok_or_else(|| ApiError::Internal("a product of the import not written".into()))
     }
 }
 

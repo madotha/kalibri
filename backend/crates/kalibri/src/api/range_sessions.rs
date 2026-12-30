@@ -368,6 +368,7 @@ async fn write_lines(
     fields: &Fields,
     resolved: &Resolved,
     existing: &[Existing],
+    history: bool,
 ) -> Result<Vec<Uuid>, ApiError> {
     let scope_id = scope.get();
     sqlx::query!(
@@ -381,7 +382,8 @@ async fn write_lines(
     let mut kept = Vec::new();
     for (index, (line, consumed)) in fields.lines.iter().zip(&resolved.consumed).enumerate() {
         let sort = i32::try_from(index).map_err(ApiError::internal)?;
-        let books_stock = line.ammo_type_id.is_some();
+        // A session of the past (imported) never books stock, also when edited.
+        let books_stock = line.ammo_type_id.is_some() && !history;
         let id = if let Some(id) = line.id {
             sqlx::query!(
                 "UPDATE session_lines SET sort = $3, item_id = $4, foreign_weapon = $5,
@@ -495,7 +497,8 @@ const BODY_ERRORS: &str = "`lines`: `required`, `too_long` (more than 200); `lin
     `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; \
     `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), \
     `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); \
-    `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` \
+    `lines[i].boxes`: `invalid` (a box twice, of another product, without a product, or in a \
+    session of the past), `sum` \
     (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or \
     twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`";
 
@@ -578,7 +581,7 @@ pub async fn create(
     )
     .fetch_one(&mut *tx)
     .await?;
-    write_lines(&mut tx, scope, id, &fields, &resolved, &[]).await?;
+    write_lines(&mut tx, scope, id, &fields, &resolved, &[], false).await?;
     db::range_sessions::rebook(&mut tx, scope, id, fields.date, &[]).await?;
     let session = reload(&mut tx, scope, id, Some(false)).await?;
     tx.commit().await?;
@@ -663,7 +666,21 @@ pub async fn update(
     )
     .execute(&mut *tx)
     .await?;
-    let gone = write_lines(&mut tx, scope, id, &fields, &resolved, &existing).await?;
+    if current.history
+        && let Some(index) = fields.lines.iter().position(|l| l.boxes.is_some())
+    {
+        return Err(ApiError::field(&format!("lines[{index}].boxes"), "invalid"));
+    }
+    let gone = write_lines(
+        &mut tx,
+        scope,
+        id,
+        &fields,
+        &resolved,
+        &existing,
+        current.history,
+    )
+    .await?;
     db::range_sessions::rebook(&mut tx, scope, id, fields.date, &gone).await?;
     delete_lines(&mut tx, scope, &gone).await?;
     let session = reload(&mut tx, scope, id, Some(false)).await?;

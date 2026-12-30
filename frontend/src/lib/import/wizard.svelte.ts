@@ -9,13 +9,18 @@ import { resolve } from '$app/paths';
 import {
 	api,
 	failureOf,
+	type AmmoPreview,
+	type AmmoType,
+	type Item,
 	redirectFor,
 	type Failure,
 	type ImportBatch,
 	type ImportPreview,
 	type ListValue,
 	type Lists,
-	type UploadInfo
+	type UploadInfo,
+	type WeaponChoice,
+	type WeaponPreview
 } from '#lib/api/client.ts';
 import { dropDraft, readDraft, writeDraft } from '#lib/draft.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -25,18 +30,22 @@ import {
 	buildPlan,
 	collectDefaults,
 	collectDuplicates,
+	collectMatching,
 	decide,
+	noMatching,
 	restoredMapping,
 	storedMapping,
 	withListChoice,
 	type BoxChoices,
 	type DuplicateGroup,
 	type ListChoices,
+	type Matching,
 	type RowDecision,
 	type SheetState
 } from './plan.ts';
 
-export type Step = 'file' | 'sheets' | 'columns' | 'lists' | 'products' | 'preview' | 'result';
+export type Step =
+	'file' | 'sheets' | 'columns' | 'lists' | 'products' | 'matching' | 'preview' | 'result';
 
 const DRAFT = 'import';
 /** The largest file the server takes (10 MiB); a larger one is not even sent. */
@@ -58,6 +67,16 @@ export class Wizard {
 	sheets = $state<SheetState[]>([]);
 	choices = $state.raw<ListChoices>({});
 	boxes = $state.raw<BoxChoices>({});
+	/** The choices for the weapons and ammunition of usage rows. */
+	matching = $state.raw<Matching>(noMatching());
+	/** The first proposal per weapon and ammunition, kept once chosen for. */
+	proposed = $state.raw<{
+		weapons: Record<string, WeaponPreview>;
+		ammo: Record<string, AmmoPreview>;
+	}>({ weapons: {}, ammo: {} });
+	/** The weapons and products of the inventory to map to (loaded for usage rows). */
+	weapons = $state.raw<Item[]>([]);
+	products = $state.raw<AmmoType[]>([]);
 	preview = $state.raw<ImportPreview | null>(null);
 	defaults = $state.raw<Record<string, ListValue>>({});
 	groups = $state.raw<DuplicateGroup[]>([]);
@@ -120,7 +139,7 @@ export class Wizard {
 		const info = this.info;
 		if (!info) return false;
 		const sequence = ++this.#sequence;
-		const plan = buildPlan(this.sheets, this.choices, this.boxes);
+		const plan = buildPlan(this.sheets, this.choices, this.boxes, this.matching);
 		this.busy = true;
 		this.stale = true;
 		this.message = '';
@@ -130,6 +149,7 @@ export class Wizard {
 			this.preview = preview;
 			this.defaults = collectDefaults(this.defaults, preview, this.choices);
 			this.groups = collectDuplicates(this.groups, preview);
+			this.proposed = collectMatching(this.proposed, preview, this.matching);
 			this.stale = false;
 			return true;
 		} catch (caught) {
@@ -147,6 +167,38 @@ export class Wizard {
 		} catch (caught) {
 			await this.#failed(failureOf(caught));
 		}
+	}
+
+	/** The weapons and products of the inventory, to map usage rows to. */
+	async loadInventory() {
+		try {
+			const [weapons, products] = await Promise.all([
+				api.items({ kind: 'shooting', status: 'all' }),
+				api.ammoTypes()
+			]);
+			this.weapons = weapons.items;
+			this.products = products;
+		} catch (caught) {
+			await this.#failed(failureOf(caught));
+		}
+	}
+
+	/** What becomes of a weapon of usage rows; null: as proposed. */
+	chooseWeapon(key: string, choice: Omit<WeaponChoice, 'key'> | null) {
+		const weapons = { ...this.matching.weapons };
+		if (choice) weapons[key] = { key, ...choice };
+		else delete weapons[key];
+		this.matching = { ...this.matching, weapons };
+		void this.refresh();
+	}
+
+	/** The product an ammunition of usage rows names: an ID, `foreign` (kept as text) or null (as proposed). */
+	chooseAmmo(key: string, product: string | 'foreign' | null) {
+		const ammo = { ...this.matching.ammo };
+		if (product === null) delete ammo[key];
+		else ammo[key] = { key, ammo_type_id: product === 'foreign' ? null : product };
+		this.matching = { ...this.matching, ammo };
+		void this.refresh();
 	}
 
 	choose(value: ListValue, patch: Parameters<typeof withListChoice>[2], replace = false) {
@@ -191,7 +243,7 @@ export class Wizard {
 		if (!info || this.busy || this.stale) return;
 		this.busy = true;
 		this.message = '';
-		const plan = buildPlan(this.sheets, this.choices, this.boxes);
+		const plan = buildPlan(this.sheets, this.choices, this.boxes, this.matching);
 		try {
 			const batch = await withStepUp(() => api.commitImport(info.id, plan));
 			dropDraft(this.#user, DRAFT);
@@ -232,6 +284,8 @@ export class Wizard {
 		this.sheets = [];
 		this.choices = {};
 		this.boxes = {};
+		this.matching = noMatching();
+		this.proposed = { weapons: {}, ammo: {} };
 		this.preview = null;
 		this.defaults = {};
 		this.groups = [];

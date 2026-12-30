@@ -16,7 +16,9 @@
 		'subcategory',
 		'manufacturer',
 		'calibre',
-		'vendor'
+		'vendor',
+		'place',
+		'facility'
 	];
 	const ITEM_KINDS: ItemKind[] = ['shooting', 'blade', 'tool', 'accessory', 'other'];
 	const VENDOR_KINDS: VendorKind[] = ['shop', 'club', 'person', 'other'];
@@ -69,6 +71,17 @@
 				return lists.vendors;
 			case 'calibre':
 				return lists.calibres;
+			case 'place':
+				return lists.places;
+			case 'facility': {
+				// The facilities of the place the value belongs to; none for a place to create.
+				const place = wizard.preview?.lists.find(
+					(v) => v.list === 'place' && v.key === value.parent_key
+				);
+				const chosen = place && wizard.choices[listKey(place)]?.use_id;
+				const id = chosen || (place?.action === 'create' ? undefined : place?.existing?.id);
+				return id ? lists.facilities.filter((f) => f.place_id === id) : [];
+			}
 		}
 	}
 

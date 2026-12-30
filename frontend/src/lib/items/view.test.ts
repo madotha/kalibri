@@ -40,6 +40,7 @@ function item(over: Partial<Item>): Item {
 		history_unknown: false,
 		round_count: 0,
 		rounds_approximate: false,
+		to_complete: false,
 		status: 'active',
 		version: 1,
 		created_at: '2026-12-29T10:00:00Z',

@@ -43,7 +43,7 @@
 				</p>
 				<ChoiceGroup
 					label={m.imp_sheet_kind({ name: state.name })}
-					options={(['items', 'ammo', 'skip'] as const).map((value) => ({
+					options={(['items', 'ammo', 'sessions', 'skip'] as const).map((value) => ({
 						value,
 						label: kindLabel(value)
 					}))}

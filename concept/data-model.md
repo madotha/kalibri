@@ -95,6 +95,7 @@ One table for weapons, blades, tools and accessories (R-01, R-16 to R-20, R-52).
 | `history_unknown` | boolean, default false | "Vorgeschichte unbekannt": the count is shown as "N Schuss seit Erfassung (Vorgeschichte unbekannt)" |
 | `prep_rate_rappen` | bigint, optional | Default amount for "Material bereitstellen / Reinigung" when the weapon is used at an event (R-53) |
 | `status` | `active`, `disposed`, default `active` | |
+| `to_complete` | boolean, default false | "Zu ergänzen": made by an import from a usage row (M2.7); cleared by the first save of the item; an open task |
 | `disposal_kind`, `disposal_date`, `disposal_price_rappen`, `disposal_buyer_enc`, `disposal_note_enc` | | Kinds: `sold`, `given`, `returned` (a borrowed item goes back), `handed_in`, `destroyed`, `lost`, `stolen`. Set together with `status = disposed` (R-41) |
 
 There is no storage-place field and no document or permit field (decided, see the decision log).
@@ -314,12 +315,21 @@ through the same rules: each box is inserted with its number, so the trigger of 
 `next_box_no`; the `opening` movement is booked through `db::ammo::book` with the batch's ID. The four tables and
 `calibre_aliases` have `import_batch_id`; `import_rows.sheet_kind` takes `ammo`.
 
+### 4.8 Built in M2.7
+
+The import of usage rows writes `range_sessions` (with `history = true`) and their `session_lines` (with
+`books_stock = false`, no movement, no box), the items of weapons the user creates (`to_complete = true`), and the
+`places` and `facilities` of new Ort and Anlage values. `range_sessions`, `places` and `facilities` have
+`import_batch_id`; `import_rows.sheet_kind` takes `sessions`.
+
 ## 5. Sessions
 
 ### 5.1 `range_sessions` (Schiessen)
 
 `date`, `place_id`, `facility_id` (both optional), `note`, `event_id` (optional, section 6), `client_id` (UUID made
 in the browser with the draft; makes saving idempotent, so a repeated or double "save" creates one session).
+`history` (boolean, default false; M2.7): a session of the past from an import, whose lines never book stock, also
+after an edit (no boxes can be chosen for them); `import_batch_id` names its batch.
 
 No time, no duration, no kind of shooting, no results.
 

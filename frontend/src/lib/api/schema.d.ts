@@ -766,6 +766,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/export/range-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /export/range-sessions`: the shooting sessions (not those in the trash) as CSV or
+         *     XLSX, one row per line with the columns of the old usage sheet and the boxes used; the
+         *     import reads the file back. With `sensitive`, also the serial numbers of the weapons.
+         */
+        post: operations["export_range_sessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -2061,6 +2082,8 @@ export interface components {
             totp_enabled: boolean;
             username: string;
         };
+        /** @enum {string} */
+        AmmoAction: "use_existing" | "foreign";
         /** @description A box as lists and details show it. */
         AmmoBox: {
             /** Format: uuid */
@@ -2126,6 +2149,15 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description A choice for one ammunition of the preview (`ammo[].key`). */
+        AmmoChoice: {
+            /**
+             * Format: uuid
+             * @description A product of the inventory. Left out (`null`): foreign ammunition, kept as text.
+             */
+            ammo_type_id?: string | null;
+            key: string;
+        };
         /** @description The ammunition of the inventory. */
         AmmoOverview: {
             /**
@@ -2145,6 +2177,23 @@ export interface components {
              * @description The value of the rounds left, of the boxes with a price.
              */
             value_rappen: number;
+        };
+        /** @description What the preview shows of an ammunition. */
+        AmmoPreview: {
+            /** @description `use_existing`: the lines name the product; `foreign`: the text. */
+            action: components["schemas"]["AmmoAction"];
+            brand?: string | null;
+            calibre?: string | null;
+            description: string;
+            /** @description For `foreign`: the text the lines keep. */
+            foreign_ammo?: string | null;
+            /** @description Whether a product was found. */
+            found: boolean;
+            /** @description For `ammo[].key` of the plan. */
+            key: string;
+            product?: components["schemas"]["WeaponItem"] | null;
+            /** Format: int32 */
+            rows: number;
         };
         AmmoStock: {
             /** @description Calibres with stock or with a threshold, in the order of the list of calibres. */
@@ -2510,6 +2559,11 @@ export interface components {
              * Format: int64
              * @default 0
              */
+            facilities: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
             items: number;
             /**
              * Format: int64
@@ -2520,7 +2574,23 @@ export interface components {
              * Format: int64
              * @default 0
              */
+            places: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
             purchases: number;
+            /**
+             * Format: int64
+             * @description Sessions of the usage rows (history, no stock booked).
+             * @default 0
+             */
+            range_sessions: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            session_lines: number;
             /**
              * Format: int64
              * @default 0
@@ -2760,6 +2830,8 @@ export interface components {
             status: components["schemas"]["ItemStatus"];
             /** Format: uuid */
             subcategory_id?: string | null;
+            /** @description Created by an import from a usage row ("zu ergänzen") and not saved since. */
+            to_complete: boolean;
             /** Format: date-time */
             updated_at: string;
             /** Format: uuid */
@@ -2831,6 +2903,8 @@ export interface components {
             deleted_at?: string | null;
             /** Format: uuid */
             facility_id?: string | null;
+            /** @description A session of the past (imported): its lines book no stock. */
+            history: boolean;
             /** Format: uuid */
             id: string;
             note?: string | null;
@@ -2896,10 +2970,12 @@ export interface components {
          * @description A field a column can be mapped to. A column mapped to nothing is skipped. The same field
          *     means the same thing in every kind: for a box, `manufacturer` is its brand (Marke),
          *     `description` its product (Beschreibung), `paid_price` the price of the box (Preis Total)
-         *     and `remark` goes into its note.
+         *     and `remark` goes into its note. For a usage row, `manufacturer`, `model`, `serial_number`
+         *     and `label` name the weapon, `ammo_brand`, `calibre` and `description` the ammunition, and
+         *     `remark` goes into the line's note.
          * @enum {string}
          */
-        Field: "category" | "subcategory" | "manufacturer" | "model" | "calibre" | "serial_number" | "description" | "remark" | "label" | "quantity" | "list_price" | "paid_price" | "purchase_date" | "vendor" | "url" | "article_no" | "box_no" | "rounds" | "rounds_used" | "rounds_remaining" | "price_per_round" | "lot_no";
+        Field: "category" | "subcategory" | "manufacturer" | "model" | "calibre" | "serial_number" | "description" | "remark" | "label" | "quantity" | "list_price" | "paid_price" | "purchase_date" | "vendor" | "url" | "article_no" | "box_no" | "rounds" | "rounds_used" | "rounds_remaining" | "price_per_round" | "lot_no" | "date" | "ammo_brand" | "shots" | "defective" | "defect_cause" | "approximate" | "place" | "facility" | "session_note";
         /** @description A rejected field in a validation error. */
         FieldError: {
             code: string;
@@ -2933,7 +3009,7 @@ export interface components {
          * @description A list an import resolves values in.
          * @enum {string}
          */
-        ImportList: "category" | "subcategory" | "manufacturer" | "vendor" | "calibre" | "ammo_category";
+        ImportList: "category" | "subcategory" | "manufacturer" | "vendor" | "calibre" | "ammo_category" | "place" | "facility";
         /** @description The instance settings (admins only). */
         InstanceSettings: {
             /** @description Language for people who have not picked one (`de` or `en`). */
@@ -3083,6 +3159,11 @@ export interface components {
             status: components["schemas"]["ItemStatus"];
             /** Format: uuid */
             subcategory_id?: string | null;
+            /**
+             * @description "Zu ergänzen": created by an import from a usage row with only what that row says;
+             *     cleared when the item is saved.
+             */
+            to_complete: boolean;
             /** Format: date-time */
             updated_at: string;
             /** Format: uuid */
@@ -3431,7 +3512,10 @@ export interface components {
             /** @description The value's `key` from the preview. */
             key: string;
             list: components["schemas"]["ImportList"];
-            /** @description For a subcategory: the `parent_key` from the preview (its category). */
+            /**
+             * @description For a subcategory: the `parent_key` from the preview (its category); for a facility its
+             *     place.
+             */
             parent_key?: string | null;
             /**
              * @description `false`: decline the proposal of the preview (`alias` or `move`); the value is created
@@ -3441,7 +3525,8 @@ export interface components {
             /**
              * Format: uuid
              * @description Use this entry of the list instead (of this inventory; for a subcategory one of its
-             *     category). Left out: the entry with the same key, else a new one.
+             *     category, for a facility one of its place). Left out: the entry with the same key, else
+             *     a new one.
              */
             use_id?: string | null;
             vendor_kind?: components["schemas"]["VendorKind"] | null;
@@ -3711,6 +3796,11 @@ export interface components {
         /** @description The choices of the wizard, the same for the preview and the commit. */
         PlanRequest: {
             /**
+             * @description Choices for the ammunition of usage rows (`ammo[].key` of the preview); without one the
+             *     product found is used, else the text is kept.
+             */
+            ammo?: components["schemas"]["AmmoChoice"][];
+            /**
              * @description Choices for single boxes of an ammunition sheet: how a number that is a duplicate within
              *     its product is resolved, or another product for the box.
              */
@@ -3719,16 +3809,30 @@ export interface components {
             lists?: components["schemas"]["ListChoice"][];
             /** @description The sheets to import; the others are skipped. */
             sheets: components["schemas"]["SheetRequest"][];
+            /**
+             * @description Choices for the weapons of usage rows (`weapons[].key` of the preview); a weapon without
+             *     one is the one found, else foreign.
+             */
+            weapons?: components["schemas"]["WeaponChoice"][];
         };
         /** @description What a commit would do; nothing is written for it. */
         Preview: {
+            /** @description The ammunition of the usage rows to import, with the product each names. */
+            ammo: components["schemas"]["AmmoPreview"][];
             counts: components["schemas"]["RowCounts"];
             lists: components["schemas"]["ListValue"][];
             /** @description The products of the boxes to import, with their numbers. */
             products: components["schemas"]["ProductPreview"][];
             /** @description Whether the commit would run: no row to import has an error, and there is one to import. */
             ready: boolean;
+            /**
+             * Format: int32
+             * @description Sessions the commit creates from the usage rows.
+             */
+            sessions: number;
             sheets: components["schemas"]["SheetPreview"][];
+            /** @description The weapons of the usage rows to import, with what becomes of each. */
+            weapons: components["schemas"]["WeaponPreview"][];
         };
         /**
          * @description The shape of every error answer, for the `OpenAPI` document. The answers
@@ -3902,6 +4006,11 @@ export interface components {
             deleted_at?: string | null;
             /** Format: uuid */
             facility_id?: string | null;
+            /**
+             * @description A session of the past, imported from the usage sheet: its lines book no stock (no
+             *     boxes may be chosen), also when it is edited.
+             */
+            history: boolean;
             /** Format: uuid */
             id: string;
             lines: components["schemas"]["SessionLine"][];
@@ -4033,7 +4142,9 @@ export interface components {
              *     `twice_in_file`, `not_for_kind` (a calibre for an Art that has none); for boxes
              *     `duplicate_number` (two boxes of one product carry the number), `number_given` (the
              *     product gave it before), `more_than_box` (Verschleiss or Noch verfügbar above Stück),
-             *     `mismatch` (Stück is not Verschleiss plus Noch verfügbar). Warnings: `future_date`,
+             *     `mismatch` (Stück is not Verschleiss plus Noch verfügbar); for usage rows
+             *     `weapon_ambiguous` (more than one weapon of the inventory fits: choose one). Warnings:
+             *     `future_date`,
              *     `serial_twice` (another row of the file has the serial number), `serial_exists` (an
              *     item of the inventory has it).
              */
@@ -4185,6 +4296,11 @@ export interface components {
             deleted_at?: string | null;
             /** Format: uuid */
             facility_id?: string | null;
+            /**
+             * @description A session of the past, imported from the usage sheet: its lines book no stock, also
+             *     when it is edited.
+             */
+            history: boolean;
             /** Format: uuid */
             id: string;
             /** @description The weapons of the inventory that the lines name, each once. */
@@ -4211,6 +4327,12 @@ export interface components {
             updated_at: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @description The shooting sessions as a table. */
+        SessionsExport: {
+            format: components["schemas"]["TableFormat"];
+            /** @description With the serial numbers of the weapons. `false` if left out. */
+            sensitive?: boolean;
         };
         SetAdmin: {
             is_admin: boolean;
@@ -4247,11 +4369,11 @@ export interface components {
             sheet: number;
         };
         /**
-         * @description What a sheet holds: items (M1.11) and ammunition boxes (M1.12). The other sheets of the old
-         *     file (Schiessdaten: M2.7, Abrechnung: never) are recognised by name and skipped.
+         * @description What a sheet holds: items (M1.11), ammunition boxes (M1.12) and usage rows (M2.7). The
+         *     settlement sheet of the old file (Abrechnung) is recognised by name and skipped.
          * @enum {string}
          */
-        SheetKind: "items" | "ammo";
+        SheetKind: "items" | "ammo" | "sessions";
         SheetPreview: {
             counts: components["schemas"]["RowCounts"];
             kind: components["schemas"]["SheetKind"];
@@ -4395,6 +4517,11 @@ export interface components {
              *     recover-data-key`.
              */
             data_key_available: boolean;
+            /**
+             * Format: int64
+             * @description "Zu ergänzen": weapons an import created from usage rows, not saved since (M2.7).
+             */
+            items_to_complete: number;
             /**
              * Format: int64
              * @description Calibres with fewer rounds than their threshold.
@@ -4642,6 +4769,62 @@ export interface components {
         };
         /** @enum {string} */
         VendorKind: "shop" | "club" | "person" | "other";
+        /**
+         * @description What the user chose for a weapon of the preview.
+         * @enum {string}
+         */
+        WeaponAction: "map" | "create" | "create_borrowed" | "foreign";
+        /** @description A choice for one weapon of the preview (`weapons[].key`). */
+        WeaponChoice: {
+            action: components["schemas"]["WeaponAction"];
+            /**
+             * Format: uuid
+             * @description For `create` and `create_borrowed`: a category of kind `shooting`. Left out: the first
+             *     one ("Schusswaffe").
+             */
+            category_id?: string | null;
+            /**
+             * Format: uuid
+             * @description For `map`: a weapon of the inventory (kind `shooting`, not in the trash). Left out: the
+             *     one found.
+             */
+            item_id?: string | null;
+            key: string;
+        };
+        /** @description A weapon a line uses. */
+        WeaponItem: {
+            /** Format: uuid */
+            id?: string | null;
+            name: string;
+        };
+        /** @description What the preview shows of a weapon. */
+        WeaponPreview: {
+            action?: components["schemas"]["WeaponAction"] | null;
+            calibre?: string | null;
+            /** @description For `ambiguous`: the weapons of the inventory it may be. */
+            candidates: components["schemas"]["ListEntry"][];
+            /** @description For `foreign`: the text the lines keep. */
+            foreign_weapon?: string | null;
+            /** @description Whether the rows name a serial number (never the number). */
+            has_serial: boolean;
+            item?: components["schemas"]["WeaponItem"] | null;
+            /** @description For `weapons[].key` of the plan. */
+            key: string;
+            label?: string | null;
+            manufacturer?: string | null;
+            model?: string | null;
+            /**
+             * Format: int32
+             * @description Rows to import that name it.
+             */
+            rows: number;
+            /** @description `found` (one weapon), `ambiguous` (several), `not_found`. */
+            status: components["schemas"]["WeaponStatus"];
+            /** @description "Hersteller Modell (Kürzel)" as written in its first row. */
+            title: string;
+        };
+        /** @enum {string} */
+        WeaponStatus: "found" | "ambiguous" | "not_found";
     };
     responses: never;
     parameters: never;
@@ -6786,6 +6969,67 @@ export interface operations {
             };
         };
     };
+    export_range_sessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionsExport"];
+            };
+        };
+        responses: {
+            /** @description The file (`Content-Disposition: attachment`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `data_key_unavailable`: the serial numbers cannot be opened */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `body`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -7135,7 +7379,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list */
+            /** @description `not_found`: no such upload of this session, or a `use_id` that is not an entry of this inventory's list, or a `weapons[n].item_id`, `weapons[n].category_id` or `ammo[n].ammo_type_id` not of this inventory */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7153,7 +7397,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid` */
+            /** @description `sheets`: `required`; `sheets[n].sheet`: `invalid`, `twice`; `sheets[n].header_row`: `invalid`; `sheets[n].columns`: `invalid` (no such column, or a field not of the kind), `twice`, `required` (a required field without a column); `lists`: `invalid` (a subcategory of another category); `boxes[n]`: `invalid` (not a row below the header of a sheet of kind `ammo` in this plan), `twice`; `boxes[n].description`: `required`, `too_long`, `invalid`; `weapons`: `no_weapon_category` (a weapon to create, and the inventory has no category of kind `shooting`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9981,7 +10225,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid` */
+            /** @description `lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, without a product, or in a session of the past), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;

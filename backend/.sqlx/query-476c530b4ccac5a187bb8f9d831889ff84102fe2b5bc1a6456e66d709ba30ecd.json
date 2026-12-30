@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM range_sessions WHERE inventory_id = $1 AND import_batch_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "476c530b4ccac5a187bb8f9d831889ff84102fe2b5bc1a6456e66d709ba30ecd"
+}

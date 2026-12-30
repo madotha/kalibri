@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, date, place_id, facility_id, note, client_id, deleted_at, version,\n                created_at, updated_at\n         FROM range_sessions\n         WHERE id = $1 AND inventory_id = $2\n           AND CASE WHEN $3::bool IS NULL THEN true\n                    WHEN $3 THEN deleted_at > now() - interval '30 days'\n                    ELSE deleted_at IS NULL END",
+  "query": "SELECT id, date, place_id, facility_id, note, client_id, history, deleted_at, version,\n                created_at, updated_at\n         FROM range_sessions\n         WHERE id = $1 AND inventory_id = $2\n           AND CASE WHEN $3::bool IS NULL THEN true\n                    WHEN $3 THEN deleted_at > now() - interval '30 days'\n                    ELSE deleted_at IS NULL END",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "history",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "range_sessions",
+            "name": "history"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "deleted_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "version",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -128,11 +139,12 @@
       true,
       true,
       true,
+      false,
       true,
       false,
       false,
       false
     ]
   },
-  "hash": "121594de04c27e30f4c143b0edddd75beb215dbf4316e62a479ea007eede2111"
+  "hash": "a0b82593ebcea757b9c14a2457c3e786e7a7b75c1cbd572ab366789de5a5d3e3"
 }

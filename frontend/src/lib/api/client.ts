@@ -147,6 +147,7 @@ export type TableFormat = Schemas['TableFormat'];
 export type ItemsExport = Schemas['ItemsExport'];
 export type TableExport = Schemas['TableExport'];
 export type FullExport = Schemas['FullExport'];
+export type SessionsExport = Schemas['SessionsExport'];
 /** A file the server made: kept in memory until it is handed to the browser's download, never stored. */
 export interface Download {
 	blob: Blob;
@@ -167,6 +168,12 @@ export type ProductPreview = Schemas['ProductPreview'];
 export type RowPreview = Schemas['RowPreview'];
 export type ImportProblem = Schemas['RowProblem'];
 export type ImportBatch = Schemas['Batch'];
+/** Usage rows (M2.7): what becomes of each weapon and ammunition they name. */
+export type WeaponAction = Schemas['WeaponAction'];
+export type WeaponChoice = Schemas['WeaponChoice'];
+export type WeaponPreview = Schemas['WeaponPreview'];
+export type AmmoChoice = Schemas['AmmoChoice'];
+export type AmmoPreview = Schemas['AmmoPreview'];
 /** A box number the product has given already, with the box that has it (none: deleted for good). */
 export type TakenNumber = Schemas['TakenNumber'];
 
@@ -658,6 +665,8 @@ export const api = {
 		download('/api/v1/export/ammo-boxes', body, `kalibri-ammunition.${body.format}`),
 	exportMovements: (body: TableExport) =>
 		download('/api/v1/export/movements', body, `kalibri-movements.${body.format}`),
+	exportSessions: (body: SessionsExport) =>
+		download('/api/v1/export/range-sessions', body, `kalibri-sessions.${body.format}`),
 	exportAll: (body: FullExport) => download('/api/v1/export/all', body, 'kalibri-all.json')
 };
 

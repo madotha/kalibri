@@ -399,6 +399,7 @@
 />
 
 {#if !online}<p class="warning" role="status">{m.ses_offline()}</p>{/if}
+{#if session?.history}<p class="past">{m.ses_history()}</p>{/if}
 
 <form onsubmit={submit} novalidate bind:this={form}>
 	<section class={{ head: desk.current }} aria-label={m.ses_date()}>
@@ -574,6 +575,10 @@
 	.head > :global(button) {
 		flex: none;
 		margin-top: 1.5rem;
+	}
+	.past {
+		color: var(--muted);
+		font-size: var(--text-footnote);
 	}
 	.total {
 		flex-basis: 100%;

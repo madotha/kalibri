@@ -369,6 +369,45 @@ Built in M1.13 (the pages, start page → Import; a desktop flow that also works
   the server.
 - When the upload is gone (`404`), the page says so and starts again at the file.
 
+Built in M2.7 (Schiessdaten, API and pages):
+
+- Schiessdaten ("Waffen Verbrauch", "Schiessdaten", "Verbrauch", "Sessions") is a sheet kind of its own,
+  recognised by its name or its headers (those of the old sheet and of the export: Datum, Hersteller, Modell,
+  Seriennummer, Grösse, Marke, Beschreibung, Verbrauch, Ort, Anlage, Bemerkung; also Eigenes Kürzel, Defekt,
+  Ursache, Ungefähr, Bemerkung zum Schiessen). On this sheet "Marke" is the brand of the ammunition, "Grösse" the
+  calibre and "Verbrauch" the shots. Required: Datum and Verbrauch.
+- Sessions: the rows of one date, Ort and Anlage are one session (more than 200 lines: a second one). Ort and Anlage
+  are import lists like the others (an Anlage within its Ort; without an Ort it is an error). A session from the
+  import is a session of the past (`history`): its lines never book stock, also after an edit, and the form offers
+  no boxes for it.
+- Weapons, per distinct weapon of the rows (maker, model, own label, serial number): matched by the own label, else
+  by the serial number's keyed hash, else by maker and model (a serial number narrows it down); among the weapons of
+  the inventory (not in the trash; disposed ones too) and the items the same import creates. One found: mapped.
+  Several: the rows are in error (`weapon_ambiguous`) until one is chosen. None: kept as a foreign weapon with the
+  text "Hersteller Modell (Kürzel)", never the serial number. The choice per weapon (`weapons[]` of the plan):
+  `map` (to a weapon of the inventory), `create`, `create_borrowed` (a new item of the first category of kind
+  "Schusswaffe", or the one chosen, marked "zu ergänzen" with its primary calibre, serial number and label) or
+  `foreign`. A maker is created only for a weapon that is created.
+- Ammunition, per distinct brand, calibre and description: the product of the inventory or of the same import with
+  the same three (without a calibre: brand and description; without a brand: calibre and description), when exactly
+  one fits; else foreign ammunition text ("Marke Beschreibung") with its calibre. `ammo[]` of the plan names
+  another product, or `null` to keep it foreign.
+- Counts: Verbrauch is the shots; Defekt the defective rounds with their Ursache (a cause without Defekt is an
+  error); "Ungefähr" (ja, x, ca.) or a Bemerkung that starts with "ca.", "circa", "ungefähr" or "etwa" marks the line
+  as approximate. The weapon's round count includes the imported shots (M2.5).
+- **No stock is booked**: the lines have `books_stock = false` and no movement; the boxes and their remaining
+  rounds stay as the Munition sheet says.
+- "Zu ergänzen": an item created from a usage row carries the mark until it is saved once; the start page counts
+  them as an open task.
+- Undo also deletes the batch's sessions with their lines, and the places and facilities it created; it is refused
+  when a session of the batch was edited or moved to the trash since, or when a place or facility of it is used
+  outside the batch.
+- The pages: Blätter offers "Schiessen (Verbrauch)"; the step "Waffen und Munition" (after the products, only when
+  the file has usage rows) shows each weapon with its rows, calibre and whether it has a serial number, and the
+  choice "as proposed", "Neu anlegen", "Neu anlegen als Leihwaffe", "Als Fremdwaffe behalten" or "Zuordnen: …" (the
+  candidates first; the category of a new weapon when there are several); each ammunition with "as proposed",
+  "Als Fremdmunition behalten" or a product. The preview counts the sessions.
+
 ## 7. Export (R-40)
 
 Mehr → Export, after a step-up sign-in. Every export is an audit entry.
@@ -386,7 +425,7 @@ Rules: files are made on request and streamed, never kept on the server; `no-sto
 formula is neutralised in CSV and XLSX; the option "ohne sensible Felder" leaves out serial numbers, notes, lenders
 and buyers (for an insurance list).
 
-Built in M1.10 (Inventar, Munition, Buchungen, Alles; Schiessdaten comes with sessions in M2.7, the settlement text
+Built in M1.10 (Inventar, Munition, Buchungen, Alles; Schiessdaten came with M2.7, the settlement text
 with events in M3.4):
 
 - Mehr → Export (start page → Export): the choice "Ohne sensible Felder" (chosen first) or "Mit Seriennummern,
@@ -409,6 +448,17 @@ with events in M3.4):
 - Headers, sheet names and file names in the account's language (English: "Items", "Serial number", …). The file
   names are `kalibri-inventar-2026-12-29.xlsx`, `kalibri-munition-…`, `kalibri-buchungen-…`, `kalibri-alles-….json`,
   with `-mit-sensiblen-feldern` when they hold class A.
+
+Built in M2.7 (Schiessdaten):
+
+- Schiessdaten (`POST /api/v1/export/range-sessions`, CSV or XLSX, sheet "Schiessdaten"): one row per line of the
+  sessions not in the trash, by date: Datum, Hersteller, Modell, [Seriennummer], Grösse, Marke, Beschreibung,
+  Verbrauch, Ort, Anlage, Bemerkung, Eigenes Kürzel, Defekt, Ursache, Ungefähr, Bemerkung zum Schiessen, Schachteln
+  ("#64: 30, #65: 20"). A foreign weapon is in Modell, foreign ammunition in Beschreibung with its calibre in
+  Grösse. The serial number only with the sensitive fields; file `kalibri-schiessdaten-….xlsx`.
+- The import reads the file back (same headers): the round trip gives the same table. The boxes are not read: an
+  imported session books no stock. A CSV neutralises text that starts like a formula with `'`, so such a text comes
+  back exactly only through XLSX.
 
 ## 8. First run and everyday
 

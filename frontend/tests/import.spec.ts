@@ -4,7 +4,7 @@ import { call, checkPage, expect, initialPassword, test } from './fixtures.ts';
 import { base32Decode, codeAt, nowStep } from './otp.ts';
 
 // Mehr → Import, a desktop flow that must work on a phone: the generated workbook (testdata/import, invented data,
-// with one box number twice within a product) from the upload to the undo. The rules of the import, access and
+// with one box number twice within a product and a usage sheet) from the upload to the undo. The rules of the import, access and
 // the step-up are tested on the server (tests/server/import*.rs), the wizard's choices in src/lib/import/plan.test.ts.
 // Needs a database that was just created; the first run goes through the API.
 
@@ -15,7 +15,7 @@ const fixture = (name: string) =>
 	fileURLToPath(new URL(`../../testdata/import/${name}`, import.meta.url));
 
 const stepHeading = (page: Page, name: string) =>
-	page.getByRole('heading', { level: 2, name: new RegExp(`Schritt \\d von 7: ${name}$`) });
+	page.getByRole('heading', { level: 2, name: new RegExp(`Schritt \\d von 8: ${name}$`) });
 
 const next = (page: Page) => page.getByRole('button', { name: 'Weiter', exact: true });
 
@@ -81,6 +81,18 @@ test('import: from the file to the undo, with a duplicate number to resolve', as
 		await expect(page.getByText('Alle doppelten Nummern sind gelöst.')).toBeVisible();
 		await expect(page.getByText(/bekommt die Nummer \d+/)).toBeVisible();
 		await checkPage(page);
+		await next(page).click();
+	});
+
+	await test.step('a weapon of the usage sheet becomes a borrowed weapon', async () => {
+		await expect(stepHeading(page, 'Waffen und Munition')).toBeVisible();
+		const weapon = page.getByLabel('Was wird aus «Demo Defense Leihpistole Verein»');
+		await expect(weapon).toHaveValue('');
+		await checkPage(page);
+		await weapon.selectOption({ label: 'Neu anlegen als Leihwaffe' });
+		await expect(
+			page.getByText('Wird als Leihwaffe angelegt und als «zu ergänzen» markiert.')
+		).toBeVisible();
 		await next(page).click();
 	});
 

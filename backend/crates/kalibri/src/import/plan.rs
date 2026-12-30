@@ -15,10 +15,14 @@
 //! 4. The kind's `check` adds the rules across rows and against the inventory; for boxes the
 //!    products and their numbers ([`super::ammo`]), with the user's choices per box
 //!    ([`BoxChoice`]).
-//! 5. A row with an error blocks the commit (`ready` is false) until it is fixed in the file,
+//! 5. Usage rows ([`super::sessions`]): their weapons are matched and decided before the lists
+//!    are resolved (a weapon the user creates brings its maker into the lists); their
+//!    ammunition and sessions after, with the products of the same import.
+//! 6. A row with an error blocks the commit (`ready` is false) until it is fixed in the file,
 //!    resolved by a choice or excluded. Warnings do not block.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
 
 use kalibri_crypto::FieldKeys;
 use serde::{Deserialize, Serialize};
@@ -29,7 +33,7 @@ use uuid::Uuid;
 use super::{
     Field, SheetKind,
     ammo::{self, ExistingProduct, ProductPreview, RowRef},
-    fingerprint, items, similar,
+    fingerprint, items, sessions, similar,
     store::Upload,
 };
 use crate::{
@@ -50,6 +54,14 @@ pub struct PlanRequest {
     /// its product is resolved, or another product for the box.
     #[serde(default)]
     pub boxes: Vec<BoxChoice>,
+    /// Choices for the weapons of usage rows (`weapons[].key` of the preview); a weapon without
+    /// one is the one found, else foreign.
+    #[serde(default)]
+    pub weapons: Vec<sessions::WeaponChoice>,
+    /// Choices for the ammunition of usage rows (`ammo[].key` of the preview); without one the
+    /// product found is used, else the text is kept.
+    #[serde(default)]
+    pub ammo: Vec<sessions::AmmoChoice>,
 }
 
 /// A choice for one box (one row of a sheet of kind `ammo`). A duplicate number within a
@@ -113,6 +125,10 @@ pub enum ImportList {
     Calibre,
     /// The Art of a box: a category of scope `ammo`.
     AmmoCategory,
+    /// Ort of a usage row.
+    Place,
+    /// Anlage of a usage row, within its place.
+    Facility,
 }
 
 /// What to do with one value of a list.
@@ -122,10 +138,12 @@ pub struct ListChoice {
     pub list: ImportList,
     /// The value's `key` from the preview.
     pub key: String,
-    /// For a subcategory: the `parent_key` from the preview (its category).
+    /// For a subcategory: the `parent_key` from the preview (its category); for a facility its
+    /// place.
     pub parent_key: Option<String>,
     /// Use this entry of the list instead (of this inventory; for a subcategory one of its
-    /// category). Left out: the entry with the same key, else a new one.
+    /// category, for a facility one of its place). Left out: the entry with the same key, else
+    /// a new one.
     pub use_id: Option<Uuid>,
     /// For a new category: its kind (else `shooting` when one of its rows has a calibre, else
     /// `other`).
@@ -188,7 +206,9 @@ pub struct Problem {
     /// `twice_in_file`, `not_for_kind` (a calibre for an Art that has none); for boxes
     /// `duplicate_number` (two boxes of one product carry the number), `number_given` (the
     /// product gave it before), `more_than_box` (Verschleiss or Noch verfügbar above Stück),
-    /// `mismatch` (Stück is not Verschleiss plus Noch verfügbar). Warnings: `future_date`,
+    /// `mismatch` (Stück is not Verschleiss plus Noch verfügbar); for usage rows
+    /// `weapon_ambiguous` (more than one weapon of the inventory fits: choose one). Warnings:
+    /// `future_date`,
     /// `serial_twice` (another row of the file has the serial number), `serial_exists` (an
     /// item of the inventory has it).
     #[schema(value_type = String)]
@@ -247,6 +267,14 @@ pub struct Context {
     pub calibre_spellings: Vec<(String, Uuid)>,
     /// Products by (brand, calibre, name key).
     pub products: HashMap<(Uuid, Uuid, String), ExistingProduct>,
+    /// Places by name key.
+    pub places: HashMap<String, ListEntry>,
+    /// Facilities by (place, name key).
+    pub facilities: HashMap<(Uuid, String), ListEntry>,
+    /// The weapons (kind `shooting`, not in the trash) for usage rows.
+    pub weapons: Vec<sessions::KnownWeapon>,
+    /// The categories of kind `shooting`, in their order (the first for new weapons).
+    pub weapon_categories: Vec<ListEntry>,
     /// `serial_bidx` of the items.
     pub serials: HashSet<[u8; 32]>,
     /// Today, for dates in the future; `None`: not checked.
@@ -286,12 +314,14 @@ pub struct NewAlias {
 pub enum RowData {
     Item(items::ItemRow),
     Box(ammo::BoxRow),
+    Line(sessions::LineRow),
 }
 
 /// A row the commit writes.
 #[derive(Debug)]
 pub struct PlannedRow {
     pub kind: SheetKind,
+    pub at: RowRef,
     pub fingerprint: [u8; 32],
     pub occurrence: i32,
     pub data: RowData,
@@ -415,6 +445,12 @@ pub struct Preview {
     pub lists: Vec<ListValue>,
     /// The products of the boxes to import, with their numbers.
     pub products: Vec<ProductPreview>,
+    /// The weapons of the usage rows to import, with what becomes of each.
+    pub weapons: Vec<sessions::WeaponPreview>,
+    /// The ammunition of the usage rows to import, with the product each names.
+    pub ammo: Vec<sessions::AmmoPreview>,
+    /// Sessions the commit creates from the usage rows.
+    pub sessions: u32,
     pub counts: RowCounts,
     /// Whether the commit would run: no row to import has an error, and there is one to import.
     pub ready: bool,
@@ -432,6 +468,8 @@ pub struct Plan {
     pub moved: HashMap<ListKey, Uuid>,
     /// The products of the boxes.
     pub products: Vec<ammo::Product>,
+    /// The weapons, ammunition and sessions of the usage rows.
+    pub matching: sessions::Matching,
     /// The rows to write, in the order of the file.
     pub rows: Vec<PlannedRow>,
 }
@@ -668,6 +706,29 @@ pub fn plan(
                     });
                     (row.map(RowData::Box), problems)
                 }
+                SheetKind::Sessions => {
+                    let (row, problems) = sessions::parse(&cells);
+                    let row = row.map(|mut row| {
+                        if let Some(weapon) = &mut row.weapon {
+                            weapon.serial_index = weapon
+                                .serial
+                                .as_ref()
+                                .and_then(|serial| keys.serial_index(serial));
+                            let parts = weapon.key_parts();
+                            let mut all: Vec<&[u8]> = vec![b"weapon"];
+                            all.extend(parts.iter().map(Vec::as_slice));
+                            weapon.key = keys.row_fingerprint(&all)[..8].iter().fold(
+                                String::with_capacity(16),
+                                |mut hex, b| {
+                                    let _ = write!(hex, "{b:02x}");
+                                    hex
+                                },
+                            );
+                        }
+                        row
+                    });
+                    (row.map(RowData::Line), problems)
+                }
             };
             if !to_import {
                 problems.clear();
@@ -728,8 +789,71 @@ pub fn plan(
                     values.add(value, false);
                 }
             }
+            Some(RowData::Line(row)) => {
+                for value in row.list_refs() {
+                    values.add(value, false);
+                }
+            }
             None => {}
         }
+    }
+    let mut resolution = resolve(&values, &request.lists, context)?;
+
+    // The weapons of the usage rows, among the inventory's and those of the item rows; a
+    // weapon the user creates brings its maker into the lists.
+    let weapons = {
+        let kinds = KindsOf {
+            context,
+            resolved: &resolution.resolved,
+            new_entries: &resolution.new_entries,
+            moved: &resolution.moved,
+        };
+        let planned: Vec<sessions::PlannedWeapon> = work
+            .iter()
+            .filter(|row| row.to_import)
+            .filter_map(|row| match &row.data {
+                Some(RowData::Item(item))
+                    if items::Kinds::category_kind(&kinds, item) == Some(ItemKind::Shooting) =>
+                {
+                    Some(planned_weapon(row, item))
+                }
+                _ => None,
+            })
+            .collect();
+        let mut rows: Vec<(&mut sessions::LineRow, &mut Vec<Problem>)> = work
+            .iter_mut()
+            .filter(|row| row.to_import)
+            .filter_map(|row| match &mut row.data {
+                Some(RowData::Line(line)) => Some((line, &mut row.preview.problems)),
+                _ => None,
+            })
+            .collect();
+        sessions::weapons(
+            &mut rows,
+            &sessions::WeaponContext {
+                known: &context.weapons,
+                planned: &planned,
+                categories: &context.weapon_categories,
+                choices: &request.weapons,
+            },
+        )?
+    };
+    let mut makers = false;
+    for row in work.iter().filter(|row| row.to_import) {
+        if let Some(RowData::Line(line)) = &row.data
+            && let Some(at) = line.weapon_at
+            && matches!(
+                weapons[at].decision,
+                sessions::WeaponDecision::Create { .. }
+            )
+            && let Some(maker) = line.weapon.as_ref().and_then(|w| w.manufacturer.as_ref())
+        {
+            values.add(maker, false);
+            makers = true;
+        }
+    }
+    if makers {
+        resolution = resolve(&values, &request.lists, context)?;
     }
     let Resolution {
         resolved,
@@ -737,7 +861,7 @@ pub fn plan(
         lists,
         aliases,
         moved,
-    } = resolve(&values, &request.lists, context)?;
+    } = resolution;
 
     // Rules across rows and against the inventory.
     {
@@ -794,6 +918,30 @@ pub fn plan(
             .collect();
         ammo::check(&mut rows, &lookup, context.today)
     };
+    let matching = {
+        let mut rows: Vec<(&mut sessions::LineRow, &mut Vec<Problem>)> = work
+            .iter_mut()
+            .filter(|row| row.to_import)
+            .filter_map(|row| match &mut row.data {
+                Some(RowData::Line(line)) => Some((line, &mut row.preview.problems)),
+                _ => None,
+            })
+            .collect();
+        let (ammo, sessions) = sessions::ammo_and_sessions(
+            &mut rows,
+            &SessionProducts {
+                context,
+                resolved: &resolved,
+                products: &products,
+            },
+            &request.ammo,
+        )?;
+        sessions::Matching {
+            weapons,
+            ammo,
+            sessions,
+        }
+    };
 
     // Statuses, occurrences, counts.
     let mut next: HashMap<(SheetKind, [u8; 32]), i32> = HashMap::new();
@@ -837,6 +985,10 @@ pub fn plan(
             *occurrence += 1;
             planned.push(PlannedRow {
                 kind: row.kind,
+                at: RowRef {
+                    sheet: u32::try_from(row.sheet).unwrap_or(u32::MAX),
+                    row: row.preview.row,
+                },
                 fingerprint: row.fingerprint,
                 occurrence: *occurrence,
                 data,
@@ -859,6 +1011,13 @@ pub fn plan(
             sheets,
             lists,
             products: products.iter().map(ammo::Product::preview).collect(),
+            weapons: matching
+                .weapons
+                .iter()
+                .map(sessions::Weapon::preview)
+                .collect(),
+            ammo: matching.ammo.iter().map(sessions::Ammo::preview).collect(),
+            sessions: u32::try_from(matching.sessions.len()).unwrap_or(u32::MAX),
             counts,
         },
         new_entries,
@@ -866,8 +1025,101 @@ pub fn plan(
         aliases,
         moved,
         products,
+        matching,
         rows: planned,
     })
+}
+
+/// An item row of kind `shooting` as a weapon usage rows may name.
+fn planned_weapon(row: &Work, item: &items::ItemRow) -> sessions::PlannedWeapon {
+    let mut name = String::new();
+    if let Some(maker) = &item.manufacturer {
+        name.push_str(&maker.name);
+        name.push(' ');
+    }
+    name.push_str(&item.model);
+    if let Some(label) = &item.label {
+        let _ = write!(name, " ({label})");
+    }
+    sessions::PlannedWeapon {
+        at: RowRef {
+            sheet: u32::try_from(row.sheet).unwrap_or(u32::MAX),
+            row: row.preview.row,
+        },
+        name,
+        manufacturer_key: item.manufacturer.as_ref().map(|m| m.key.clone()),
+        model_key: crate::lists::name_key(&item.model),
+        serial_index: item.serial_index,
+        label: item.label.as_ref().map(|l| l.to_lowercase()),
+    }
+}
+
+/// The products of the inventory and of the import, for the ammunition of usage rows.
+struct SessionProducts<'a> {
+    context: &'a Context,
+    resolved: &'a HashMap<ListKey, Resolved>,
+    products: &'a [ammo::Product],
+}
+
+impl sessions::Products for SessionProducts<'_> {
+    fn resolved(&self, value: &ListRef) -> Option<Resolved> {
+        self.resolved.get(&key_of(value)).copied()
+    }
+
+    fn brand(&self, key: &str) -> Option<Resolved> {
+        self.resolved
+            .get(&(ImportList::Manufacturer, None, key.to_owned()))
+            .copied()
+            .or_else(|| {
+                self.context
+                    .manufacturers
+                    .get(key)
+                    .map(|entry| Resolved::Existing(entry.id))
+            })
+    }
+
+    fn products(&self) -> Vec<(sessions::ProductRef, Resolved, Resolved, String, String)> {
+        let mut all: Vec<_> = self
+            .context
+            .products
+            .iter()
+            .map(|((brand, calibre, key), product)| {
+                (
+                    sessions::ProductRef::Existing(product.entry.id),
+                    Resolved::Existing(*brand),
+                    Resolved::Existing(*calibre),
+                    key.clone(),
+                    product.entry.name.clone(),
+                )
+            })
+            .collect();
+        for (n, product) in self.products.iter().enumerate() {
+            if product.existing.is_some() {
+                continue;
+            }
+            if let (Some(brand), Some(calibre)) = (
+                self.resolved(&product.brand),
+                self.resolved(&product.calibre),
+            ) {
+                all.push((
+                    sessions::ProductRef::Planned(n),
+                    brand,
+                    calibre,
+                    product.key.clone(),
+                    product.name.clone(),
+                ));
+            }
+        }
+        all
+    }
+
+    fn existing(&self, id: Uuid) -> Option<String> {
+        self.context
+            .products
+            .values()
+            .find(|product| product.entry.id == id)
+            .map(|product| product.entry.name.clone())
+    }
 }
 
 /// The resolved lists and the inventory's products, for [`ammo::check`].
@@ -1045,6 +1297,26 @@ fn resolve(
                     .get(&value.key)
                     .map(|(entry, _)| entry.clone()),
             },
+            ImportList::Place => match chosen(ImportList::Place)? {
+                Some((entry, _, _)) => Some(entry),
+                None => context.places.get(&value.key).cloned(),
+            },
+            ImportList::Facility => {
+                let parent = value.parent.clone().unwrap_or_default();
+                let place = resolved.get(&(ImportList::Place, None, parent)).copied();
+                match (place, chosen(ImportList::Facility)?) {
+                    (Some(Resolved::Existing(place)), Some((entry, Some(of), _)))
+                        if of == place =>
+                    {
+                        Some(entry)
+                    }
+                    (_, Some(_)) => return Err(ApiError::field("lists", "invalid")),
+                    (Some(Resolved::Existing(place)), None) => {
+                        context.facilities.get(&(place, value.key.clone())).cloned()
+                    }
+                    (_, None) => None,
+                }
+            }
         };
         let mut preview = ListValue {
             list: value.list,
@@ -1161,6 +1433,8 @@ mod tests {
             }],
             lists: vec![],
             boxes: vec![],
+            weapons: vec![],
+            ammo: vec![],
         }
     }
 
@@ -1365,6 +1639,8 @@ mod tests {
                 sheets: vec![],
                 lists: vec![],
                 boxes: vec![],
+                weapons: vec![],
+                ammo: vec![],
             }),
             ["sheets:required"]
         );

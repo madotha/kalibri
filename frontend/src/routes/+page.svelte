@@ -98,6 +98,13 @@
 					: m.accessories_task({ count: formatCount(t.unassigned_accessories) }),
 				href: `${resolve('/items')}?unassigned=true`
 			});
+		if (t.items_to_complete > 0)
+			list.push({
+				text: discreet.on
+					? m.home_task_to_complete_hidden()
+					: m.home_task_to_complete({ count: formatCount(t.items_to_complete) }),
+				href: resolve('/items')
+			});
 		if (t.low_stock_calibres > 0)
 			list.push({
 				text: discreet.on

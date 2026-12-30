@@ -50,6 +50,8 @@ pub struct ExportItem {
     pub condition: Option<Condition>,
     pub round_count_start: i32,
     pub history_unknown: bool,
+    /// Created by an import from a usage row ("zu ergänzen") and not saved since.
+    pub to_complete: bool,
     pub prep_rate_rappen: Option<i64>,
     pub status: ItemStatus,
     pub disposal_kind: Option<DisposalKind>,
@@ -200,6 +202,8 @@ pub struct ExportSession {
     pub place_id: Option<Uuid>,
     pub facility_id: Option<Uuid>,
     pub note: Option<String>,
+    /// A session of the past (imported): its lines book no stock.
+    pub history: bool,
     /// Set for a session in the trash (its movements are gone until it is restored).
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(value_type = Option<String>, format = DateTime)]
@@ -294,6 +298,7 @@ struct ItemRow {
     condition: Option<Condition>,
     round_count_start: i32,
     history_unknown: bool,
+    to_complete: bool,
     prep_rate_rappen: Option<i64>,
     status: ItemStatus,
     disposal_kind: Option<DisposalKind>,
@@ -340,6 +345,7 @@ impl From<ItemRow> for (ExportItem, Sealed) {
             condition: row.condition,
             round_count_start: row.round_count_start,
             history_unknown: row.history_unknown,
+            to_complete: row.to_complete,
             prep_rate_rappen: row.prep_rate_rappen,
             status: row.status,
             disposal_kind: row.disposal_kind,
@@ -373,7 +379,7 @@ async fn items(
                   i.list_price_rappen, i.paid_price_rappen, i.purchase_date, i.vendor_id,
                   i.purchase_id, i.purchase_url, i.article_no,
                   i.condition AS "condition: Condition",
-                  i.round_count_start, i.history_unknown, i.prep_rate_rappen,
+                  i.round_count_start, i.history_unknown, i.to_complete, i.prep_rate_rappen,
                   i.status AS "status: ItemStatus",
                   i.disposal_kind AS "disposal_kind: DisposalKind", i.disposal_date,
                   i.disposal_price_rappen, i.deleted_at, i.created_at, i.updated_at,
@@ -491,7 +497,7 @@ pub async fn read(
     .await?;
     let sessions = sqlx::query_as!(
         ExportSession,
-        "SELECT id, date, place_id, facility_id, note, deleted_at, created_at
+        "SELECT id, date, place_id, facility_id, note, history, deleted_at, created_at
          FROM range_sessions WHERE inventory_id = $1 ORDER BY date, created_at, id",
         scope.get(),
     )

@@ -1,5 +1,7 @@
-//! `/export` (M1.10, `concept/flows.md` 7, R-40): the inventory as files to keep. CSV or XLSX
-//! of the items, the ammunition boxes and the movements; one JSON file of everything.
+//! `/export` (M1.10, M2.7, `concept/flows.md` 7, R-40): the inventory as files to keep. CSV or
+//! XLSX of the items, the ammunition boxes, the movements and the shooting sessions (one row
+//! per line, the columns of the old usage sheet plus the boxes used); one JSON file of
+//! everything.
 //!
 //! - Every route takes [`CurrentInventory`] (only the session's inventory is read) and
 //!   [`StepUp`] (a sign-in confirmed within the last 10 minutes), and writes an audit entry
@@ -7,12 +9,14 @@
 //!   value. A file is made in memory for the request and sent; the server keeps nothing.
 //!   `Cache-Control: no-store` like every API answer, set here once more.
 //! - Class A values (serial number, notes, lender, buyer and remark of a disposal) are only in
-//!   the items export and the JSON, and only with `sensitive: true` (the page offers "ohne
+//!   the items export, the sessions export (the weapon's serial number) and the JSON, and only
+//!   with `sensitive: true` (the page offers "ohne
 //!   sensible Felder" first). They are opened with the data key for this answer alone and never
 //!   logged; while the data key is closed such an export is refused (`409
 //!   data_key_unavailable`). A single value that does not open is written as "nicht
 //!   entschlüsselbar" (in the JSON: `null`, named in `unreadable`).
-//! - The columns follow the old sheets ("Weapons & Tools", "Amunation") and are named in the
+//! - The columns follow the old sheets ("Weapons & Tools", "Amunation", "Waffen Verbrauch") and
+//!   the import reads them back (`crate::import::detect`); they are named in the
 //!   language of the account; CSV and XLSX rules are in [`crate::export`]. Rows in the trash
 //!   are left out of CSV and XLSX; the JSON has every row, the trash included (`deleted_at`).
 
@@ -89,6 +93,16 @@ pub struct ItemsExport {
     pub sensitive: bool,
 }
 
+/// The shooting sessions as a table.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SessionsExport {
+    pub format: TableFormat,
+    /// With the serial numbers of the weapons. `false` if left out.
+    #[serde(default)]
+    pub sensitive: bool,
+}
+
 /// Boxes or movements as a table (they hold no sensitive field).
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -138,6 +152,7 @@ enum What {
     Items,
     Boxes,
     Movements,
+    Sessions,
     All,
 }
 
@@ -147,6 +162,7 @@ impl What {
             Self::Items => "items",
             Self::Boxes => "ammo_boxes",
             Self::Movements => "movements",
+            Self::Sessions => "range_sessions",
             Self::All => "all",
         }
     }
@@ -157,13 +173,16 @@ struct Words {
     items_sheet: &'static str,
     boxes_sheet: &'static str,
     movements_sheet: &'static str,
+    sessions_sheet: &'static str,
     items_file: &'static str,
     boxes_file: &'static str,
     movements_file: &'static str,
+    sessions_file: &'static str,
     all_file: &'static str,
     with_sensitive: &'static str,
     item: ItemHeaders,
     ammo: AmmoHeaders,
+    session: SessionHeaders,
     yes: &'static str,
     no: &'static str,
     own: &'static str,
@@ -236,14 +255,38 @@ struct AmmoHeaders {
     reason: &'static str,
 }
 
+/// The columns of the sessions: those of the old usage sheet first. Each is a header the import
+/// knows for its field.
+struct SessionHeaders {
+    date: &'static str,
+    manufacturer: &'static str,
+    model: &'static str,
+    serial_number: &'static str,
+    calibre: &'static str,
+    brand: &'static str,
+    description: &'static str,
+    shots: &'static str,
+    place: &'static str,
+    facility: &'static str,
+    remark: &'static str,
+    label: &'static str,
+    defective: &'static str,
+    defect_cause: &'static str,
+    approximate: &'static str,
+    session_note: &'static str,
+    boxes: &'static str,
+}
+
 /// German: the words of the old sheets and of the app (Swiss spelling).
 const GERMAN: Words = Words {
     items_sheet: "Inventar",
     boxes_sheet: "Munition",
     movements_sheet: "Buchungen",
+    sessions_sheet: "Schiessdaten",
     items_file: "inventar",
     boxes_file: "munition",
     movements_file: "buchungen",
+    sessions_file: "schiessdaten",
     all_file: "alles",
     with_sensitive: "mit-sensiblen-feldern",
     item: ItemHeaders {
@@ -303,6 +346,25 @@ const GERMAN: Words = Words {
         rounds: "Schuss",
         reason: "Grund",
     },
+    session: SessionHeaders {
+        date: "Datum",
+        manufacturer: "Hersteller",
+        model: "Modell",
+        serial_number: "Seriennummer",
+        calibre: "Grösse",
+        brand: "Marke",
+        description: "Beschreibung",
+        shots: "Verbrauch",
+        place: "Ort",
+        facility: "Anlage",
+        remark: "Bemerkung",
+        label: "Eigenes Kürzel",
+        defective: "Defekt",
+        defect_cause: "Ursache",
+        approximate: "Ungefähr",
+        session_note: "Bemerkung zum Schiessen",
+        boxes: "Schachteln",
+    },
     yes: "ja",
     no: "nein",
     own: "Eigen",
@@ -335,9 +397,11 @@ const ENGLISH: Words = Words {
     items_sheet: "Items",
     boxes_sheet: "Ammunition",
     movements_sheet: "Movements",
+    sessions_sheet: "Sessions",
     items_file: "items",
     boxes_file: "ammunition",
     movements_file: "movements",
+    sessions_file: "sessions",
     all_file: "all",
     with_sensitive: "with-sensitive-fields",
     item: ItemHeaders {
@@ -396,6 +460,25 @@ const ENGLISH: Words = Words {
         date: "Date",
         rounds: "Rounds",
         reason: "Reason",
+    },
+    session: SessionHeaders {
+        date: "Date",
+        manufacturer: "Manufacturer",
+        model: "Model",
+        serial_number: "Serial number",
+        calibre: "Calibre",
+        brand: "Brand",
+        description: "Description",
+        shots: "Shots",
+        place: "Place",
+        facility: "Facility",
+        remark: "Remark",
+        label: "Own label",
+        defective: "Defective",
+        defect_cause: "Cause",
+        approximate: "Approximately",
+        session_note: "Session remark",
+        boxes: "Boxes",
     },
     yes: "yes",
     no: "no",
@@ -804,6 +887,146 @@ fn movements_table(contents: &Contents) -> Table {
     }
 }
 
+/// The sessions table: one row per line of the sessions not in the trash, by date; the columns
+/// of the old usage sheet, then the own label, the defective rounds, "ungefähr", the session's
+/// remark and the boxes the line took ("#64: 30, #65: 20"). A foreign weapon stands in the
+/// model's column, foreign ammunition in the description's. The serial number only with
+/// `sensitive`.
+#[allow(clippy::too_many_lines)] // one flat list of columns reads best
+fn sessions_table(contents: &Contents, items: &[ExportItem], sensitive: bool) -> Table {
+    let words = words(&contents.language);
+    let h = &words.session;
+    let names = Names::of(&contents.lists);
+    let places: HashMap<Uuid, &str> = contents
+        .lists
+        .places
+        .iter()
+        .map(|p| (p.id, p.name.as_str()))
+        .collect();
+    let facilities: HashMap<Uuid, &str> = contents
+        .lists
+        .facilities
+        .iter()
+        .map(|f| (f.id, f.name.as_str()))
+        .collect();
+    let items: HashMap<Uuid, &ExportItem> = items.iter().map(|item| (item.id, item)).collect();
+    let products: HashMap<Uuid, &ExportAmmoType> =
+        contents.ammo_types.iter().map(|t| (t.id, t)).collect();
+    let numbers: HashMap<Uuid, i32> = contents.boxes.iter().map(|b| (b.id, b.box_no)).collect();
+    let sessions: HashMap<Uuid, &ExportSession> = contents
+        .sessions
+        .iter()
+        .filter(|s| s.deleted_at.is_none())
+        .map(|s| (s.id, s))
+        .collect();
+    let mut taken: HashMap<Uuid, Vec<(i32, i32)>> = HashMap::new();
+    for movement in &contents.movements {
+        if let Some(line) = movement.session_line_id {
+            taken.entry(line).or_default().push((
+                numbers.get(&movement.box_id).copied().unwrap_or_default(),
+                -movement.rounds,
+            ));
+        }
+    }
+    let mut headers = vec![h.date, h.manufacturer, h.model];
+    if sensitive {
+        headers.push(h.serial_number);
+    }
+    headers.extend([
+        h.calibre,
+        h.brand,
+        h.description,
+        h.shots,
+        h.place,
+        h.facility,
+        h.remark,
+        h.label,
+        h.defective,
+        h.defect_cause,
+        h.approximate,
+        h.session_note,
+        h.boxes,
+    ]);
+    let empty = ItemSecrets::default();
+    let rows = contents
+        .session_lines
+        .iter()
+        .filter_map(|line| {
+            let session = sessions.get(&line.session_id)?;
+            let item = line.item_id.and_then(|id| items.get(&id));
+            let product = line.ammo_type_id.and_then(|id| products.get(&id));
+            let mut row = vec![
+                Cell::Date(session.date),
+                item.map_or(Cell::Empty, |item| {
+                    name(&names.manufacturers, item.manufacturer_id)
+                }),
+                match (item, &line.foreign_weapon) {
+                    (Some(item), _) => Cell::text(item.model.clone()),
+                    (None, foreign) => Cell::opt_text(foreign.clone()),
+                },
+            ];
+            if sensitive {
+                row.push(item.map_or(Cell::Empty, |item| {
+                    let secrets = item.sensitive.as_ref().unwrap_or(&empty);
+                    secret_cell(
+                        secrets.serial_number.as_ref(),
+                        secrets.unreadable.iter().any(|f| f == "serial_number"),
+                        words,
+                    )
+                }));
+            }
+            let boxes: Vec<String> = taken.get(&line.id).map_or_default(|all| {
+                all.iter()
+                    .map(|(number, rounds)| format!("#{number}: {rounds}"))
+                    .collect()
+            });
+            row.extend([
+                match product {
+                    Some(t) => name(&names.calibres, Some(t.calibre_id)),
+                    None => name(&names.calibres, line.foreign_calibre_id),
+                },
+                product.map_or(Cell::Empty, |t| {
+                    name(&names.manufacturers, Some(t.manufacturer_id))
+                }),
+                match product {
+                    Some(t) => Cell::text(t.name.clone()),
+                    None => Cell::opt_text(line.foreign_ammo.clone()),
+                },
+                Cell::integer(line.shots),
+                session
+                    .place_id
+                    .and_then(|id| places.get(&id))
+                    .map_or(Cell::Empty, |name| Cell::text(*name)),
+                session
+                    .facility_id
+                    .and_then(|id| facilities.get(&id))
+                    .map_or(Cell::Empty, |name| Cell::text(*name)),
+                Cell::opt_text(line.note.clone()),
+                Cell::opt_text(item.and_then(|item| item.label.clone())),
+                if line.defective > 0 {
+                    Cell::integer(line.defective)
+                } else {
+                    Cell::Empty
+                },
+                Cell::opt_text(line.defect_cause.clone()),
+                words.yes_no(line.approximate),
+                Cell::opt_text(session.note.clone()),
+                if boxes.is_empty() {
+                    Cell::Empty
+                } else {
+                    Cell::text(boxes.join(", "))
+                },
+            ]);
+            Some(row)
+        })
+        .collect();
+    Table {
+        title: words.sessions_sheet,
+        headers,
+        rows,
+    }
+}
+
 /// Opens the class A values of one item. A value that does not open is named in
 /// `unreadable`.
 fn open_secrets(keys: &FieldKeys, scope: InventoryId, id: Uuid, sealed: Sealed) -> ItemSecrets {
@@ -888,6 +1111,7 @@ async fn export(
         What::Items => Some(items_table(&contents, &items, sensitive)),
         What::Boxes => Some(boxes_table(&contents)),
         What::Movements => Some(movements_table(&contents)),
+        What::Sessions => Some(sessions_table(&contents, &items, sensitive)),
         What::All => None,
     };
     let (body, content_type, extension) = match (table, format) {
@@ -923,6 +1147,7 @@ async fn export(
         What::Items => words.items_file,
         What::Boxes => words.boxes_file,
         What::Movements => words.movements_file,
+        What::Sessions => words.sessions_file,
         What::All => words.all_file,
     }
     .to_owned();
@@ -1065,6 +1290,44 @@ pub async fn export_movements(
         What::Movements,
         Some(request.format),
         false,
+    )
+    .await
+}
+
+/// `POST /export/range-sessions`: the shooting sessions (not those in the trash) as CSV or
+/// XLSX, one row per line with the columns of the old usage sheet and the boxes used; the
+/// import reads the file back. With `sensitive`, also the serial numbers of the weapons.
+#[utoipa::path(
+    post,
+    path = "/export/range-sessions",
+    operation_id = "export_range_sessions",
+    tag = "export",
+    request_body = SessionsExport,
+    responses(
+        (status = 200, description = "The file (`Content-Disposition: attachment`)", content(
+            (String = "text/csv"),
+            (String = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        )),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`data_key_unavailable`: the serial numbers cannot be opened", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 422, description = "`body`: `invalid`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn export_sessions(
+    State(state): State<AppState>,
+    inventory: CurrentInventory,
+    _fresh: StepUp,
+    client: ClientIp,
+    ApiJson(request): ApiJson<SessionsExport>,
+) -> Result<Response, ApiError> {
+    export(
+        &state,
+        &inventory,
+        client,
+        What::Sessions,
+        Some(request.format),
+        request.sensitive,
     )
     .await
 }

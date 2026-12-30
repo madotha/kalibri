@@ -164,6 +164,7 @@
 			</strong>
 		</p>
 		{#if session.note}<p class="muted">{session.note}</p>{/if}
+		{#if session.history}<p class="muted">{m.ses_history()}</p>{/if}
 
 		{#if asking}
 			<div class="warning" role="alert">

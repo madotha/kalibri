@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.date, s.place_id, s.facility_id, s.note,\n                  count(l.id) AS \"lines!\",\n                  coalesce(array_agg(DISTINCT l.item_id) FILTER (WHERE l.item_id IS NOT NULL),\n                           '{}') AS \"item_ids!\",\n                  coalesce(array_agg(DISTINCT l.ammo_type_id)\n                               FILTER (WHERE l.ammo_type_id IS NOT NULL),\n                           '{}') AS \"ammo_type_ids!\",\n                  coalesce(sum(l.shots), 0)::int8 AS \"shots!\",\n                  coalesce(sum(l.defective), 0)::int8 AS \"defective!\",\n                  coalesce(sum(l.unallocated), 0)::int8 AS \"unallocated!\",\n                  s.deleted_at, s.version, s.created_at, s.updated_at\n           FROM range_sessions s\n           LEFT JOIN session_lines l ON l.session_id = s.id\n           WHERE s.inventory_id = $1\n             AND CASE WHEN $2 THEN s.deleted_at > now() - interval '30 days'\n                      ELSE s.deleted_at IS NULL END\n             AND ($3::uuid IS NULL OR s.id = $3)\n           GROUP BY s.id\n           ORDER BY CASE WHEN $2 THEN s.deleted_at END DESC, s.date DESC, s.created_at DESC,\n                    s.id DESC",
+  "query": "SELECT s.id, s.date, s.place_id, s.facility_id, s.note,\n                  count(l.id) AS \"lines!\",\n                  coalesce(array_agg(DISTINCT l.item_id) FILTER (WHERE l.item_id IS NOT NULL),\n                           '{}') AS \"item_ids!\",\n                  coalesce(array_agg(DISTINCT l.ammo_type_id)\n                               FILTER (WHERE l.ammo_type_id IS NOT NULL),\n                           '{}') AS \"ammo_type_ids!\",\n                  coalesce(sum(l.shots), 0)::int8 AS \"shots!\",\n                  coalesce(sum(l.defective), 0)::int8 AS \"defective!\",\n                  coalesce(sum(l.unallocated), 0)::int8 AS \"unallocated!\",\n                  s.history, s.deleted_at, s.version, s.created_at, s.updated_at\n           FROM range_sessions s\n           LEFT JOIN session_lines l ON l.session_id = s.id\n           WHERE s.inventory_id = $1\n             AND CASE WHEN $2 THEN s.deleted_at > now() - interval '30 days'\n                      ELSE s.deleted_at IS NULL END\n             AND ($3::uuid IS NULL OR s.id = $3)\n           GROUP BY s.id\n           ORDER BY CASE WHEN $2 THEN s.deleted_at END DESC, s.date DESC, s.created_at DESC,\n                    s.id DESC",
   "describe": {
     "columns": [
       {
@@ -96,6 +96,17 @@
       },
       {
         "ordinal": 11,
+        "name": "history",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "range_sessions",
+            "name": "history"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "deleted_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -106,7 +117,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "version",
         "type_info": "Int4",
         "origin": {
@@ -117,7 +128,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -128,7 +139,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,11 +169,12 @@
       null,
       null,
       null,
+      false,
       true,
       false,
       false,
       false
     ]
   },
-  "hash": "77f1c43fbf37d6f01d6bfbdb3eb9185ce25da6029613ad85b173d921f5aec378"
+  "hash": "e5b4102c6989459eeea2d7c30ef3a2a72676ae3d6d0d5abdd5c46135a028cc5b"
 }

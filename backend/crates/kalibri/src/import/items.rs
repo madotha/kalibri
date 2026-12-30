@@ -401,7 +401,7 @@ pub trait Ids {
     fn moved_to(&self, subcategory: &ListRef) -> Option<Uuid>;
 }
 
-/// Writes one item of the batch, its serial number sealed for its row.
+/// Writes one item of the batch, its serial number sealed for its row; its ID.
 pub async fn write(
     tx: &mut PgConnection,
     scope: InventoryId,
@@ -409,7 +409,7 @@ pub async fn write(
     batch: Uuid,
     row: &ItemRow,
     ids: &impl Ids,
-) -> Result<(), ApiError> {
+) -> Result<Uuid, ApiError> {
     let id = Uuid::now_v7();
     let serial = row
         .serial_number
@@ -463,7 +463,7 @@ pub async fn write(
         .execute(&mut *tx)
         .await?;
     }
-    Ok(())
+    Ok(id)
 }
 
 /// The kind of sheet of this module.

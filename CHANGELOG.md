@@ -12,6 +12,19 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Import of the shooting history (start page → Import, the sheet "Schiessen (Verbrauch)", e.g. "Waffen
+  Verbrauch"): the rows of one date, place and facility become one session. A new step "Waffen und Munition" asks
+  for each weapon of the sheet whether it is one of yours (found by own label, serial number or maker and model),
+  a new one (also as a borrowed weapon; marked "zu ergänzen" until saved once, an open task on the start page) or
+  a foreign one, and matches the ammunition to a product or keeps it as foreign ammunition. Places and facilities
+  are created like the other lists. **The import books no stock**: the boxes stay as the ammunition sheet says,
+  also when such a session is edited later; the shots count for the weapons. Defective rounds, their cause,
+  "ungefähr" and a remark on the session are read too. Undo removes the sessions again until one is edited.
+- Export of the sessions (start page → Export → "Schiessen", XLSX or CSV): one row per line with weapon,
+  ammunition, shots, place, facility, defective rounds and the boxes the rounds came from; the serial numbers only
+  with the sensitive fields. The import reads the file back. In the API: `POST /api/v1/export/range-sessions`,
+  `history` on sessions, `to_complete` on items, `items_to_complete` among the overview's tasks, and `weapons`,
+  `ammo` in the import's plan and preview.
 - Defective rounds: a line of a session takes how many rounds did not fire or could not be used ("Defekte
   Munition"), with an optional cause (empty: "Ursache unbekannt"). They leave the stock with the line and cost like
   fired rounds, but are no shots, so the weapon's round count leaves them out. On the desktop Alt+V shows the fields
