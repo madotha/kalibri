@@ -105,6 +105,17 @@ test('ammunition: buy ten boxes, count the stock, book out', async ({ page, guar
 		await expect(page.getByText('CHF 136.80')).toBeVisible();
 	});
 
+	await test.step('a minimum stock set from the stock view marks the calibre', async () => {
+		await link('Mindestbestand: 9mm Luger').click();
+		await field('Wenig Bestand unter (optional)').fill('600');
+		await checkPage(page);
+		await button('Speichern').click();
+		await expect(page.getByRole('status').filter({ hasText: 'Gespeichert' })).toBeVisible();
+		await page.goto('/ammo');
+		await expect(page.getByText('Wenig Bestand · unter 600')).toBeVisible();
+		await checkPage(page);
+	});
+
 	await test.step('a draft survives a reload; saved with the keyboard alone', async () => {
 		await link('Kauf erfassen').click();
 		// The last vendor is there.

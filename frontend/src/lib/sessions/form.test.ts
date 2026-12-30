@@ -10,7 +10,9 @@ import {
 	nextLine,
 	isBlank,
 	preview,
+	fits,
 	sessionInput,
+	sortCalibres,
 	sortProducts,
 	type LineValues
 } from './form.ts';
@@ -47,6 +49,20 @@ describe('the order of the ammunition picker', () => {
 	it('puts stock that fits first: own calibre, accepted, the rest, without stock last', () => {
 		const sorted = sortProducts(types, gun, lists, ['own-used'], (t) => t.name);
 		expect(sorted.map((t) => t.id)).toEqual(['own-used', 'own-old', 'shorter', 'other', 'empty']);
+	});
+	it('puts the calibres of the weapon first for foreign ammunition, and hints at the others', () => {
+		const calibres = [{ id: '9' }, { id: '70' }, { id: '22' }, { id: '76' }];
+		const ids = (weapon?: Item) => sortCalibres(calibres, weapon, lists).map((c) => c.id);
+		expect(ids(gun)).toEqual(['76', '70', '9', '22']);
+		expect(ids()).toEqual(['9', '70', '22', '76']);
+		expect(['76', '70', '9', ''].map((c) => fits(c, gun, lists))).toEqual([
+			true,
+			true,
+			false,
+			true
+		]);
+		// A weapon that names no calibre has nothing to compare with.
+		expect(fits('9', { calibre_ids: [] } as unknown as Item, lists)).toBe(true);
 	});
 });
 

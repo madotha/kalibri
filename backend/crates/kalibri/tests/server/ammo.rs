@@ -956,6 +956,82 @@ async fn stock_per_calibre_product_and_box_oldest_first(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn a_calibre_is_low_below_its_threshold_and_boxes_in_the_trash_do_not_count(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
+    let lists = Lists::of(&app, &alice).await;
+    let a = product(&app, &alice, &lists, "9mm Luger", "Demo A").await;
+    // Two boxes of 50.
+    let bought = buy(&app, &alice, &[(&a, 2)], "2026-03-01").await;
+    let nine = lists.id("calibres", "9mm Luger");
+    let special = lists.id("calibres", ".38 Special");
+    let set = async |calibre: &str, threshold: Option<i64>, version: i64| {
+        let listed = get_lists(&app, &alice).await;
+        let name = listed["calibres"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == calibre)
+            .unwrap()["name"]
+            .clone();
+        request(Method::PUT, &format!("/api/v1/lists/calibres/{calibre}"))
+            .token(&alice.token)
+            .json(
+                &json!({ "name": name, "low_stock_rounds": threshold, "version": version,
+                           "aliases": [], "accepts": [], "hidden": false }),
+            )
+            .send(&app)
+            .await
+            .assert(StatusCode::OK);
+    };
+    let marks = async || {
+        let stock = get(&app, &alice, "/stock").await;
+        let mut marks: Vec<(String, i64, bool)> = stock["calibres"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                (
+                    c["calibre_id"].as_str().unwrap().to_owned(),
+                    c["rounds"].as_i64().unwrap(),
+                    c["low"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        marks.sort_by_key(|(_, rounds, _)| *rounds);
+        marks
+    };
+    let of_nine = |rounds, low| (nine.clone(), rounds, low);
+
+    // No threshold, never low; at the threshold not yet, one below it is.
+    assert_eq!(marks().await, [of_nine(100, false)]);
+    set(&nine, Some(100), 1).await;
+    assert_eq!(marks().await, [of_nine(100, false)]);
+    set(&nine, Some(101), 2).await;
+    assert_eq!(marks().await, [of_nine(100, true)]);
+    set(&nine, Some(51), 3).await;
+    // A calibre without any box is listed and low once it has a threshold.
+    set(&special, Some(1), 1).await;
+    assert_eq!(
+        marks().await,
+        [(special.clone(), 0, true), of_nine(100, false)]
+    );
+    // A box in the trash is no stock.
+    let second = id(&box_of(&bought, &a, 2));
+    ammo(
+        &app,
+        &alice,
+        Method::DELETE,
+        &format!("/boxes/{second}"),
+        Value::Null,
+    )
+    .await
+    .assert(StatusCode::NO_CONTENT);
+    set(&special, None, 2).await;
+    assert_eq!(marks().await, [of_nine(50, true)]);
+    assert_ledger(&pool).await;
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
 async fn a_box_in_the_trash_leaves_the_stock_and_comes_back_with_its_ledger(pool: PgPool) {
     let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
     let lists = Lists::of(&app, &alice).await;

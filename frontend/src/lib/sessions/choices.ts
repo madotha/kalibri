@@ -9,7 +9,7 @@ import { HIDDEN } from '#lib/discreet.svelte.ts';
 import { itemName } from '#lib/items/view.ts';
 import { formatCount } from '#lib/number.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { FOREIGN, sortProducts, sortWeapons, type LinePreview } from './form.ts';
+import { FOREIGN, sortCalibres, sortProducts, sortWeapons, type LinePreview } from './form.ts';
 
 /** `picked`: the weapon of the line, which may have gone to the trash since the session was saved. */
 export function weaponOptions(
@@ -68,10 +68,13 @@ export function productOptions(
 	];
 }
 
-export const calibreOptions = (picked: string, lists: Lists) =>
-	lists.calibres
-		.filter((c) => !c.hidden || c.id === picked)
-		.map((c) => ({ id: c.id, label: c.name, aliases: c.aliases }));
+/** `picked`: the calibre of the line, offered even when it is hidden. */
+export const calibreOptions = (picked: string, weapon: Item | undefined, lists: Lists) =>
+	sortCalibres(
+		lists.calibres.filter((c) => !c.hidden || c.id === picked),
+		weapon,
+		lists
+	).map((c) => ({ id: c.id, label: c.name, aliases: c.aliases }));
 
 /** Foreign ammunition is most likely in the weapon's calibre. */
 export const pickedAmmo = (id: string, calibre: string, weapon: Item | undefined) =>

@@ -10,6 +10,7 @@
 	} from '#lib/api/client.ts';
 	import { failureMessage } from '#lib/api/messages.ts';
 	import { failureHere } from '#lib/ammo/fail.ts';
+	import LowBadge from '#lib/ammo/LowBadge.svelte';
 	import { calibreName } from '#lib/ammo/view.ts';
 	import { discreet, HIDDEN } from '#lib/discreet.svelte.ts';
 	import { formatCount, formatMoney } from '#lib/number.ts';
@@ -173,7 +174,9 @@
 									{m.ammo_summary({ rounds: count(calibre.rounds), boxes: count(calibre.boxes) })}
 									{#if !discreet.on}· {formatMoney(calibre.value_rappen)}{/if}
 								</span>
-								{#if calibre.low}<span class="badge">{m.ammo_low()}</span>{/if}
+								{#if calibre.low}
+									<LowBadge threshold={discreet.on ? undefined : calibre.low_stock_rounds} />
+								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -323,14 +326,6 @@
 		gap: var(--space-1) var(--space-2);
 	}
 	.name {
-		font-weight: 600;
-	}
-	.badge {
-		padding: 0 var(--space-2);
-		border-radius: var(--radius-control);
-		background: var(--warn-bg);
-		color: var(--warn);
-		font-size: var(--text-footnote);
 		font-weight: 600;
 	}
 	dl {

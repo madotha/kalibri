@@ -198,10 +198,28 @@ export function calibresOf(weapon: Item | undefined, lists: Lists) {
 	return { own, accepted: accepted.filter((id) => !own.includes(id)) };
 }
 
-/** Whether the product fits the weapon; true when the weapon names no calibre. A hint only, never a block. */
-export function fits(type: AmmoType, weapon: Item | undefined, lists: Lists): boolean {
+/** How well a calibre fits a weapon: its own (0), one its chambers also take (1), any other (2). */
+function fitOf(calibre: string, weapon: Item | undefined, lists: Lists): number {
 	const { own, accepted } = calibresOf(weapon, lists);
-	return own.length === 0 || own.includes(type.calibre_id) || accepted.includes(type.calibre_id);
+	if (own.includes(calibre)) return 0;
+	return accepted.includes(calibre) ? 1 : 2;
+}
+
+/**
+ * Whether ammunition of this calibre (a product's, or the one named for foreign ammunition) fits the weapon; true when
+ * there is nothing to compare: no calibre named, or the weapon names none. A hint only, never a block.
+ */
+export function fits(calibre: string, weapon: Item | undefined, lists: Lists): boolean {
+	return !calibre || !weapon?.calibre_ids?.length || fitOf(calibre, weapon, lists) < 2;
+}
+
+/** Calibres as the picker of foreign ammunition offers them: those that fit first, the rest as they are listed. */
+export function sortCalibres<T extends { id: string }>(
+	calibres: T[],
+	weapon: Item | undefined,
+	lists: Lists
+): T[] {
+	return [...calibres].sort((a, b) => fitOf(a.id, weapon, lists) - fitOf(b.id, weapon, lists));
 }
 
 /**
@@ -215,12 +233,7 @@ export function sortProducts(
 	recent: string[],
 	name: (type: AmmoType) => string
 ): AmmoType[] {
-	const { own, accepted } = calibresOf(weapon, lists);
-	const group = (type: AmmoType) => {
-		if (type.rounds <= 0) return 3;
-		if (own.includes(type.calibre_id)) return 0;
-		return accepted.includes(type.calibre_id) ? 1 : 2;
-	};
+	const group = (type: AmmoType) => (type.rounds <= 0 ? 3 : fitOf(type.calibre_id, weapon, lists));
 	const used = byUse(recent, name);
 	return [...types].sort((a, b) => group(a) - group(b) || used(a, b));
 }

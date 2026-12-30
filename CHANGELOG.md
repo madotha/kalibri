@@ -12,6 +12,10 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Low stock and fit: the mark "Wenig Bestand" on the start page and the stock view now has an icon and names the
+  minimum; "Mindestbestand" under each calibre of the stock view opens that calibre to set it. When logging
+  foreign ammunition, the calibres of the weapon come first, and a calibre that does not fit is pointed out, as
+  for the products from the stock.
 - How much a weapon was used, and when (the weapon's page, "Verwendung"): the round count with the shots from before
   the app, "seit Erfassung" when the history is unknown and "ca." when a line was entered as approximate; when it was
   last used; the shots per year and month; and its sessions, each a tap away. The list of items sorts by "Zuletzt

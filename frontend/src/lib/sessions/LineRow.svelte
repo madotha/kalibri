@@ -62,7 +62,7 @@
 	const products = $derived(
 		productOptions(ammoId, weapon, types, lists, recentProducts, discreet.on)
 	);
-	const calibres = $derived(calibreOptions(line.foreignCalibre, lists));
+	const calibres = $derived(calibreOptions(line.foreignCalibre, weapon, lists));
 	const taken = $derived(takenText(preview));
 	const choosable = $derived(type !== undefined && boxesOf(stock, ammoId).length > 0);
 </script>
@@ -97,7 +97,7 @@
 		onpick={(picked) => set(pickedAmmo(picked, line.foreignCalibre, weapon))}
 		error={error('ammo_type_id')}
 	/>
-	{#if type && !fits(type, weapon, lists)}
+	{#if type && !fits(type.calibre_id, weapon, lists)}
 		<p class="warning" role="status">{m.ses_ammo_misfit()}</p>
 	{/if}
 	{#if line.ammo === FOREIGN}
@@ -115,6 +115,9 @@
 			selected={line.foreignCalibre}
 			onpick={(picked) => set({ foreignCalibre: picked })}
 		/>
+		{#if !fits(line.foreignCalibre, weapon, lists)}
+			<p class="warning" role="status">{m.ses_ammo_misfit()}</p>
+		{/if}
 	{/if}
 </td>
 <td role="gridcell" data-col="shots">

@@ -7,6 +7,7 @@
 	import BoxRows from '#lib/ammo/BoxRows.svelte';
 	import { lastDeletedBox } from '#lib/ammo/deleted.svelte.ts';
 	import { failureHere } from '#lib/ammo/fail.ts';
+	import LowBadge from '#lib/ammo/LowBadge.svelte';
 	import { calibreName, oldestBoxes, productName } from '#lib/ammo/view.ts';
 	import { discreet, HIDDEN } from '#lib/discreet.svelte.ts';
 	import { formatCount, formatMoney } from '#lib/number.ts';
@@ -135,9 +136,19 @@
 									})}
 								{/if}
 							{/if}
-							{#if section.stock.low}<span class="badge low">{m.ammo_low()}</span>{/if}
+							{#if section.stock.low}
+								<LowBadge threshold={discreet.on ? undefined : section.stock.low_stock_rounds} />
+							{/if}
 						</p>
 					{/if}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, with a query -->
+					<a
+						class="link"
+						href="{resolve('/lists')}?calibre={section.id}"
+						aria-label={m.ammo_threshold_of({ calibre: calibreName(lists, section.id) })}
+					>
+						{m.ammo_threshold()}
+					</a>
 				</div>
 				{#each section.products as type (type.id)}
 					<div class="stack" role="group" aria-label={productName(type, lists)}>

@@ -54,6 +54,9 @@ Built in M1.9 (pages under Munition, until the bottom bar comes the start page h
   an open box; "älteste" the box bought first (then the lowest number) of a product with more than one box with rounds
   left. "Leere zeigen" adds empty boxes and products without stock. In discreet mode money and the totals per calibre
   and product are hidden; the rounds left in a box stay, the pages could not be used without them.
+- Low stock (M2.6): the mark has an icon and names the minimum ("Wenig Bestand · unter 200"; in discreet mode
+  without the number), the same on the overview. "Mindestbestand" under each calibre opens that calibre in the lists,
+  where the minimum is set or removed. A calibre with a minimum is listed also without a box, with 0 rounds.
 - Purchase form: the last vendor is that of the box recorded last. Picking a product fills rounds per box, price,
   article number and link. Switching "pro Schachtel / pro Schuss / Total für alle" converts what is typed. An empty
   price or "Preis unbekannt" is unknown. Lot number, article number, link and a remark on the boxes are under
@@ -75,7 +78,7 @@ Goal: three weapons in under 60 seconds.
 |---|---|---|
 | 1 | Schiessen → "+" (also the big button on the overview) | New session with today's date, the last place and facility; "Wie letztes Mal" copies the lines of the last session there, with empty counts |
 | 2 | Add a line: pick the weapon | Active items of kind "shooting", own and borrowed ("Leihwaffe" badge), last used first. "Fremdwaffe" opens a text field for a one-off weapon |
-| 3 | Pick the ammunition | First the products in stock that fit the weapon's calibres (own calibre, then accepted ones), each with its stock ("320 Schuss, 7 Schachteln"); then the other products; last "Fremdmunition" (text for brand and description, calibre pre-filled from the weapon) |
+| 3 | Pick the ammunition | First the products in stock that fit the weapon's calibres (own calibre, then accepted ones), each with its stock ("320 Schuss, 7 Schachteln"); then the other products; last "Fremdmunition" (text for brand and description, calibre pre-filled from the weapon, the weapon's calibres first in its list) |
 | 4 | Type the shots (stepper, chips, or "ganze Schachtel") | Shows from which boxes the rounds will be taken: "#64 (20 von 20), #65 (10 von 50)", oldest first, open boxes before sealed ones |
 | 5 | Optional per line: "Schachteln wählen" | List of the boxes of that product with remaining rounds; the user sets the count per box; the sum must match the line. Choosing a newer box while an older one has rounds left shows a hint ("#61 ist älter") and never blocks |
 | 6 | Optional per line: "ungefähr", remark (also for malfunctions); for reusable ammunition "verloren/defekt" instead of consumed | |
@@ -118,7 +121,7 @@ too.
 | Case | Behaviour |
 |---|---|
 | More shots than the stock of that product | The form says so and offers: lower the count, book what is there and keep the rest as "nicht zugeordnet" (an open task on the overview), or switch the rest to foreign ammunition |
-| The ammunition does not fit the weapon's calibres | A hint, no block |
+| The ammunition does not fit the weapon's calibres | A hint, no block; for foreign ammunition by the calibre named for it. No hint when no calibre is named or the weapon has none |
 | A friend shot part of the box in his own gun | A second line with "Fremdwaffe" and the same ammunition: stock is booked, no weapon of the inventory is counted |
 | A borrowed weapon | Like an own one: booked and counted; it is not part of any value |
 | Count not known exactly | "ungefähr" on the line; a later stock count corrects the box with an adjustment |

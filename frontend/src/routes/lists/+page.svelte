@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import {
 		api,
 		failureOf,
@@ -73,7 +74,20 @@
 		}
 	}
 
-	onMount(load);
+	/** From the stock view ("Mindestbestand"): that calibre, open and in sight. */
+	async function openAsked() {
+		const asked = page.url.searchParams.get('calibre');
+		await load();
+		if (!asked || !lists?.calibres.some((c) => c.id === asked)) return;
+		section = 'calibres';
+		open = asked;
+		await tick();
+		const row = document.getElementById(`row-${asked}`);
+		row?.focus({ preventScroll: true });
+		row?.scrollIntoView();
+	}
+
+	onMount(() => void openAsked());
 	onPullRefresh(load);
 
 	function toggle(key: string) {
