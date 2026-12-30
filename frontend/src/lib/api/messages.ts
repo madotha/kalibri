@@ -239,7 +239,14 @@ export function fieldMessage(field: string, code: string): string {
 			return m.field_boxes_sum();
 		case 'shots:invalid':
 		case 'consumed:invalid':
+		case 'defective:invalid':
 			return m.field_count_invalid();
+		case 'defective:too_large':
+			return m.field_defective_too_large();
+		case 'defective:required':
+			return m.field_defective_required();
+		case 'defect_cause:invalid':
+			return m.field_text_invalid();
 		case 'name:taken':
 			return m.field_list_name_taken();
 		case 'aliases:taken':

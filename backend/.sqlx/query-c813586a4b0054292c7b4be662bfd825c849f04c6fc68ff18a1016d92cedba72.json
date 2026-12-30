@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.date AS \"date!\", d.rounds AS \"rounds!\", d.cause, d.session_id, d.box_id,\n                  d.box_no\n           FROM (SELECT s.date, l.defective::int8 AS rounds, l.defect_cause AS cause,\n                        s.id AS session_id, NULL::uuid AS box_id, NULL::int4 AS box_no,\n                        s.created_at, l.id\n                 FROM session_lines l JOIN range_sessions s ON s.id = l.session_id\n                 WHERE l.inventory_id = $1 AND s.inventory_id = $1 AND l.ammo_type_id = $2\n                   AND l.defective > 0 AND s.deleted_at IS NULL\n                 UNION ALL\n                 SELECT m.date, (-m.rounds)::int8, m.note, NULL, b.id, b.box_no, m.created_at,\n                        m.id\n                 FROM ammo_movements m JOIN ammo_boxes b ON b.id = m.box_id\n                 WHERE m.inventory_id = $1 AND b.inventory_id = $1 AND b.ammo_type_id = $2\n                   AND m.reason = 'defective' AND m.rounds < 0 AND b.deleted_at IS NULL) d\n           ORDER BY d.date DESC, d.created_at DESC, d.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "date!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "rounds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "cause",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "session_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "box_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "box_no",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c813586a4b0054292c7b4be662bfd825c849f04c6fc68ff18a1016d92cedba72"
+}

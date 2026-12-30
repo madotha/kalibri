@@ -1209,3 +1209,308 @@ async fn a_session_in_the_trash_is_deleted_for_good_only_by_its_owner_with_a_fre
         ]
     );
 }
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn defective_rounds_leave_the_stock_but_are_no_shots(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
+    let lists = Lists::of(&app, &alice).await;
+    let nine = product(
+        &app,
+        &alice,
+        &lists,
+        "Pistolenpatrone",
+        "9mm Luger",
+        "Demo FMJ",
+    )
+    .await;
+    let bolts = product(
+        &app,
+        &alice,
+        &lists,
+        "Armbrustbolzen",
+        "9mm Luger",
+        "Demo Bolzen",
+    )
+    .await;
+    let boxes = buy(&app, &alice, &nine, 2, 50, Some(2000), "2026-01-01").await;
+    let quiver = buy(&app, &alice, &bolts, 1, 12, Some(6000), "2026-01-01").await;
+    let own = weapon(&app, &alice, &lists, "own").await;
+    let line = |defective: i32, cause: Value| {
+        json!({ "item_id": own, "ammo_type_id": nine, "shots": 48, "defective": defective,
+                "defect_cause": cause })
+    };
+    let session = save(
+        &app,
+        &alice,
+        json!({ "lines": [
+            line(2, json!("Demo Zündversager")),
+            { "ammo_type_id": bolts, "shots": 12, "defective": 2 },
+            { "foreign_ammo": "Demo Fremd", "shots": 5, "defective": 1 },
+        ] }),
+    )
+    .await;
+    // Booked and paid like fired rounds, counted apart from the shots.
+    let first = &session["lines"][0];
+    assert_eq!(
+        [&first["shots"], &first["defective"], &first["consumed"]],
+        [&json!(48), &json!(2), &json!(50)]
+    );
+    assert_eq!(first["defect_cause"], "Demo Zündversager");
+    assert_eq!(takes(first), [take(&boxes[0], 50)]);
+    assert_eq!(first["cost_rappen"], 2000);
+    // Broken bolts leave the stock by default; foreign ammunition only records them.
+    assert_eq!(session["lines"][1]["consumed"], 2);
+    assert_eq!(takes(&session["lines"][1]), [take(&quiver[0], 2)]);
+    assert_eq!(session["lines"][2]["consumed"], 6);
+    assert!(session["lines"][2]["defect_cause"].is_null());
+    assert_eq!(takes(&session["lines"][2]), Vec::<(String, i64)>::new());
+    assert_eq!(
+        [&session["shots"], &session["defective"]],
+        [&json!(65), &json!(5)]
+    );
+    let listed = sessions(&app, &alice, Method::GET, "", Value::Null).await;
+    assert_eq!(listed.json[0]["defective"], 5);
+    let usage = api(
+        &app,
+        &alice,
+        Method::GET,
+        &format!("/items/{own}/usage"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(usage.json["shots_recorded"], 48);
+    assert_sessions(&pool).await;
+
+    // Up: more rounds out of the stock, the next box started.
+    let line_id = first["id"].clone();
+    let mut more = line(5, Value::Null);
+    more["id"] = line_id.clone();
+    let reply = edit(&app, &alice, &session, json!({ "lines": [more] })).await;
+    reply.assert(StatusCode::OK);
+    let session = reply.json;
+    assert_eq!(session["lines"][0]["consumed"], 53);
+    assert!(session["lines"][0]["defect_cause"].is_null());
+    assert_eq!(
+        takes(&session["lines"][0]),
+        [take(&boxes[0], 50), take(&boxes[1], 3)]
+    );
+    assert_eq!(remaining(&app, &alice, &quiver[0]).await, 12);
+    assert_sessions(&pool).await;
+    // Down to none: the rounds go back.
+    let mut none = line(0, Value::Null);
+    none["id"] = line_id;
+    let reply = edit(&app, &alice, &session, json!({ "lines": [none] })).await;
+    reply.assert(StatusCode::OK);
+    let session = reply.json;
+    assert_eq!(session["lines"][0]["consumed"], 48);
+    assert_eq!(remaining(&app, &alice, &boxes[1]).await, 50);
+    assert_sessions(&pool).await;
+
+    // The trash gives them back, restoring books them again.
+    let path = format!("/{}", id(&session));
+    let reply = edit(
+        &app,
+        &alice,
+        &session,
+        json!({ "lines": [line(3, json!("Demo Hülse"))] }),
+    )
+    .await;
+    reply.assert(StatusCode::OK);
+    sessions(&app, &alice, Method::DELETE, &path, Value::Null)
+        .await
+        .assert(StatusCode::NO_CONTENT);
+    assert_eq!(remaining(&app, &alice, &boxes[0]).await, 50);
+    assert_sessions(&pool).await;
+    let restored = sessions(
+        &app,
+        &alice,
+        Method::POST,
+        &format!("{path}/restore"),
+        Value::Null,
+    )
+    .await;
+    restored.assert(StatusCode::OK);
+    let back = &restored.json["lines"][0];
+    assert_eq!(
+        [&back["defective"], &back["defect_cause"], &back["consumed"]],
+        [&json!(3), &json!("Demo Hülse"), &json!(51)]
+    );
+    assert_eq!(remaining(&app, &alice, &boxes[0]).await, 0);
+    assert_eq!(remaining(&app, &alice, &boxes[1]).await, 49);
+    assert_sessions(&pool).await;
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn defective_rounds_are_checked(pool: PgPool) {
+    let TwoUsers { app, alice, .. } = two_users(pool.clone()).await;
+    let lists = Lists::of(&app, &alice).await;
+    let nine = product(
+        &app,
+        &alice,
+        &lists,
+        "Pistolenpatrone",
+        "9mm Luger",
+        "Demo FMJ",
+    )
+    .await;
+    let bolts = product(
+        &app,
+        &alice,
+        &lists,
+        "Armbrustbolzen",
+        "9mm Luger",
+        "Demo Bolzen",
+    )
+    .await;
+    for (line, errors) in [
+        (
+            json!({ "ammo_type_id": nine, "shots": 1, "defect_cause": "Demo" }),
+            vec!["lines[0].defective:required"],
+        ),
+        (
+            json!({ "ammo_type_id": nine, "shots": 1, "defective": -1, "defect_cause": "x".repeat(201) }),
+            vec![
+                "lines[0].defective:invalid",
+                "lines[0].defect_cause:too_long",
+            ],
+        ),
+        (
+            json!({ "ammo_type_id": nine, "shots": 1_000_000, "defective": 1 }),
+            vec!["lines[0].defective:invalid"],
+        ),
+        (
+            json!({ "ammo_type_id": nine, "shots": 10, "defective": 3, "consumed": 2 }),
+            vec!["lines[0].defective:too_large"],
+        ),
+        (
+            json!({ "ammo_type_id": bolts, "shots": 10, "defective": 3, "consumed": 2 }),
+            vec!["lines[0].defective:too_large"],
+        ),
+    ] {
+        let body = json!({ "lines": [line] });
+        let reply = sessions(&app, &alice, Method::POST, "", body.clone()).await;
+        assert_eq!(field_errors(&reply), errors, "{body}");
+    }
+    // A cause of blanks is no cause.
+    let session = save(
+        &app,
+        &alice,
+        json!({ "lines": [{ "foreign_ammo": "Demo", "shots": 1, "defect_cause": "  " }] }),
+    )
+    .await;
+    assert!(session["lines"][0]["defect_cause"].is_null());
+    assert_sessions(&pool).await;
+}
+
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn a_product_lists_its_defective_rounds(pool: PgPool) {
+    let TwoUsers { app, alice, bob } = two_users(pool.clone()).await;
+    let lists = Lists::of(&app, &alice).await;
+    let nine = product(
+        &app,
+        &alice,
+        &lists,
+        "Pistolenpatrone",
+        "9mm Luger",
+        "Demo FMJ",
+    )
+    .await;
+    let twin = product(
+        &app,
+        &alice,
+        &lists,
+        "Pistolenpatrone",
+        "9mm Luger",
+        "Demo FMJ 2",
+    )
+    .await;
+    let boxes = buy(&app, &alice, &nine, 3, 50, None, "2026-01-01").await;
+    let defects = |product: &str| format!("/ammo/types/{product}/defects");
+    let empty = api(&app, &alice, Method::GET, &defects(&nine), Value::Null).await;
+    empty.assert(StatusCode::OK);
+    assert_eq!(empty.json, json!({ "rounds": 0, "entries": [] }));
+
+    let session = save(
+        &app,
+        &alice,
+        json!({ "date": "2026-03-01", "lines": [
+            { "ammo_type_id": nine, "shots": 10, "defective": 2, "defect_cause": "Demo Zündversager" },
+            { "ammo_type_id": nine, "shots": 10 },
+        ] }),
+    )
+    .await;
+    let trashed = save(
+        &app,
+        &alice,
+        json!({ "date": "2026-03-02", "lines": [{ "ammo_type_id": nine, "shots": 1, "defective": 7 }] }),
+    )
+    .await;
+    sessions(
+        &app,
+        &alice,
+        Method::DELETE,
+        &format!("/{}", id(&trashed)),
+        Value::Null,
+    )
+    .await
+    .assert(StatusCode::NO_CONTENT);
+    for (box_id, rounds, date, note) in [
+        (&boxes[1], -3, "2026-04-01", json!("Demo Hülse gerissen")),
+        (&boxes[1], -1, "2026-02-01", Value::Null),
+        (&boxes[2], -4, "2026-05-01", Value::Null),
+    ] {
+        api(
+            &app,
+            &alice,
+            Method::POST,
+            &format!("/ammo/boxes/{box_id}/movements"),
+            json!({ "reason": "defective", "rounds": rounds, "date": date, "note": note }),
+        )
+        .await
+        .assert(StatusCode::CREATED);
+    }
+    // A box in the trash counts no more, like a session in the trash.
+    api(
+        &app,
+        &alice,
+        Method::DELETE,
+        &format!("/ammo/boxes/{}", boxes[2]),
+        Value::Null,
+    )
+    .await
+    .assert(StatusCode::NO_CONTENT);
+
+    // Merged, the product that stays has them.
+    api(
+        &app,
+        &alice,
+        Method::POST,
+        &format!("/ammo/types/{nine}/merge"),
+        json!({ "into_id": twin }),
+    )
+    .await
+    .assert(StatusCode::OK);
+    api(&app, &alice, Method::GET, &defects(&nine), Value::Null)
+        .await
+        .assert(StatusCode::NOT_FOUND);
+    let reply = api(&app, &alice, Method::GET, &defects(&twin), Value::Null).await;
+    reply.assert(StatusCode::OK);
+    assert_eq!(
+        reply.json,
+        json!({ "rounds": 6, "entries": [
+            { "date": "2026-04-01", "rounds": 3, "cause": "Demo Hülse gerissen",
+              "session_id": null, "box_id": boxes[1], "box_no": 2 },
+            { "date": "2026-03-01", "rounds": 2, "cause": "Demo Zündversager",
+              "session_id": id(&session), "box_id": null, "box_no": null },
+            { "date": "2026-02-01", "rounds": 1, "cause": null,
+              "session_id": null, "box_id": boxes[1], "box_no": 2 },
+        ] })
+    );
+    // Another inventory's product is unknown.
+    let reply = request(Method::GET, &format!("/api/v1{}", defects(&twin)))
+        .token(&bob.token)
+        .send(&app)
+        .await;
+    reply.assert(StatusCode::NOT_FOUND);
+    assert_sessions(&pool).await;
+}

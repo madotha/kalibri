@@ -143,11 +143,13 @@ fn pairs(value: &Value) -> Vec<(String, i64)> {
         .collect()
 }
 
-/// A line of a vector: `rounds`, or `shots` with `consumed` and `reusable` as the form sends them.
+/// A line of a vector: `rounds`, or `shots` with `defective` (0 if left out), `consumed` and
+/// `reusable` as the form sends them.
 fn demand(line: &Value) -> Result<LineDemand<String>, CalcError> {
     let rounds = if line.get("shots").is_some() {
         consumed(
             int(line, "shots"),
+            line["defective"].as_i64().unwrap_or(0),
             line["consumed"].as_i64(),
             line["reusable"].as_bool().expect("reusable"),
         )?
@@ -188,6 +190,7 @@ fn consumed_follows_the_vectors() {
     for v in read("consumed") {
         let got = consumed(
             int(&v, "shots"),
+            int(&v, "defective"),
             v["typed"].as_i64(),
             v["reusable"].as_bool().unwrap(),
         );

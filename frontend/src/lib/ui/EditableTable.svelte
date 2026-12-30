@@ -168,7 +168,7 @@
 		width: 10%;
 	}
 	col.tools {
-		width: 7rem;
+		width: 10rem;
 	}
 	th {
 		padding: var(--space-2);

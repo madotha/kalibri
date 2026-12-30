@@ -12,6 +12,13 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 ### Added
 
+- Defective rounds: a line of a session takes how many rounds did not fire or could not be used ("Defekte
+  Munition"), with an optional cause (empty: "Ursache unbekannt"). They leave the stock with the line and cost like
+  fired rounds, but are no shots, so the weapon's round count leaves them out. On the desktop Alt+V shows the fields
+  in the row. The session and its list show them, the full export (JSON) has them, and a product's page lists its
+  defective rounds from sessions and from boxes ("defekt" on the box page, whose remark is now "Ursache"), so a bad
+  batch shows. In the API: `defective` and `defect_cause` on session lines, `defective` on sessions, and
+  `GET /api/v1/ammo/types/{id}/defects`.
 - Low stock and fit: the mark "Wenig Bestand" on the start page and the stock view now has an icon and names the
   minimum; "Mindestbestand" under each calibre of the stock view opens that calibre to set it. When logging
   foreign ammunition, the calibres of the weapon come first, and a calibre that does not fit is pointed out, as

@@ -8,6 +8,7 @@
 		type AmmoBox,
 		type AmmoType,
 		type Lists,
+		type ProductDefects,
 		type TakenNumber
 	} from '#lib/api/client.ts';
 	import { failureMessage } from '#lib/api/messages.ts';
@@ -18,7 +19,7 @@
 	import TakenNumbers from '#lib/ammo/TakenNumbers.svelte';
 	import { calibreName, oldestBoxes, productName } from '#lib/ammo/view.ts';
 	import { discreet, HIDDEN } from '#lib/discreet.svelte.ts';
-	import { formatCount, formatMoney } from '#lib/number.ts';
+	import { formatCount, formatDate, formatMoney } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
 	import { Button, DiscreetSwitch, Picker } from '#lib/ui/index.ts';
@@ -30,6 +31,7 @@
 	let type = $state<AmmoType | null>(null);
 	let types = $state<AmmoType[]>([]);
 	let boxes = $state<AmmoBox[]>([]);
+	let defects = $state<ProductDefects | null>(null);
 	let lists = $state<Lists | null>(null);
 	let showEmpty = $state(false);
 	let message = $state('');
@@ -46,15 +48,17 @@
 
 	async function load(which: string = id) {
 		try {
-			const [products, found, all] = await Promise.all([
+			const [products, found, all, defective] = await Promise.all([
 				api.ammoTypes(),
 				api.ammoBoxes({ ammo_type_id: which, state: showEmpty ? 'all' : 'stock' }),
-				api.lists()
+				api.lists(),
+				// A product that is not there answers 404 here too; the list above says so.
+				api.ammoTypeDefects(which).catch(() => null)
 			]);
 			if (which !== id) return;
 			types = products;
 			type = products.find((t) => t.id === which) ?? null;
-			[boxes, lists] = [found, all];
+			[boxes, lists, defects] = [found, all, defective];
 			message = type ? '' : m.error_not_found();
 		} catch (caught) {
 			await failed(caught);
@@ -79,6 +83,8 @@
 	);
 	const target = $derived(targets.find((t) => t.id === into));
 	const count = (value: number) => (discreet.on ? HIDDEN : formatCount(value));
+	/** The newest defects listed; a bad batch shows among them. */
+	const DEFECTS_SHOWN = 20;
 
 	function show(part: typeof open) {
 		open = part;
@@ -230,6 +236,41 @@
 				<p class="muted">{m.ammo_no_boxes()}</p>
 			{/if}
 		</section>
+
+		{#if defects && defects.rounds > 0}
+			<section aria-labelledby="defects">
+				<h2 id="defects">{m.ammo_defects()}</h2>
+				<p>{m.ammo_defects_total({ count: count(defects.rounds) })}</p>
+				<ul class="card rows">
+					{#each defects.entries.slice(0, DEFECTS_SHOWN) as entry, index (index)}
+						<li>
+							<a
+								class="row"
+								href={entry.session_id
+									? resolve('/sessions/[id]', { id: entry.session_id })
+									: resolve('/ammo/boxes/[id]', { id: entry.box_id ?? '' })}
+							>
+								<span class="main">
+									{formatDate(entry.date)} ·
+									{m.ses_defective_count({ count: count(entry.rounds) })}
+								</span>
+								<span class="muted">
+									{entry.cause ?? m.ses_defect_unknown()} ·
+									{entry.session_id
+										? m.ammo_defect_in_session()
+										: m.ammo_defect_in_box({ number: `#${entry.box_no ?? ''}` })}
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+				{#if defects.entries.length > DEFECTS_SHOWN}
+					<p class="muted">
+						{m.ammo_defects_more({ count: formatCount(defects.entries.length - DEFECTS_SHOWN) })}
+					</p>
+				{/if}
+			</section>
+		{/if}
 	{:else if !message}
 		<p role="status">{m.setup_loading()}</p>
 	{/if}

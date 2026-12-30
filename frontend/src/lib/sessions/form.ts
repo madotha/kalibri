@@ -37,7 +37,14 @@ export interface LineValues {
 	foreignAmmo: string;
 	foreignCalibre: string;
 	shots: string;
-	/** Rounds that leave the stock where they are not the shots: lost or broken bolts and arrows. */
+	/** Rounds that did not fire or could not be used: they leave the stock but are no shots. */
+	defective: string;
+	/** Why they failed; empty: unknown. */
+	cause: string;
+	/**
+	 * Rounds that leave the stock where they are not the shots and the defective ones: lost or broken bolts and
+	 * arrows.
+	 */
 	lost: string;
 	approximate: boolean;
 	/** "Schachteln wählen": rounds typed per box ID; none: the app chooses. */
@@ -67,6 +74,8 @@ export const emptyLine = (key: string = newId()): LineValues => ({
 	foreignAmmo: '',
 	foreignCalibre: '',
 	shots: '',
+	defective: '',
+	cause: '',
 	lost: '',
 	approximate: false,
 	chosen: {},
@@ -99,6 +108,8 @@ export const isBlank = (line: LineValues): boolean =>
 	(!line.weapon || line.carried) &&
 	!line.ammo &&
 	!line.shots.trim() &&
+	!line.defective.trim() &&
+	!line.cause.trim() &&
 	!line.note.trim() &&
 	!line.approximate;
 
@@ -110,7 +121,12 @@ export function changed(line: LineValues, part: Partial<LineValues>): LineValues
 		next.chosen = {};
 		next.lost = '';
 	}
-	if (next.ammo !== line.ammo || next.shots !== line.shots || next.lost !== line.lost) {
+	if (
+		next.ammo !== line.ammo ||
+		next.shots !== line.shots ||
+		next.lost !== line.lost ||
+		next.defective !== line.defective
+	) {
 		next.keep = false;
 	}
 	return next;
@@ -120,7 +136,7 @@ export function changed(line: LineValues, part: Partial<LineValues>): LineValues
 export function sessionLines(session: RangeSession, types: AmmoType[]): LineValues[] {
 	return session.lines.map((line) => {
 		const reusable = types.find((t) => t.id === line.ammo_type_id)?.reusable ?? false;
-		const usual = reusable ? 0 : line.shots;
+		const usual = reusable ? line.defective : line.shots + line.defective;
 		return {
 			...emptyLine(line.id),
 			id: line.id,
@@ -130,6 +146,8 @@ export function sessionLines(session: RangeSession, types: AmmoType[]): LineValu
 			foreignAmmo: line.foreign_ammo ?? '',
 			foreignCalibre: line.foreign_calibre_id ?? '',
 			shots: String(line.shots),
+			defective: line.defective > 0 ? String(line.defective) : '',
+			cause: line.defect_cause ?? '',
 			lost: line.consumed === usual ? '' : String(line.consumed),
 			approximate: line.approximate,
 			chosen: Object.fromEntries(
@@ -166,6 +184,8 @@ export function copyLines(session: RangeSession, items: Item[], types: AmmoType[
 		id: '',
 		weapon: line.weapon === FOREIGN || items.some((i) => i.id === line.weapon) ? line.weapon : '',
 		shots: '',
+		defective: '',
+		cause: '',
 		lost: '',
 		approximate: false,
 		chosen: {},
@@ -256,13 +276,26 @@ export function stockBoxes(boxes: AmmoBox[], saved: RangeSession | null): StockB
 	}));
 }
 
-/** What a line takes out of the stock; null while the shots (or the lost ones) are no number. */
+/** A count that may be left empty (then `empty`); undefined when it is no number. */
+function optionalCount<T>(typed: string, empty: T): number | T | undefined {
+	return typed.trim() === '' ? empty : (countOf(typed) ?? undefined);
+}
+
+/**
+ * What a line takes out of the stock; null while the shots, the defective or the lost ones are no number, or the
+ * lost ones are fewer than the defective ones.
+ */
 export function roundsOf(line: LineValues, types: AmmoType[]): number | null {
 	const shots = countOf(line.shots);
-	const lost = line.lost.trim() === '' ? null : countOf(line.lost);
-	if (shots === null || (line.lost.trim() !== '' && lost === null)) return null;
+	const defective = optionalCount(line.defective, 0);
+	const lost = optionalCount(line.lost, null);
+	if (shots === null || defective === undefined || lost === undefined) return null;
 	const reusable = types.find((t) => t.id === line.ammo)?.reusable ?? false;
-	return consumed(shots, lost, reusable);
+	try {
+		return consumed(shots, defective, lost, reusable);
+	} catch {
+		return null;
+	}
 }
 
 /** The boxes chosen with rounds, and their sum; entries that are no number make the sum null. */
@@ -389,9 +422,14 @@ export function sessionInput(values: SessionValues, types: AmmoType[]): Built {
 		const at = (field: string) => `lines[${i}].${field}`;
 		const shots = countOf(line.shots);
 		const lost = line.lost.trim() === '' ? null : countOf(line.lost);
+		const defective = optionalCount(line.defective, 0);
+		const cause = text(line.cause);
 		const rounds = roundsOf(line, types);
 		if (shots === null) errors[at('shots')] = line.shots.trim() === '' ? 'required' : 'invalid';
 		if (line.lost.trim() !== '' && lost === null) errors[at('consumed')] = 'invalid';
+		if (defective === undefined) errors[at('defective')] = 'invalid';
+		else if (lost !== null && lost < defective) errors[at('defective')] = 'too_large';
+		else if (cause !== null && defective === 0) errors[at('defective')] = 'required';
 		if (!line.ammo || (line.ammo === FOREIGN && !line.foreignAmmo.trim())) {
 			errors[at(line.ammo ? 'foreign_ammo' : 'ammo_type_id')] = 'required';
 		}
@@ -411,6 +449,8 @@ export function sessionInput(values: SessionValues, types: AmmoType[]): Built {
 			foreign_ammo: foreign ? text(line.foreignAmmo) : null,
 			foreign_calibre_id: foreign ? text(line.foreignCalibre) : null,
 			shots: shots ?? 0,
+			defective: defective ?? 0,
+			defect_cause: cause,
 			consumed: lost,
 			approximate: line.approximate,
 			boxes: choosing ? chosen.map(([box_id, n]) => ({ box_id, rounds: n })) : null,
@@ -444,6 +484,8 @@ export function isSaved(session: RangeSession, input: SessionInput): boolean {
 		l.foreign_ammo ?? null,
 		l.foreign_calibre_id ?? null,
 		l.shots,
+		l.defective ?? 0,
+		l.defect_cause ?? null,
 		l.approximate ?? false,
 		l.note ?? null,
 		(l.boxes ?? []).map((b) => `${b.box_id}:${b.rounds}`).join()
@@ -482,12 +524,18 @@ export function fixShortage(
 ): LineValues[] {
 	const line = lines[at];
 	const rounds = roundsOf(line, types) ?? 0;
-	const there = String(rounds - unallocated);
+	const there = rounds - unallocated;
 	const type = types.find((t) => t.id === line.ammo);
+	// The defective rounds come first out of what is there; they are at most that many.
+	const defective = Math.min(countOf(line.defective) ?? 0, there);
+	const kept = {
+		defective: defective > 0 ? String(defective) : '',
+		cause: defective > 0 ? line.cause : ''
+	};
 	// Bolts and arrows: the shortage is about the lost ones, the shots stay.
 	const lowered: LineValues = type?.reusable
-		? { ...line, lost: there, chosen: {} }
-		: { ...line, shots: there, lost: '', chosen: {} };
+		? { ...line, ...kept, lost: String(there), chosen: {} }
+		: { ...line, ...kept, shots: String(there - defective), lost: '', chosen: {} };
 	if (fix === 'keep') return lines.map((l, i) => (i === at ? { ...l, keep: true } : l));
 	if (fix === 'lower') return lines.map((l, i) => (i === at ? lowered : l));
 	const foreign: LineValues = {
@@ -503,7 +551,17 @@ export function fixShortage(
 	if (rounds === unallocated) {
 		// Nothing of the product is there: the line itself becomes the foreign one.
 		return lines.map((l, i) =>
-			i === at ? { ...foreign, key: l.key, id: l.id, shots: l.shots, note: l.note } : l
+			i === at
+				? {
+						...foreign,
+						key: l.key,
+						id: l.id,
+						shots: l.shots,
+						defective: l.defective,
+						cause: l.cause,
+						note: l.note
+					}
+				: l
 		);
 	}
 	return lines.flatMap((l, i) => (i === at ? [lowered, foreign] : [l]));

@@ -44,6 +44,8 @@ pub struct SessionSummary {
     pub ammo_type_ids: Vec<Uuid>,
     /// Shots of all lines.
     pub shots: i64,
+    /// Defective rounds of all lines (not among the shots).
+    pub defective: i64,
     /// Rounds of all lines that no box could give: an open task.
     pub unallocated: i64,
     /// Only for a session in the trash: since when (it is gone for good 30 days later).
@@ -74,6 +76,7 @@ pub async fn summaries(
                                FILTER (WHERE l.ammo_type_id IS NOT NULL),
                            '{}') AS "ammo_type_ids!",
                   coalesce(sum(l.shots), 0)::int8 AS "shots!",
+                  coalesce(sum(l.defective), 0)::int8 AS "defective!",
                   coalesce(sum(l.unallocated), 0)::int8 AS "unallocated!",
                   s.deleted_at, s.version, s.created_at, s.updated_at
            FROM range_sessions s
@@ -131,7 +134,11 @@ pub struct SessionLine {
     pub foreign_ammo: Option<String>,
     pub foreign_calibre_id: Option<Uuid>,
     pub shots: i32,
-    /// Rounds that leave the stock.
+    /// Rounds that did not fire or could not be used: part of `consumed`, not of `shots`.
+    pub defective: i32,
+    /// Why they failed; `null`: unknown (or no defective rounds).
+    pub defect_cause: Option<String>,
+    /// Rounds that leave the stock (the defective ones included).
     pub consumed: i32,
     /// The counts are not exact.
     pub approximate: bool,
@@ -164,6 +171,8 @@ pub struct RangeSession {
     pub client_id: Option<Uuid>,
     pub lines: Vec<SessionLine>,
     pub shots: i64,
+    /// Defective rounds of all lines.
+    pub defective: i64,
     pub unallocated: i64,
     /// Cost of all rounds taken from boxes with a price.
     pub cost_rappen: i64,
@@ -186,6 +195,8 @@ struct LineRow {
     foreign_ammo: Option<String>,
     foreign_calibre_id: Option<Uuid>,
     shots: i32,
+    defective: i32,
+    defect_cause: Option<String>,
     consumed: i32,
     approximate: bool,
     books_stock: bool,
@@ -202,7 +213,8 @@ async fn line_rows(
     sqlx::query_as!(
         LineRow,
         "SELECT id, item_id, foreign_weapon, ammo_type_id, foreign_ammo, foreign_calibre_id,
-                shots, consumed, approximate, books_stock, unallocated, note
+                shots, defective, defect_cause, consumed, approximate, books_stock, unallocated,
+                note
          FROM session_lines WHERE session_id = $1 AND inventory_id = $2
          ORDER BY sort, id",
         session,
@@ -510,6 +522,17 @@ async fn chosen_stock(
     Ok(candidates(conn, scope, &products, own).await?)
 }
 
+/// Shots, defective rounds, unallocated rounds and lines with a box without price, of all lines.
+fn totals(lines: &[SessionLine]) -> [i64; 4] {
+    let sum = |of: fn(&SessionLine) -> i64| lines.iter().map(of).sum::<i64>();
+    [
+        sum(|l| l.shots.into()),
+        sum(|l| l.defective.into()),
+        sum(|l| l.unallocated.into()),
+        sum(|l| l.without_price.into()),
+    ]
+}
+
 /// One session with its lines, also one in the trash (`trash`: only there, not older than 30
 /// days; else only a live one). `None`: no such session of the inventory.
 pub async fn detail(
@@ -547,7 +570,6 @@ pub async fn detail(
         Vec::new()
     };
     let mut lines = Vec::with_capacity(rows.len());
-    let (mut shots, mut unallocated, mut lines_without_price) = (0_i64, 0_i64, 0_i64);
     let mut session_costs = Vec::new();
     for line in rows {
         let chosen_boxes = chosen.get(&line.id).cloned();
@@ -576,9 +598,6 @@ pub async fn detail(
         }
         let cost_rappen = kalibri_calc::total(&line_costs).map_err(ApiError::internal)?;
         session_costs.push(cost_rappen);
-        shots += i64::from(line.shots);
-        unallocated += i64::from(line.unallocated);
-        lines_without_price += i64::from(without_price);
         lines.push(SessionLine {
             id: line.id,
             item_id: line.item_id,
@@ -587,6 +606,8 @@ pub async fn detail(
             foreign_ammo: line.foreign_ammo,
             foreign_calibre_id: line.foreign_calibre_id,
             shots: line.shots,
+            defective: line.defective,
+            defect_cause: line.defect_cause,
             consumed: line.consumed,
             approximate: line.approximate,
             books_stock: line.books_stock,
@@ -598,6 +619,7 @@ pub async fn detail(
             note: line.note,
         });
     }
+    let [shots, defective, unallocated, lines_without_price] = totals(&lines);
     Ok(Some(RangeSession {
         id: row.id,
         date: row.date,
@@ -607,6 +629,7 @@ pub async fn detail(
         client_id: row.client_id,
         lines,
         shots,
+        defective,
         unallocated,
         cost_rappen: kalibri_calc::total(&session_costs).map_err(ApiError::internal)?,
         lines_without_price,

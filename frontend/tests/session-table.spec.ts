@@ -2,7 +2,7 @@ import { call, checkPage, expect, initialPassword, test } from './fixtures.ts';
 import { base32Decode, codeAt, nowStep } from './otp.ts';
 
 // Schiessen on the desktop (M2.4): a long session typed into the table without the mouse, saved once; the keys for
-// the boxes, "ungefähr" and removing a row; "Speichern und nächstes Schiessen". Needs a database that was just
+// the boxes, "ungefähr", defective rounds and removing a row; "Speichern und nächstes Schiessen". Needs a database that was just
 // created; the first run and the master data go through the API. The keys themselves are tested in
 // src/lib/ui/grid.test.ts, the typed date in src/lib/number.test.ts, booking and the access rules on the API.
 
@@ -22,6 +22,8 @@ interface Saved {
 		item_id: string | null;
 		ammo_type_id: string | null;
 		shots: number;
+		defective: number;
+		defect_cause: string | null;
 		approximate: boolean;
 		note: string | null;
 		chosen_boxes: { rounds: number }[] | null;
@@ -185,8 +187,20 @@ test('twenty lines typed with the keyboard alone', async ({ page }) => {
 		await expect(boxes).toBeHidden();
 		await expect(shotsOf(19)).toBeFocused();
 
+		// Alt+V: one dud in the last row, with its cause after the note.
+		await press('ArrowDown', 'Alt+KeyV');
+		await expect(row(20).getByRole('textbox', { name: 'Defekt', exact: true })).toBeFocused();
+		await keys.type('1');
+		await press('Tab', 'Tab');
+		await expect(
+			row(20).getByRole('textbox', { name: 'Ursache (optional)', exact: true })
+		).toBeFocused();
+		await keys.type('Zündversager');
+		await expect(page.getByText(/^Total: 219 Schuss · CHF\s88\.00 · 1 defekt/)).toBeVisible();
+		await checkPage(page);
+
 		// Enter in the last row, then that row is removed again.
-		await press('ArrowDown', 'Enter');
+		await press('Enter');
 		await expect(weaponOf(21)).toBeFocused();
 		await press('Alt+Shift+Delete');
 		await expect(row(21)).toBeHidden();
@@ -205,7 +219,7 @@ test('twenty lines typed with the keyboard alone', async ({ page }) => {
 		await press('ArrowRight', 'ArrowRight', 'Enter');
 		await expect(weaponOf(21)).toBeFocused();
 		await press('Control+Enter');
-		await expect(page.getByText(/^20 Zeilen, 219 Schuss, CHF\s87\.60 gebucht$/)).toBeVisible();
+		await expect(page.getByText(/^20 Zeilen, 219 Schuss, CHF\s88\.00 gebucht$/)).toBeVisible();
 		expect(posts).toBe(1);
 		const [only, ...more] = await sessions();
 		expect(more).toHaveLength(0);
@@ -224,6 +238,7 @@ test('twenty lines typed with the keyboard alone', async ({ page }) => {
 		expect(saved.lines[0].note).toBe('erste Serie');
 		expect(saved.lines[18].approximate).toBe(true);
 		expect(saved.lines[18].chosen_boxes).toMatchObject([{ rounds: 19 }]);
+		expect([saved.lines[19].defective, saved.lines[19].defect_cause]).toEqual([1, 'Zündversager']);
 	});
 
 	await test.step('save and on to the next session', async () => {

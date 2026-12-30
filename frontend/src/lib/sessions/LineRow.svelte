@@ -30,6 +30,9 @@
 		/** Whether "Schachteln wählen" is open below the row. */
 		choosing: boolean;
 		onchoose: () => void;
+		/** Whether the fields for defective rounds are shown (in the shots and the note column). */
+		defects: boolean;
+		ondefects: () => void;
 		onremove: () => void;
 	}
 
@@ -47,6 +50,8 @@
 		onchange,
 		choosing,
 		onchoose,
+		defects,
+		ondefects,
 		onremove
 	}: Props = $props();
 
@@ -129,6 +134,15 @@
 		error={error('shots')}
 		bind:value={() => line.shots, (value) => set({ shots: value })}
 	/>
+	{#if defects}
+		<NumberInput
+			label={m.ses_defective()}
+			mode="numeric"
+			decimals={0}
+			error={error('defective')}
+			bind:value={() => line.defective, (value) => set({ defective: value })}
+		/>
+	{/if}
 	{#if type?.reusable || line.lost !== ''}
 		<NumberInput
 			label={m.ses_lost()}
@@ -147,6 +161,16 @@
 		maxlength={1000}
 		bind:value={() => line.note, (value) => set({ note: value })}
 	/>
+	{#if defects}
+		<TextField
+			label={m.items_optional({ label: m.ses_defect_cause() })}
+			hint={m.ses_defect_cause_hint()}
+			autocomplete="off"
+			maxlength={200}
+			error={error('defect_cause')}
+			bind:value={() => line.cause, (value) => set({ cause: value })}
+		/>
+	{/if}
 </td>
 <td role="gridcell" data-col="boxes">
 	{#if taken}<p class="muted" role="status">{m.ses_from_boxes({ boxes: taken })}</p>{/if}
@@ -180,6 +204,15 @@
 			onclick={() => set({ approximate: !line.approximate })}
 		>
 			{m.ses_approximately_short()}
+		</Button>
+		<Button
+			variant={line.defective.trim() !== '' && line.defective.trim() !== '0' ? 'tinted' : 'plain'}
+			tabindex={-1}
+			aria-expanded={defects}
+			aria-label={m.ses_defective_line({ number: String(number) })}
+			onclick={ondefects}
+		>
+			{m.ses_defective_short()}
 		</Button>
 		<Button
 			variant="plain"

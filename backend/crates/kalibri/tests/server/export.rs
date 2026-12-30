@@ -641,7 +641,8 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
             &json!({ "date": "2026-07-01", "note": "Demo Schiessen", "lines": [
             { "item_id": inventory.weapon, "ammo_type_id": product, "shots": 4,
               "boxes": [{ "box_id": chosen, "rounds": 4 }] },
-            { "foreign_weapon": "Demo Fremdwaffe", "foreign_ammo": "Demo Fremd", "shots": 2 },
+            { "foreign_weapon": "Demo Fremdwaffe", "foreign_ammo": "Demo Fremd", "shots": 2,
+              "defective": 1, "defect_cause": "Demo Versager" },
         ] }),
         )
         .send(&app)
@@ -739,6 +740,17 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
         json!([{ "box_id": chosen, "rounds": 4 }])
     );
     assert_eq!(doc["session_lines"][1]["foreign_weapon"], "Demo Fremdwaffe");
+    assert_eq!(line["defective"], 0);
+    assert!(line["defect_cause"].is_null());
+    let foreign = &doc["session_lines"][1];
+    assert_eq!(
+        [
+            &foreign["defective"],
+            &foreign["defect_cause"],
+            &foreign["consumed"]
+        ],
+        [&json!(1), &json!("Demo Versager"), &json!(3)]
+    );
     let booked: Vec<&Value> = doc["movements"]
         .as_array()
         .unwrap()

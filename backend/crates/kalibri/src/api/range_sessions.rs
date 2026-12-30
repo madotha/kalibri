@@ -45,6 +45,7 @@ pub const NOTE_MAX: usize = 2000;
 pub const LINE_NOTE_MAX: usize = 1000;
 pub const FOREIGN_WEAPON_MAX: usize = 100;
 pub const FOREIGN_AMMO_MAX: usize = 200;
+pub const DEFECT_CAUSE_MAX: usize = 200;
 /// Most shots or rounds of one line, and most chosen boxes.
 pub const ROUNDS_MAX: i32 = BOX_ROUNDS_MAX;
 pub const CHOSEN_MAX: usize = 100;
@@ -67,7 +68,14 @@ pub struct LineInput {
     pub foreign_calibre_id: Option<Uuid>,
     /// 0 to 1 000 000.
     pub shots: i32,
-    /// Rounds that leave the stock; left out: the shots, for reusable ammunition 0.
+    /// Rounds that did not fire or could not be used, 0 to 1 000 000: they leave the stock with
+    /// the line but are no shots (the weapon's round count does not include them).
+    #[serde(default)]
+    pub defective: i32,
+    /// Why they failed, only with defective rounds; left out: the cause is unknown.
+    pub defect_cause: Option<String>,
+    /// Rounds that leave the stock, at least the defective ones; left out: the shots plus the
+    /// defective rounds, for reusable ammunition the defective ones.
     pub consumed: Option<i32>,
     #[serde(default)]
     pub approximate: bool,
@@ -106,6 +114,8 @@ struct Line {
     foreign_ammo: Option<String>,
     foreign_calibre_id: Option<Uuid>,
     shots: i32,
+    defective: i32,
+    defect_cause: Option<String>,
     consumed: Option<i32>,
     approximate: bool,
     boxes: Option<Vec<ChosenBox>>,
@@ -153,6 +163,16 @@ fn checked_line(check: &mut Check, index: usize, input: LineInput) -> Line {
         check.reject(&at("foreign_calibre_id"), "invalid");
     }
     rounds(check, &at("shots"), input.shots);
+    rounds(check, &at("defective"), input.defective);
+    let defect_cause = check.text(
+        &at("defect_cause"),
+        input.defect_cause.as_deref(),
+        DEFECT_CAUSE_MAX,
+        false,
+    );
+    if defect_cause.is_some() && input.defective == 0 {
+        check.reject(&at("defective"), "required");
+    }
     if let Some(consumed) = input.consumed {
         rounds(check, &at("consumed"), consumed);
     }
@@ -178,6 +198,8 @@ fn checked_line(check: &mut Check, index: usize, input: LineInput) -> Line {
         foreign_ammo,
         foreign_calibre_id: input.foreign_calibre_id,
         shots: input.shots,
+        defective: input.defective,
+        defect_cause,
         consumed: input.consumed,
         approximate: input.approximate,
         boxes: input.boxes.filter(|b| !b.is_empty()),
@@ -293,14 +315,20 @@ async fn resolve(
             .ok_or(ApiError::NotFound)?,
             None => false,
         };
-        let n = kalibri_calc::consumed(
+        let n = match kalibri_calc::consumed(
             i64::from(line.shots),
+            i64::from(line.defective),
             line.consumed.map(i64::from),
             reusable,
-        )
-        .ok()
-        .and_then(|n| i32::try_from(n).ok())
-        .ok_or_else(|| ApiError::field(&at("consumed"), "invalid"))?;
+        ) {
+            Ok(n) if n <= i64::from(ROUNDS_MAX) => i32::try_from(n).map_err(ApiError::internal)?,
+            // The shots and the defective rounds together are more than a line may consume.
+            Ok(_) => return Err(ApiError::field(&at("defective"), "invalid")),
+            Err(kalibri_calc::CalcError::Defective) => {
+                return Err(ApiError::field(&at("defective"), "too_large"));
+            }
+            Err(_) => return Err(ApiError::field(&at("consumed"), "invalid")),
+        };
         if let Some(boxes) = &line.boxes {
             let ids: Vec<Uuid> = boxes.iter().map(|b| b.box_id).collect();
             let found = sqlx::query!(
@@ -359,7 +387,7 @@ async fn write_lines(
                 "UPDATE session_lines SET sort = $3, item_id = $4, foreign_weapon = $5,
                         ammo_type_id = $6, foreign_ammo = $7, foreign_calibre_id = $8,
                         shots = $9, consumed = $10, approximate = $11, books_stock = $12,
-                        unallocated = 0, note = $13
+                        unallocated = 0, note = $13, defective = $14, defect_cause = $15
                  WHERE id = $1 AND inventory_id = $2",
                 id,
                 scope_id,
@@ -374,6 +402,8 @@ async fn write_lines(
                 line.approximate,
                 books_stock,
                 line.note,
+                line.defective,
+                line.defect_cause,
             )
             .execute(&mut *tx)
             .await?;
@@ -382,8 +412,8 @@ async fn write_lines(
             sqlx::query_scalar!(
                 "INSERT INTO session_lines (inventory_id, session_id, sort, item_id,
                         foreign_weapon, ammo_type_id, foreign_ammo, foreign_calibre_id, shots,
-                        consumed, approximate, books_stock, note)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                        consumed, approximate, books_stock, note, defective, defect_cause)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
                  RETURNING id",
                 scope_id,
                 session,
@@ -398,6 +428,8 @@ async fn write_lines(
                 line.approximate,
                 books_stock,
                 line.note,
+                line.defective,
+                line.defect_cause,
             )
             .fetch_one(&mut *tx)
             .await?
@@ -461,6 +493,8 @@ const BODY_ERRORS: &str = "`lines`: `required`, `too_long` (more than 200); `lin
     `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: \
     `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); \
     `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; \
+    `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), \
+    `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); \
     `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` \
     (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or \
     twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`";

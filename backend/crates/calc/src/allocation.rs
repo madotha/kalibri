@@ -46,9 +46,17 @@ pub struct LineAllocation<K> {
     pub unallocated: i64,
 }
 
-/// What a line consumes: the typed number, else the shots, and for reusable ammunition (bolts,
-/// arrows) 0 (only what was lost or broken leaves the stock, R-21).
-pub fn consumed(shots: i64, typed: Option<i64>, reusable: bool) -> Result<i64, CalcError> {
+/// What a line consumes (`concept/data-model.md` 7.5): the typed number, else the shots plus
+/// the defective rounds, and for reusable ammunition (bolts, arrows) only the defective ones
+/// (only what was lost or broken leaves the stock, R-21). Defective rounds always leave the
+/// stock, so a typed number below them is refused (`defective`); a sum above the largest count
+/// too (`rounds`).
+pub fn consumed(
+    shots: i64,
+    defective: i64,
+    typed: Option<i64>,
+    reusable: bool,
+) -> Result<i64, CalcError> {
     let count = |n: i64| {
         if (0..=MAX_COUNT).contains(&n) {
             Ok(n)
@@ -57,10 +65,13 @@ pub fn consumed(shots: i64, typed: Option<i64>, reusable: bool) -> Result<i64, C
         }
     };
     count(shots)?;
+    count(defective)?;
     match typed {
-        Some(n) => count(n),
-        None if reusable => Ok(0),
-        None => Ok(shots),
+        Some(n) if count(n)? < defective => Err(CalcError::Defective),
+        Some(n) => Ok(n),
+        None if reusable => Ok(defective),
+        // Both are at most MAX_COUNT: the sum fits an i64.
+        None => count(shots + defective),
     }
 }
 

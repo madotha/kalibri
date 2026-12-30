@@ -103,6 +103,9 @@
 									lines: lineCount(session.lines),
 									shots: formatCount(session.shots)
 								})}
+								{#if session.defective > 0}
+									· {m.ses_defective_count({ count: formatCount(session.defective) })}
+								{/if}
 							</span>
 							{#if weaponsOf(session)}<span class="muted">{weaponsOf(session)}</span>{/if}
 							{#if session.unallocated > 0}

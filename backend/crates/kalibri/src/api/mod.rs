@@ -159,6 +159,7 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(ammo::list, ammo::create))
         .routes(routes!(ammo::get, ammo::update, ammo::delete))
         .routes(routes!(ammo::merge))
+        .routes(routes!(ammo::defects))
         .routes(routes!(ammo::stock))
         .routes(routes!(ammo_boxes::stock_count))
         .routes(routes!(ammo_boxes::create_purchase))

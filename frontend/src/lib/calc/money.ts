@@ -12,7 +12,14 @@ export const MAX_RAPPEN = Number.MAX_SAFE_INTEGER;
 export const MAX_COUNT = 2147483647;
 
 export type CalcErrorCode =
-	'amount' | 'box_size' | 'rounds' | 'weight' | 'no_weight' | 'chosen_sum' | 'chosen_twice';
+	| 'amount'
+	| 'box_size'
+	| 'rounds'
+	| 'weight'
+	| 'no_weight'
+	| 'chosen_sum'
+	| 'chosen_twice'
+	| 'defective';
 
 export class CalcError extends RangeError {
 	readonly code: CalcErrorCode;

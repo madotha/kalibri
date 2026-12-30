@@ -27,6 +27,8 @@ pub enum CalcError {
     ChosenSum,
     /// A box chosen twice for one line.
     ChosenTwice,
+    /// A line consumes fewer rounds than it names as defective.
+    Defective,
 }
 
 impl CalcError {
@@ -40,6 +42,7 @@ impl CalcError {
             Self::NoWeight => "no_weight",
             Self::ChosenSum => "chosen_sum",
             Self::ChosenTwice => "chosen_twice",
+            Self::Defective => "defective",
         }
     }
 }

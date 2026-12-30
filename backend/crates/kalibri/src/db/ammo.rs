@@ -151,6 +151,66 @@ pub async fn one_type(
     Ok(types(executor, scope, Some(id)).await?.into_iter().next())
 }
 
+/// Rounds of a product that were defective, from a session line or booked out of a box.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DefectEntry {
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub date: Date,
+    pub rounds: i64,
+    /// Why they failed: the line's `defect_cause` or the movement's note; `null`: unknown.
+    pub cause: Option<String>,
+    /// The session of a line.
+    pub session_id: Option<Uuid>,
+    /// The box of a `defective` movement, with its number.
+    pub box_id: Option<Uuid>,
+    pub box_no: Option<i32>,
+}
+
+/// The defective rounds of a product: so that a bad batch shows.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProductDefects {
+    /// All defective rounds of the entries.
+    pub rounds: i64,
+    /// Newest first.
+    pub entries: Vec<DefectEntry>,
+}
+
+/// The defective rounds of a product: lines of sessions that are not in the trash, and
+/// `defective` movements of its boxes that are not in the trash; newest first.
+pub async fn defects(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    product: Uuid,
+) -> Result<ProductDefects, sqlx::Error> {
+    let entries = sqlx::query_as!(
+        DefectEntry,
+        r#"SELECT d.date AS "date!", d.rounds AS "rounds!", d.cause, d.session_id, d.box_id,
+                  d.box_no
+           FROM (SELECT s.date, l.defective::int8 AS rounds, l.defect_cause AS cause,
+                        s.id AS session_id, NULL::uuid AS box_id, NULL::int4 AS box_no,
+                        s.created_at, l.id
+                 FROM session_lines l JOIN range_sessions s ON s.id = l.session_id
+                 WHERE l.inventory_id = $1 AND s.inventory_id = $1 AND l.ammo_type_id = $2
+                   AND l.defective > 0 AND s.deleted_at IS NULL
+                 UNION ALL
+                 SELECT m.date, (-m.rounds)::int8, m.note, NULL, b.id, b.box_no, m.created_at,
+                        m.id
+                 FROM ammo_movements m JOIN ammo_boxes b ON b.id = m.box_id
+                 WHERE m.inventory_id = $1 AND b.inventory_id = $1 AND b.ammo_type_id = $2
+                   AND m.reason = 'defective' AND m.rounds < 0 AND b.deleted_at IS NULL) d
+           ORDER BY d.date DESC, d.created_at DESC, d.id DESC"#,
+        scope.get(),
+        product,
+    )
+    .fetch_all(executor)
+    .await?;
+    Ok(ProductDefects {
+        rounds: entries.iter().map(|e| e.rounds).sum(),
+        entries,
+    })
+}
+
 /// Holds every product row of the inventory (in the order of their IDs, like [`lock_types`])
 /// until the transaction ends: an import gives numbers in many products at once.
 pub async fn lock_all_types(tx: &mut PgConnection, scope: InventoryId) -> Result<(), sqlx::Error> {

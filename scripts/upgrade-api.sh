@@ -129,6 +129,19 @@ case "$mode" in
       404) pass "no ammunition in this release" ;;
       *) fail "ammunition: expected 201, got $ammo"; exit 1 ;;
     esac
+    # A session (a release before sessions has no such route: 404), with foreign ammunition so that
+    # the box above keeps its rounds. A later release reads it with no defective rounds.
+    if [ -s "$state/place.id" ]; then
+      ses="$(call admin POST /range-sessions '{"date":"2026-01-12","note":"Upgrade check session","lines":[{"foreign_ammo":"Upgrade check rounds","shots":5}]}')"
+      case "$ses" in
+        201)
+          sed -n 's/^{"id":"\([^"]*\)".*/\1/p' "$state/body" > "$state/session.id"
+          [ -s "$state/session.id" ] && pass "session made" || { fail "no id in the session"; exit 1; }
+          ;;
+        404) pass "no sessions in this release" ;;
+        *) fail "session: expected 201, got $ses"; exit 1 ;;
+      esac
+    fi
     invite used.token "used invitation" || exit 1
     expect "second user accepts the invitation" 200 user POST /invitations/accept \
       "{\"token\":\"$(get used.token)\",\"username\":\"upgrade-user\",\"display_name\":\"Upgrade User\",\"password\":\"$(get user.pw)\"}" || exit 1
@@ -164,6 +177,12 @@ case "$mode" in
     if [ -s "$state/box.id" ] && expect "admin reads the box" 200 admin-new GET "/ammo/boxes/$(get box.id)"; then
       has "box keeps its rounds" '"rounds_remaining":40'
       has "... and its movement" '"rounds":-10,"reason":"opening"'
+    fi
+    # Only when `setup` ran on a release with sessions.
+    if [ -s "$state/session.id" ] && expect "admin reads the session" 200 admin-new GET "/range-sessions/$(get session.id)"; then
+      has "session keeps its line" '"shots":5'
+      # Only a release with defective rounds names them: none for a session from before.
+      if grep -qF '"defective"' "$state/body"; then has "... without defective rounds" '"defective":0'; fi
     fi
     expect "open invitation still works" 200 none POST /invitations/check "{\"token\":\"$(get open.token)\"}" || true
     expect "used invitation is refused" 404 none POST /invitations/check "{\"token\":\"$(get used.token)\"}" || true

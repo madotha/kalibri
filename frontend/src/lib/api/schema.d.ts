@@ -482,6 +482,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ammo/types/{id}/defects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /ammo/types/{id}/defects`: the product's defective rounds, from sessions (not in the
+         *     trash) and from `defective` movements of its boxes (not in the trash), with their causes.
+         */
+        get: operations["ammo_type_defects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ammo/types/{id}/merge": {
         parameters: {
             query?: never;
@@ -2525,6 +2545,27 @@ export interface components {
             link: string;
             note?: string | null;
         };
+        /** @description Rounds of a product that were defective, from a session line or booked out of a box. */
+        DefectEntry: {
+            /**
+             * Format: uuid
+             * @description The box of a `defective` movement, with its number.
+             */
+            box_id?: string | null;
+            /** Format: int32 */
+            box_no?: number | null;
+            /** @description Why they failed: the line's `defect_cause` or the movement's note; `null`: unknown. */
+            cause?: string | null;
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            rounds: number;
+            /**
+             * Format: uuid
+             * @description The session of a line.
+             */
+            session_id?: string | null;
+        };
         /** @description The disposal of an item, without its class A values (buyer, remark). */
         Disposal: {
             /** Format: date */
@@ -2806,6 +2847,13 @@ export interface components {
             chosen_boxes: components["schemas"]["ChosenBox"][];
             /** Format: int32 */
             consumed: number;
+            /** @description Why they failed; empty: unknown. */
+            defect_cause?: string | null;
+            /**
+             * Format: int32
+             * @description Rounds that did not fire or could not be used (part of `consumed`, not of `shots`).
+             */
+            defective: number;
             foreign_ammo?: string | null;
             /** Format: uuid */
             foreign_calibre_id?: string | null;
@@ -3290,9 +3338,18 @@ export interface components {
             boxes?: components["schemas"]["ChosenBox"][] | null;
             /**
              * Format: int32
-             * @description Rounds that leave the stock; left out: the shots, for reusable ammunition 0.
+             * @description Rounds that leave the stock, at least the defective ones; left out: the shots plus the
+             *     defective rounds, for reusable ammunition the defective ones.
              */
             consumed?: number | null;
+            /** @description Why they failed, only with defective rounds; left out: the cause is unknown. */
+            defect_cause?: string | null;
+            /**
+             * Format: int32
+             * @description Rounds that did not fire or could not be used, 0 to 1 000 000: they leave the stock with
+             *     the line but are no shots (the weapon's round count does not include them).
+             */
+            defective?: number;
             /** @description Foreign ammunition (brand and description): counts for the weapon, books no stock. */
             foreign_ammo?: string | null;
             /**
@@ -3703,6 +3760,16 @@ export interface components {
             /** @description Always `about:blank`. */
             type: string;
         };
+        /** @description The defective rounds of a product: so that a bad batch shows. */
+        ProductDefects: {
+            /** @description Newest first. */
+            entries: components["schemas"]["DefectEntry"][];
+            /**
+             * Format: int64
+             * @description All defective rounds of the entries.
+             */
+            rounds: number;
+        };
         /** @description What the preview shows of a product. */
         ProductPreview: {
             /** @description `use_existing`: a product of the inventory; `create`: a new one. */
@@ -3826,6 +3893,11 @@ export interface components {
             created_at: string;
             /** Format: date */
             date: string;
+            /**
+             * Format: int64
+             * @description Defective rounds of all lines.
+             */
+            defective: number;
             /** Format: date-time */
             deleted_at?: string | null;
             /** Format: uuid */
@@ -4054,7 +4126,7 @@ export interface components {
             chosen_boxes?: components["schemas"]["ChosenBox"][] | null;
             /**
              * Format: int32
-             * @description Rounds that leave the stock.
+             * @description Rounds that leave the stock (the defective ones included).
              */
             consumed: number;
             /**
@@ -4062,6 +4134,13 @@ export interface components {
              * @description Cost of the rounds taken from boxes with a price.
              */
             cost_rappen: number;
+            /** @description Why they failed; `null`: unknown (or no defective rounds). */
+            defect_cause?: string | null;
+            /**
+             * Format: int32
+             * @description Rounds that did not fire or could not be used: part of `consumed`, not of `shots`.
+             */
+            defective: number;
             /** @description Foreign ammunition (brand and description), not in the stock. */
             foreign_ammo?: string | null;
             /** Format: uuid */
@@ -4094,6 +4173,11 @@ export interface components {
             created_at: string;
             /** Format: date */
             date: string;
+            /**
+             * Format: int64
+             * @description Defective rounds of all lines (not among the shots).
+             */
+            defective: number;
             /**
              * Format: date-time
              * @description Only for a session in the trash: since when (it is gone for good 30 days later).
@@ -6033,6 +6117,47 @@ export interface operations {
             };
             /** @description `in_use`: it has boxes or session lines; merge or hide it */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ammo_type_defects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Product ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The defective rounds of the product, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDefects"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9856,7 +9981,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid` */
+            /** @description `lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;

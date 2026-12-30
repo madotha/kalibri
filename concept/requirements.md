@@ -108,6 +108,7 @@ Scope: **MVP** = up to release 0.4.0 (M1 to M3); **Later** = M4 or after 1.0, wh
 | R-54 | The session form keeps unsent input on the device and is fast on the desktop for many lines (F-17) | [flows.md](flows.md) 3 | MVP |
 | R-55 | A settlement gives each participant's amount as text to copy (for a chat) and tracks "bezahlt" (F-28) | [flows.md](flows.md) 4 | MVP |
 | R-56 | A weapon's round count has a starting value and can be marked "Vorgeschichte unbekannt" (F-22, default until confirmed) | [data-model.md](data-model.md) 3 | MVP |
+| R-57 | Defective rounds (for a known or unknown reason) can be entered: in a session line with their count and an optional cause, and out of a box; they leave the stock and cost like fired rounds but are no shots, and a product shows how many of its rounds were defective (owner, 2026-12-30) | [data-model.md](data-model.md) 5.4, [flows.md](flows.md) 3.1, 3.3 and 5.5 | MVP |
 
 ## 10. Beyond the request
 

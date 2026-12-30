@@ -249,7 +249,10 @@ purchase date, then `box_no`, then `id`.
 | `rounds` | Signed: negative takes out, positive puts back |
 | `reason` | `opening` (used before the app, from the import or typed with a new box), `session`, `adjustment` (stock count), `given` (given away or sold), `defective`, `lost` |
 | `session_line_id` | Set for `session`; such movements are created and removed only by saving the session |
-| `date`, `note` | |
+| `date`, `note` | For `defective` the note is the cause ("Ursache"); empty: unknown. The product page lists it (5.4) |
+
+Defective rounds of a session are not a `defective` movement: they are part of the line's `consumed` and leave the
+box with its `session` movements (5.2, 5.4).
 
 Invariant, checked by a test on every booking path: `rounds_remaining = rounds_initial + sum(rounds)`.
 Movements are never edited; a correction is a new movement, except those of a session, which are replaced when the
@@ -328,13 +331,15 @@ No time, no duration, no kind of shooting, no results.
 | `item_id` or `foreign_weapon` (text) | A weapon of the inventory (own or borrowed), or the text for a one-off foreign one (R-30). At most one of them; both empty is allowed (ammunition handed to someone, weapon unknown) |
 | `ammo_type_id` or `foreign_ammo` (text) + `foreign_calibre_id` | Ammunition from the stock, or foreign ammunition as text (R-14). Exactly one of them |
 | `shots` | integer ≥ 0. Counts for the weapon when `item_id` is set |
-| `consumed` | integer ≥ 0. Rounds that leave the stock. Default = `shots`; for reusable ammunition default 0 and the user types what was lost or broken (R-21) |
+| `defective` | integer ≥ 0, default 0. Rounds that did not fire or could not be used (Versager, damaged): part of `consumed`, not of `shots`, so they cost like fired rounds but do not count for the weapon (5.4) |
+| `defect_cause` | Text (200) or empty: why they failed; empty = "Ursache unbekannt". Only with `defective` > 0 |
+| `consumed` | integer ≥ 0, at least `defective`. Rounds that leave the stock. Default = `shots` + `defective`; for reusable ammunition default `defective` and the user types what was lost or broken (R-21) |
 | `approximate` | boolean (R-29) |
 | `participant_id` | → event_participants; only in a session of an event; empty = the user |
 | `books_stock` | boolean. `false` for foreign ammunition and for imported history (R-39) |
 | `unallocated` | integer ≥ 0. Rounds that could not be taken from a box (stock too small). Shown as an open task until resolved |
 | `foreign_price_rappen` | Optional price per line for foreign ammunition, used in a settlement |
-| `note` | Remark; malfunctions go here |
+| `note` | Remark; malfunctions of the weapon go here |
 
 The combinations, all valid:
 
@@ -395,6 +400,22 @@ Tables `range_sessions`, `session_lines`, `session_line_boxes`; `ammo_movements.
   of a `session` movement.
 - The JSON export holds `range_sessions` and `session_lines` (with their chosen boxes), the trash included, and
   each movement's `session_line_id`.
+
+### 5.4 Defective rounds (after M2.6)
+
+- A line names its defective rounds (`defective`, 0 to 1 000 000) and optionally their cause (`defect_cause`, 1 to
+  200 characters; `422 lines[i].defective: required` for a cause without them). They are part of `consumed`
+  (`calc::consumed`, 7.5): booked with the line's `session` movements, no movement of their own, so they cost like
+  fired rounds. They are not `shots`: the weapon's round count (section 3) and the session's shots leave them out.
+- A typed `consumed` below `defective` is `422 lines[i].defective: too_large`; the shots and the defective rounds
+  together above 1 000 000 are `invalid`. The database keeps `defective` between 0 and `consumed` and a cause only
+  with defective rounds (migration `…_defective_rounds.sql`; existing lines have 0 and no cause).
+- A line of foreign ammunition records them for information (its `consumed` includes them, nothing is booked).
+- Editing, the trash and restoring book them like the rest of the line; merges of products keep them.
+- `GET /ammo/types/{id}/defects`: the product's defective rounds, newest first, with their date, count and cause:
+  lines of sessions not in the trash and `defective` movements of its boxes not in the trash (the movement's note is
+  the cause). The product page shows the total and the latest 20, so a bad batch shows.
+- The session and its list give the defective rounds of all lines (`defective`); the JSON export has both fields.
 
 ## 6. Events and settlement
 
@@ -473,7 +494,10 @@ at least 1 round. Anything outside is refused, never cut off.
 ### 7.3 Settlement
 
 "Shots of a participant" = the sum of `shots` of all lines of the event with that participant, foreign ammunition
-included.
+included. Defective rounds (5.4) are not shots: they are part of the participant's `consumed`, so the participant
+pays them as ammunition, but they carry no weight where a line is split by shots. Open for M3: whether a
+participant may hand the cost of a bad batch back to the owner of the ammunition (for now: no, they pay like the
+rest).
 
 | Line | Total | Shares |
 |---|---|---|
@@ -534,7 +558,9 @@ which largest remainder avoids.
   counts as open and is finished first. What no box of the product holds is unallocated.
 - What a box holds for the session is its rounds left plus what the session took from it before, at most its
   size.
-- `consumed` (`testdata/calc/consumed.json`): the typed number, else the shots; for reusable ammunition 0.
+- `consumed` (`testdata/calc/consumed.json`): the typed number, else the shots plus the defective rounds; for
+  reusable ammunition the defective rounds. A typed number below the defective rounds is refused (`defective`), a
+  sum above the largest count too (`rounds`).
 - The hint for a chosen box (`calc::older_box`, `testdata/calc/older-box.json`): the first box of the product, oldest
   first, that holds rounds, is not chosen in the line and comes before it. It never blocks (F-3).
 

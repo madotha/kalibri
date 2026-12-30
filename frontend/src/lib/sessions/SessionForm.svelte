@@ -134,14 +134,16 @@
 
 	const totals = $derived.by(() => {
 		let shots = 0;
+		let defective = 0;
 		let cost = 0;
 		let withoutPrice = false;
 		lines.forEach((line, index) => {
 			shots += countOf(line.shots) ?? 0;
+			defective += countOf(line.defective) ?? 0;
 			cost += previews[index]?.cost ?? 0;
 			withoutPrice ||= previews[index]?.withoutPrice ?? false;
 		});
-		return { shots, cost, withoutPrice };
+		return { shots, defective, cost, withoutPrice };
 	});
 
 	let busy = $state(false);
@@ -222,7 +224,27 @@
 		below?.querySelector<HTMLInputElement>('tr + tr input')?.focus();
 	}
 
-	/** Alt with S opens the boxes, with C marks "ungefähr"; by the key's place, as Option types other letters. */
+	/** The rows with the fields for defective rounds shown by hand, by the line's key. */
+	let defectRows = $state<Record<string, boolean>>({});
+	const defectsShown = (line: LineValues, index: number) =>
+		(defectRows[line.key] ?? false) ||
+		line.defective !== '' ||
+		line.cause !== '' ||
+		error(`lines[${index}].defective`) !== undefined ||
+		error(`lines[${index}].defect_cause`) !== undefined;
+
+	/** Shows the fields for defective rounds of a row and puts the focus into the count. */
+	async function defects(index: number) {
+		defectRows[lines[index].key] = true;
+		await tick();
+		const row = form?.querySelectorAll('table > tbody')[index];
+		row?.querySelectorAll<HTMLInputElement>('[data-col="shots"] input')[1]?.focus();
+	}
+
+	/**
+	 * Alt with S opens the boxes, with C marks "ungefähr", with V shows the defective rounds; by the key's place, as
+	 * Option types other letters.
+	 */
 	function shortcut(event: KeyboardEvent, index: number): boolean {
 		// Escape below the row closes the boxes again.
 		if (event.key === 'Escape' && !(event.target as Element).closest('[data-col]')) {
@@ -233,6 +255,7 @@
 		if (event.code === 'KeyS') void choose(index);
 		else if (event.code === 'KeyC')
 			change(index, changed(lines[index], { approximate: !lines[index].approximate }));
+		else if (event.code === 'KeyV') void defects(index);
 		else return false;
 		return true;
 	}
@@ -322,6 +345,7 @@
 						: start()
 				);
 				opened = {};
+				defectRows = {};
 				await onsaved(saved, next);
 				if (next) {
 					await tick();
@@ -446,6 +470,8 @@
 					onchange={(next) => change(index, next)}
 					choosing={boxesOpen(line, index)}
 					onchoose={() => choose(index)}
+					defects={defectsShown(line, index)}
+					ondefects={() => defects(index)}
 					onremove={() => removeLine(index)}
 				/>
 			{/snippet}
@@ -516,6 +542,9 @@
 						shots: formatCount(totals.shots),
 						cost: formatMoney(totals.cost)
 					})}
+			{#if totals.defective > 0}
+				<span>· {m.ses_defective_count({ count: formatCount(totals.defective) })}</span>
+			{/if}
 			{#if totals.withoutPrice && !discreet.on}
 				<span class="muted">({m.ses_without_price()})</span>
 			{/if}

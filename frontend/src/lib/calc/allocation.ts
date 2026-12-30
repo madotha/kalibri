@@ -36,18 +36,25 @@ export interface LineAllocation {
 
 const isCount = (n: number, min: number) => Number.isSafeInteger(n) && n >= min && n <= MAX_COUNT;
 
-/** What a line consumes: the typed number, else the shots; for reusable ammunition 0. */
+/**
+ * What a line consumes: the typed number, else the shots plus the defective rounds; for reusable ammunition only the
+ * defective ones. A typed number below the defective rounds is refused (`defective`).
+ */
 export function consumed(
 	shots: number,
+	defective: number,
 	typed: number | null | undefined,
 	reusable: boolean
 ): number {
-	if (!isCount(shots, 0)) throw new CalcError('rounds');
+	if (!isCount(shots, 0) || !isCount(defective, 0)) throw new CalcError('rounds');
 	if (typed !== null && typed !== undefined) {
 		if (!isCount(typed, 0)) throw new CalcError('rounds');
+		if (typed < defective) throw new CalcError('defective');
 		return typed;
 	}
-	return reusable ? 0 : shots;
+	if (reusable) return defective;
+	if (shots + defective > MAX_COUNT) throw new CalcError('rounds');
+	return shots + defective;
 }
 
 const compare = <T extends string | number>(a: T, b: T) => (a === b ? 0 : a < b ? -1 : 1);

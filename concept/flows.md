@@ -81,7 +81,7 @@ Goal: three weapons in under 60 seconds.
 | 3 | Pick the ammunition | First the products in stock that fit the weapon's calibres (own calibre, then accepted ones), each with its stock ("320 Schuss, 7 Schachteln"); then the other products; last "Fremdmunition" (text for brand and description, calibre pre-filled from the weapon, the weapon's calibres first in its list) |
 | 4 | Type the shots (stepper, chips, or "ganze Schachtel") | Shows from which boxes the rounds will be taken: "#64 (20 von 20), #65 (10 von 50)", oldest first, open boxes before sealed ones |
 | 5 | Optional per line: "Schachteln wählen" | List of the boxes of that product with remaining rounds; the user sets the count per box; the sum must match the line. Choosing a newer box while an older one has rounds left shows a hint ("#61 ist älter") and never blocks |
-| 6 | Optional per line: "ungefähr", remark (also for malfunctions); for reusable ammunition "verloren/defekt" instead of consumed | |
+| 6 | Optional per line: "ungefähr", "Defekte Munition" (how many rounds did not fire or could not be used, and the cause, empty = "Ursache unbekannt"), remark (also for malfunctions of the weapon); for reusable ammunition "verloren oder defekt" instead of consumed | Defective rounds leave the stock with the line and cost like fired ones, but are no shots of the weapon; the boxes shown include them |
 | 7 | Repeat 2 to 6; a line can be duplicated (same weapon, other ammunition) | Running total of shots and cost at the bottom |
 | 8 | "Speichern" | One transaction: session, lines, movements. Toast: "3 Zeilen, 289 Schuss, CHF 74.20 gebucht" |
 
@@ -105,7 +105,7 @@ device; the draft is the same, so a window that changes its width keeps what is 
 |---|---|---|
 | 1 | Schiessen → "+": date, place, facility in one row | The focus starts on the date, which accepts `26.12.` (the last such day, never a future one), `26.12.26` and `26.12.2026`; arrow up and down change the day. Place and facility with type-ahead |
 | 2 | Type a row: weapon, ammunition, shots, remark; Tab moves on, Enter adds the next row | Weapon and ammunition complete from a few letters, Tab takes the match; the next row starts with the weapon of the row above (alone, it is not saved); the boxes that will be used show at the end of the row |
-| 3 | Optional per row: a key opens "Schachteln wählen", another toggles "ungefähr" | Alt+S opens the boxes below the row (Escape closes), Alt+C marks "ungefähr", Alt+Shift+Delete removes the row. The keys are written above the table |
+| 3 | Optional per row: a key opens "Schachteln wählen", another toggles "ungefähr", another shows "defekt" | Alt+S opens the boxes below the row (Escape closes), Alt+C marks "ungefähr", Alt+V shows the count of defective rounds under the shots (focused) and their cause under the remark (Tab: remark, cause), Alt+Shift+Delete removes the row. The keys are written above the table |
 | 4 | Ctrl+Enter saves; "Speichern und nächstes Schiessen" keeps place and facility for the next date | Also Ctrl+Shift+Enter. The date stays filled in and marked, to type the next one or step on from it. Only for a new session. ⌘ works like Ctrl |
 
 Arrows move between the cells: up and down in the column, left and right from the end of a field or when all of it is
@@ -125,7 +125,7 @@ too.
 | A friend shot part of the box in his own gun | A second line with "Fremdwaffe" and the same ammunition: stock is booked, no weapon of the inventory is counted |
 | A borrowed weapon | Like an own one: booked and counted; it is not part of any value |
 | Count not known exactly | "ungefähr" on the line; a later stock count corrects the box with an adjustment |
-| Defective rounds | Booked out of the box with the reason "defekt" (box page), or mentioned in the remark |
+| Defective rounds | In the session: "Defekte Munition" on the line, with an optional cause; they leave the stock with the line but are no shots. Outside a session (found in the box): booked out of the box with the reason "defekt" and the cause in "Ursache (optional)" (box page). The product page lists both with their dates and causes, so a bad batch shows |
 | Editing a saved session | Movements are reversed and booked again; if a box was emptied by a later session in the meantime, the difference becomes "nicht zugeordnet" |
 | Saving twice (double tap, retry after a timeout) | The draft's ID makes the second save a no-op |
 | The session belongs to an event | See 4: each line also has a participant |
@@ -235,7 +235,8 @@ item again and asks to dispose of it once more.
 
 Munition → a product → "Inventur": the boxes with their remaining rounds as steppers; the user types what is
 really in them; "Speichern" books one adjustment per changed box with the reason "Inventur". A box can also be
-booked out alone: "verschenkt/verkauft", "defekt", "verloren".
+booked out alone: "verschenkt/verkauft", "defekt", "verloren". For "defekt" the remark is "Ursache (optional)"; empty
+means unknown.
 
 The API (M1.8): `POST /api/v1/ammo/types/{id}/stock-count` with each box's count as shown and as counted: all
 adjustments or none, `409 stock_changed` when a box changed since the page was loaded. Booking out alone is a

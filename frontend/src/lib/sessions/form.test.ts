@@ -117,6 +117,42 @@ describe('the request', () => {
 			}) as unknown as RangeSession;
 		expect([isSaved(session(10), input), isSaved(session(5), input)]).toEqual([true, false]);
 	});
+	it('sends defective rounds with their cause, and checks them', () => {
+		const bolts = [...types, type('b', '9', 12, true)];
+		const built = sessionInput(
+			values([
+				line({ ammo: 'p', shots: '48', defective: '2', cause: ' Zündversager ' }),
+				line({ ammo: 'p', shots: '1', cause: 'Demo' }),
+				line({ ammo: 'b', shots: '12', defective: '3', lost: '2' }),
+				line({ ammo: 'p', shots: '1', defective: 'x' })
+			]),
+			bolts
+		);
+		expect(built.input.lines[0]).toMatchObject({ defective: 2, defect_cause: 'Zündversager' });
+		expect(built.errors).toEqual({
+			'lines[1].defective': 'required',
+			'lines[2].defective': 'too_large',
+			'lines[3].defective': 'invalid'
+		});
+	});
+	it('takes the defective rounds from the boxes with the shots, and lowers the shots first', () => {
+		const [taken] = preview(
+			[line({ ammo: 'p', shots: '30', defective: '2' })],
+			types,
+			[box('a', 1, 50)],
+			null
+		);
+		expect(taken?.takes.map((t) => t.rounds)).toEqual([32]);
+		const [lowered] = fixShortage(
+			[line({ ammo: 'p', shots: '80', defective: '5', cause: 'Demo' })],
+			0,
+			'lower',
+			15,
+			types,
+			'P'
+		);
+		expect([lowered.shots, lowered.defective, lowered.cause]).toEqual(['65', '5', 'Demo']);
+	});
 	it('splits a shortage into a line of foreign ammunition', () => {
 		const lines = fixShortage([line({ ammo: 'p', shots: '80' })], 0, 'foreign', 10, types, 'P');
 		expect(lines.map((l) => [l.ammo, l.shots, l.foreignAmmo])).toEqual([

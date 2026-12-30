@@ -1795,6 +1795,59 @@
         }
       }
     },
+    "/api/v1/ammo/types/{id}/defects": {
+      "get": {
+        "tags": [
+          "ammo"
+        ],
+        "summary": "`GET /ammo/types/{id}/defects`: the product's defective rounds, from sessions (not in the\ntrash) and from `defective` movements of its boxes (not in the trash), with their causes.",
+        "operationId": "ammo_type_defects",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Product ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The defective rounds of the product, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDefects"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ammo/types/{id}/merge": {
       "post": {
         "tags": [
@@ -6486,7 +6539,7 @@
             }
           },
           "422": {
-            "description": "`lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`",
+            "description": "`lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, or without a product), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8130,6 +8183,54 @@
           }
         }
       },
+      "DefectEntry": {
+        "type": "object",
+        "description": "Rounds of a product that were defective, from a session line or booked out of a box.",
+        "required": [
+          "date",
+          "rounds"
+        ],
+        "properties": {
+          "box_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The box of a `defective` movement, with its number."
+          },
+          "box_no": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "cause": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why they failed: the line's `defect_cause` or the movement's note; `null`: unknown."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The session of a line."
+          }
+        }
+      },
       "Disposal": {
         "type": "object",
         "description": "The disposal of an item, without its class A values (buyer, remark).",
@@ -8946,6 +9047,7 @@
           "session_id",
           "sort",
           "shots",
+          "defective",
           "consumed",
           "approximate",
           "books_stock",
@@ -8976,6 +9078,18 @@
           "consumed": {
             "type": "integer",
             "format": "int32"
+          },
+          "defect_cause": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why they failed; empty: unknown."
+          },
+          "defective": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rounds that did not fire or could not be used (part of `consumed`, not of `shots`)."
           },
           "foreign_ammo": {
             "type": [
@@ -10150,7 +10264,19 @@
               "null"
             ],
             "format": "int32",
-            "description": "Rounds that leave the stock; left out: the shots, for reusable ammunition 0."
+            "description": "Rounds that leave the stock, at least the defective ones; left out: the shots plus the\ndefective rounds, for reusable ammunition the defective ones."
+          },
+          "defect_cause": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why they failed, only with defective rounds; left out: the cause is unknown."
+          },
+          "defective": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rounds that did not fire or could not be used, 0 to 1 000 000: they leave the stock with\nthe line but are no shots (the weapon's round count does not include them)."
           },
           "foreign_ammo": {
             "type": [
@@ -11244,6 +11370,28 @@
           }
         }
       },
+      "ProductDefects": {
+        "type": "object",
+        "description": "The defective rounds of a product: so that a bad batch shows.",
+        "required": [
+          "rounds",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DefectEntry"
+            },
+            "description": "Newest first."
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All defective rounds of the entries."
+          }
+        }
+      },
       "ProductPreview": {
         "type": "object",
         "description": "What the preview shows of a product.",
@@ -11526,6 +11674,7 @@
           "date",
           "lines",
           "shots",
+          "defective",
           "unallocated",
           "cost_rappen",
           "lines_without_price",
@@ -11554,6 +11703,11 @@
           "date": {
             "type": "string",
             "format": "date"
+          },
+          "defective": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Defective rounds of all lines."
           },
           "deleted_at": {
             "type": [
@@ -12055,6 +12209,7 @@
         "required": [
           "id",
           "shots",
+          "defective",
           "consumed",
           "approximate",
           "books_stock",
@@ -12100,12 +12255,24 @@
           "consumed": {
             "type": "integer",
             "format": "int32",
-            "description": "Rounds that leave the stock."
+            "description": "Rounds that leave the stock (the defective ones included)."
           },
           "cost_rappen": {
             "type": "integer",
             "format": "int64",
             "description": "Cost of the rounds taken from boxes with a price."
+          },
+          "defect_cause": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why they failed; `null`: unknown (or no defective rounds)."
+          },
+          "defective": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rounds that did not fire or could not be used: part of `consumed`, not of `shots`."
           },
           "foreign_ammo": {
             "type": [
@@ -12171,6 +12338,7 @@
           "item_ids",
           "ammo_type_ids",
           "shots",
+          "defective",
           "unallocated",
           "version",
           "created_at",
@@ -12192,6 +12360,11 @@
           "date": {
             "type": "string",
             "format": "date"
+          },
+          "defective": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Defective rounds of all lines (not among the shots)."
           },
           "deleted_at": {
             "type": [

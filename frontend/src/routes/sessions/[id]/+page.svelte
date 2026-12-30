@@ -113,6 +113,12 @@
 						<h2>{weaponOf(line)}</h2>
 						<p>{ammoOf(line)}</p>
 						<p>{shotsOf(line)}</p>
+						{#if line.defective > 0}
+							<p>
+								{m.ses_defective_count({ count: formatCount(line.defective) })} ·
+								{line.defect_cause ?? m.ses_defect_unknown()}
+							</p>
+						{/if}
 						{#if line.boxes.length > 0}
 							<p class="muted">
 								{m.ses_boxes_taken()}:
@@ -152,6 +158,9 @@
 							shots: formatCount(session.shots),
 							cost: formatMoney(session.cost_rappen)
 						})}
+				{#if session.defective > 0}
+					· {m.ses_defective_count({ count: formatCount(session.defective) })}
+				{/if}
 			</strong>
 		</p>
 		{#if session.note}<p class="muted">{session.note}</p>{/if}

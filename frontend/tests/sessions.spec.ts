@@ -4,7 +4,7 @@ import { base32Decode, codeAt, nowStep } from './otp.ts';
 
 // Schiessen on a phone (M2.3): three lines in one session with the boxes they will take, a chosen box with the hint for
 // an older one, the shortage dialog, a draft that survives a reload and a save without a connection, then the saved
-// session: edit, the trash and its undo, "Wie letztes Mal" with the keyboard alone, the weapon's count and history
+// session: edit with defective rounds and their cause (shown on the product), the trash and its undo, "Wie letztes Mal" with the keyboard alone, the weapon's count and history
 // with the list sorted by it, and deleting for good. Needs a
 // database that was just created; the first run and the master data go through the API. Allocation, the ledger, the
 // double submit and the access rules are tested on the API (tests/server/range_sessions.rs) and in calc. A wide
@@ -167,13 +167,29 @@ test('a session with three weapons', async ({ page, context, guard, isMobile }) 
 		expect(await call<unknown[]>(page, 'GET', '/api/v1/range-sessions')).toHaveLength(1);
 	});
 
-	await test.step('edit, then the trash and its undo', async () => {
+	await test.step('edit with defective rounds and their cause, then the trash and its undo', async () => {
 		await link('Schiessen bearbeiten').click();
 		await expect(shots(line(1))).toHaveValue('20');
 		await shots(line(1)).fill('10');
+		// Two duds: out of the stock and paid, but no shots.
+		await line(1).getByText('Defekte Munition').click();
+		await line(1).getByRole('textbox', { name: 'Defekt', exact: true }).fill('2');
+		await line(1)
+			.getByRole('textbox', { name: 'Ursache (optional)', exact: true })
+			.fill('Zündversager');
+		// The line keeps the boxes it had; the two duds come on top of the ten shots.
+		await expect(line(1).getByText('Aus: #2 (10 von 10), #1 (2 von 50)')).toBeVisible();
+		await expect(page.getByText(/^Total: 110 Schuss · CHF\s25\.80 · 2 defekt/)).toBeVisible();
 		await checkPage(page);
 		await save();
-		await expect(page.getByText('3 Zeilen, 110 Schuss, CHF 25.00 gebucht')).toBeVisible();
+		await expect(page.getByText('3 Zeilen, 110 Schuss, CHF 25.80 gebucht')).toBeVisible();
+		await expect(page.getByText('2 defekt · Zündversager')).toBeVisible();
+		// The product lists them, so that a bad batch shows.
+		const saved = page.url();
+		await page.goto(`/ammo/types/${range}`);
+		await expect(page.getByText('Zündversager · beim Schiessen')).toBeVisible();
+		await checkPage(page);
+		await page.goto(saved);
 		await button('In den Papierkorb').click();
 		await checkPage(page);
 		await button('In den Papierkorb').click();

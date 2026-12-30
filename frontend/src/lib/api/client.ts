@@ -114,6 +114,8 @@ export type MountInput = Schemas['MountInput'];
 
 /** Ammunition (M1.8): products, boxes, purchases and their ledger. */
 export type AmmoType = Schemas['AmmoType'];
+export type ProductDefects = Schemas['ProductDefects'];
+export type DefectEntry = Schemas['DefectEntry'];
 export type AmmoTypeInput = Schemas['AmmoTypeInput'];
 export type AmmoStock = Schemas['AmmoStock'];
 export type CalibreStock = Schemas['CalibreStock'];
@@ -603,6 +605,8 @@ export const api = {
 	ammoStock: () => request<AmmoStock>('GET', '/api/v1/ammo/stock'),
 	ammoTypes: () => request<AmmoType[]>('GET', '/api/v1/ammo/types'),
 	ammoType: (id: string) => request<AmmoType>('GET', typePath(id)),
+	/** Defective rounds of the product: from sessions and boxes not in the trash, newest first. */
+	ammoTypeDefects: (id: string) => request<ProductDefects>('GET', typePath(id, '/defects')),
 	createAmmoType: (body: AmmoTypeInput) => request<AmmoType>('POST', '/api/v1/ammo/types', body),
 	updateAmmoType: (id: string, body: AmmoTypeInput) => request<AmmoType>('PUT', typePath(id), body),
 	/** Refused (409 in_use) while it has a box, also one in the trash. */

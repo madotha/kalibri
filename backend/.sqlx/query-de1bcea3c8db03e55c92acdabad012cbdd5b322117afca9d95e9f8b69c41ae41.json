@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO session_lines (inventory_id, session_id, sort, item_id,\n                        foreign_weapon, ammo_type_id, foreign_ammo, foreign_calibre_id, shots,\n                        consumed, approximate, books_stock, note)\n                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)\n                 RETURNING id",
+  "query": "INSERT INTO session_lines (inventory_id, session_id, sort, item_id,\n                        foreign_weapon, ammo_type_id, foreign_ammo, foreign_calibre_id, shots,\n                        consumed, approximate, books_stock, note, defective, defect_cause)\n                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)\n                 RETURNING id",
   "describe": {
     "columns": [
       {
@@ -29,6 +29,8 @@
         "Int4",
         "Bool",
         "Bool",
+        "Text",
+        "Int4",
         "Text"
       ]
     },
@@ -36,5 +38,5 @@
       false
     ]
   },
-  "hash": "9fec76aa0ba3285353d89d0b70642213f8860fd125d9f54c3d57eba9cafc785d"
+  "hash": "de1bcea3c8db03e55c92acdabad012cbdd5b322117afca9d95e9f8b69c41ae41"
 }

@@ -85,6 +85,14 @@
 	const choice = $derived(chosenOf(line));
 	const choosing = $derived(choice.chosen.length > 0 || choice.sum === null);
 	const taken = $derived(takenText(preview));
+	/** Opened by hand: stays open when its fields are emptied again. */
+	let defectsOpened = $state(false);
+	const defectsOpen = $derived(
+		line.defective !== '' ||
+			line.cause !== '' ||
+			error('defective') !== undefined ||
+			error('defect_cause') !== undefined
+	);
 	const id = $props.id();
 </script>
 
@@ -189,6 +197,28 @@
 		/>
 		<span>{m.ses_approximate()}</span>
 	</label>
+	<details
+		open={defectsOpened || defectsOpen}
+		ontoggle={(event) => (defectsOpened = event.currentTarget.open)}
+	>
+		<summary>{m.ses_defective_title()}</summary>
+		<div class="stack">
+			<Stepper
+				label={m.ses_defective()}
+				hint={m.ses_defective_hint()}
+				error={error('defective')}
+				bind:value={() => line.defective, (value) => set({ defective: value })}
+			/>
+			<TextField
+				label={m.items_optional({ label: m.ses_defect_cause() })}
+				hint={m.ses_defect_cause_hint()}
+				autocomplete="off"
+				maxlength={200}
+				error={error('defect_cause')}
+				bind:value={() => line.cause, (value) => set({ cause: value })}
+			/>
+		</div>
+	</details>
 	<div class="area">
 		<label for="{id}-note">{m.items_optional({ label: m.ses_line_note() })}</label>
 		<textarea

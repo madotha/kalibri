@@ -96,7 +96,10 @@
 	<Stepper label={m.ammo_f_rounds()} min={1} bind:value={values.rounds} error={error('rounds')} />
 	<TextField label={m.items_disposal_date()} type="date" bind:value={values.date} />
 	<TextField
-		label={m.items_optional({ label: m.items_disposal_remark() })}
+		label={m.items_optional({
+			label: values.reason === 'defective' ? m.ses_defect_cause() : m.items_disposal_remark()
+		})}
+		hint={values.reason === 'defective' ? m.ses_defect_cause_hint() : undefined}
 		bind:value={values.note}
 		error={error('note')}
 		autocomplete="off"

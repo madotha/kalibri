@@ -29,6 +29,7 @@ function check(vector: Vector, call: () => unknown, expected: () => unknown) {
 type VectorLine = Omit<LineDemand, 'rounds'> & {
 	rounds?: number;
 	shots?: number;
+	defective?: number;
 	consumed?: number;
 	reusable?: boolean;
 };
@@ -38,7 +39,7 @@ const demand = (line: VectorLine): LineDemand => ({
 	rounds:
 		line.shots === undefined
 			? (line.rounds ?? 0)
-			: consumed(line.shots, line.consumed, line.reusable ?? false),
+			: consumed(line.shots, line.defective ?? 0, line.consumed, line.reusable ?? false),
 	chosen: line.chosen,
 	previous: line.previous
 });
@@ -54,7 +55,13 @@ describe('the shared vectors', () => {
 	it.each(vectors('consumed'))('consumed: $name', (v) => {
 		check(
 			v,
-			() => consumed(v.shots as number, v.typed as number | null, v.reusable as boolean),
+			() =>
+				consumed(
+					v.shots as number,
+					v.defective as number,
+					v.typed as number | null,
+					v.reusable as boolean
+				),
 			() => v.consumed
 		);
 	});
@@ -72,7 +79,8 @@ describe('the shared vectors', () => {
 
 // Only here: the server's types cannot hold these.
 it('refuses counts that are not whole', () => {
-	expect(() => consumed(1.5, null, false)).toThrow(new CalcError('rounds'));
+	expect(() => consumed(1.5, 0, null, false)).toThrow(new CalcError('rounds'));
+	expect(() => consumed(1, 0.5, null, false)).toThrow(new CalcError('rounds'));
 	expect(() => allocate([], [{ product: 'p', rounds: 0.5 }])).toThrow(new CalcError('rounds'));
 	expect(() => ledgerCosts(100, 50, [-0.5])).toThrow(new CalcError('rounds'));
 });

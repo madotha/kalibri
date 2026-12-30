@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.id, l.session_id, l.sort, l.item_id, l.foreign_weapon, l.ammo_type_id,\n                  l.foreign_ammo, l.foreign_calibre_id, l.shots, l.consumed, l.approximate,\n                  l.books_stock, l.unallocated,\n                  ARRAY(SELECT c.box_id FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_box_ids!\",\n                  ARRAY(SELECT c.rounds FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_rounds!\",\n                  l.note\n           FROM session_lines l JOIN range_sessions s ON s.id = l.session_id\n           WHERE l.inventory_id = $1\n           ORDER BY s.date, s.created_at, s.id, l.sort, l.id",
+  "query": "SELECT l.id, l.session_id, l.sort, l.item_id, l.foreign_weapon, l.ammo_type_id,\n                  l.foreign_ammo, l.foreign_calibre_id, l.shots, l.defective, l.defect_cause,\n                  l.consumed, l.approximate,\n                  l.books_stock, l.unallocated,\n                  ARRAY(SELECT c.box_id FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_box_ids!\",\n                  ARRAY(SELECT c.rounds FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_rounds!\",\n                  l.note\n           FROM session_lines l JOIN range_sessions s ON s.id = l.session_id\n           WHERE l.inventory_id = $1\n           ORDER BY s.date, s.created_at, s.id, l.sort, l.id",
   "describe": {
     "columns": [
       {
@@ -104,6 +104,28 @@
       },
       {
         "ordinal": 9,
+        "name": "defective",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "defective"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "defect_cause",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "defect_cause"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "consumed",
         "type_info": "Int4",
         "origin": {
@@ -114,7 +136,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "approximate",
         "type_info": "Bool",
         "origin": {
@@ -125,7 +147,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "books_stock",
         "type_info": "Bool",
         "origin": {
@@ -136,7 +158,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "unallocated",
         "type_info": "Int4",
         "origin": {
@@ -147,19 +169,19 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "chosen_box_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "chosen_rounds!",
         "type_info": "Int4Array",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "note",
         "type_info": "Text",
         "origin": {
@@ -186,6 +208,8 @@
       true,
       false,
       false,
+      true,
+      false,
       false,
       false,
       false,
@@ -194,5 +218,5 @@
       true
     ]
   },
-  "hash": "57a178904dd1a49661938918fd4740037cecd5490285bf5213c71b8e7ac63d1f"
+  "hash": "1f55181cc1c2093379b0607ddc2331487b2fee0a92ff9f0921fab6b6e8ad1db5"
 }

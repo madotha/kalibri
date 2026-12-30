@@ -437,6 +437,9 @@ Decided in M1.2 (new; Gefuel has no inventory):
   and with what someone shot). IDs, `inventory_id`, `client_id` (a random ID made by the form), `sort`,
   `deleted_at`, `version` and the timestamps are **C**. No class A: a session names a weapon by its item, never by
   its serial number. Saving, editing and deleting sessions are ordinary edits and are not audited.
+- Classes of defective rounds (after M2.6): `session_lines.defective` and `session_lines.defect_cause` are **B**
+  (like the line's counts and remark; a cause is free text about the ammunition, not a secret). The product's list
+  of defects (`GET /ammo/types/{id}/defects`) is bound to the inventory like every product route. No class A.
 
 ### 4.3 Class A on the way to the screen
 

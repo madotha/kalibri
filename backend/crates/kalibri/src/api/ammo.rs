@@ -24,7 +24,11 @@ use crate::{
         items::Check,
         lists::MergeEntry,
     },
-    db::{self, ammo::AmmoType, lists::CategoryScope},
+    db::{
+        self,
+        ammo::{AmmoType, ProductDefects},
+        lists::CategoryScope,
+    },
     error::{ApiError, ProblemDoc, TakenNumber},
     lists::name_key,
     web::AppState,
@@ -296,6 +300,32 @@ pub async fn get(
         .await?
         .map(Json)
         .ok_or(ApiError::NotFound)
+}
+
+/// `GET /ammo/types/{id}/defects`: the product's defective rounds, from sessions (not in the
+/// trash) and from `defective` movements of its boxes (not in the trash), with their causes.
+#[utoipa::path(
+    get,
+    path = "/ammo/types/{id}/defects",
+    operation_id = "ammo_type_defects",
+    tag = "ammo",
+    params(("id" = Uuid, Path, description = "Product ID")),
+    responses(
+        (status = 200, description = "The defective rounds of the product, newest first", body = ProductDefects),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 404, description = "`not_found`", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn defects(
+    State(state): State<AppState>,
+    inventory: CurrentInventory,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<ProductDefects>, ApiError> {
+    let scope = inventory.id();
+    if db::ammo::one_type(&state.pool, scope, id).await?.is_none() {
+        return Err(ApiError::NotFound);
+    }
+    Ok(Json(db::ammo::defects(&state.pool, scope, id).await?))
 }
 
 /// Holds the product's row: a purchase of it waits, and one before has given its numbers.

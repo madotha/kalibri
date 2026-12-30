@@ -222,6 +222,10 @@ pub struct ExportSessionLine {
     pub foreign_ammo: Option<String>,
     pub foreign_calibre_id: Option<Uuid>,
     pub shots: i32,
+    /// Rounds that did not fire or could not be used (part of `consumed`, not of `shots`).
+    pub defective: i32,
+    /// Why they failed; empty: unknown.
+    pub defect_cause: Option<String>,
     pub consumed: i32,
     pub approximate: bool,
     pub books_stock: bool,
@@ -258,6 +262,8 @@ struct LineRow {
     foreign_ammo: Option<String>,
     foreign_calibre_id: Option<Uuid>,
     shots: i32,
+    defective: i32,
+    defect_cause: Option<String>,
     consumed: i32,
     approximate: bool,
     books_stock: bool,
@@ -494,7 +500,8 @@ pub async fn read(
     let session_lines = sqlx::query_as!(
         LineRow,
         r#"SELECT l.id, l.session_id, l.sort, l.item_id, l.foreign_weapon, l.ammo_type_id,
-                  l.foreign_ammo, l.foreign_calibre_id, l.shots, l.consumed, l.approximate,
+                  l.foreign_ammo, l.foreign_calibre_id, l.shots, l.defective, l.defect_cause,
+                  l.consumed, l.approximate,
                   l.books_stock, l.unallocated,
                   ARRAY(SELECT c.box_id FROM session_line_boxes c
                         WHERE c.session_line_id = l.id ORDER BY c.sort) AS "chosen_box_ids!",
@@ -519,6 +526,8 @@ pub async fn read(
         foreign_ammo: row.foreign_ammo,
         foreign_calibre_id: row.foreign_calibre_id,
         shots: row.shots,
+        defective: row.defective,
+        defect_cause: row.defect_cause,
         consumed: row.consumed,
         approximate: row.approximate,
         books_stock: row.books_stock,
