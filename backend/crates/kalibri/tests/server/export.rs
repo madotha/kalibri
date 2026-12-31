@@ -650,6 +650,8 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
         .await
         .assert(StatusCode::CREATED);
 
+    let events = fill_events(&app, &alice, &inventory.weapon, &product.to_string()).await;
+
     let plain = file(&app, &alice, "all", json!({})).await;
     assert_eq!(plain.headers[header::CONTENT_TYPE], "application/json");
     for secret in SECRETS {
@@ -705,6 +707,30 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
             "session_lines",
             "SELECT count(*) FROM session_lines WHERE inventory_id = $1",
         ),
+        (
+            "events",
+            "SELECT count(*) FROM events WHERE inventory_id = $1",
+        ),
+        (
+            "event_participants",
+            "SELECT count(*) FROM event_participants WHERE inventory_id = $1",
+        ),
+        (
+            "event_prep_rates",
+            "SELECT count(*) FROM event_prep_rates WHERE inventory_id = $1",
+        ),
+        (
+            "cost_lines",
+            "SELECT count(*) FROM cost_lines WHERE inventory_id = $1",
+        ),
+        (
+            "cost_shares",
+            "SELECT count(*) FROM cost_shares WHERE inventory_id = $1",
+        ),
+        (
+            "event_box_prices",
+            "SELECT count(*) FROM event_box_prices WHERE inventory_id = $1",
+        ),
     ] {
         assert_eq!(count(table), rows(sql).await, "{table}");
     }
@@ -758,10 +784,19 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
         .iter()
         .filter(|m| m["reason"] == "session")
         .collect();
-    assert_eq!(booked.len(), 1);
+    // One for the chosen box, one for the event's line.
+    assert_eq!(booked.len(), 2);
     assert_eq!(booked[0]["session_line_id"], line["id"]);
     assert_eq!(booked[0]["rounds"], -4);
     assert_eq!(doc["ammo_types"][0]["bullet_weight_tenths_gr"], 1240);
+    assert_events_exported(doc, &events);
+    // The sessions table names the event and who shot each line.
+    let rows = csv(&file(&app, &alice, "range-sessions", json!({ "format": "csv" })).await);
+    assert_eq!(
+        column(&rows, "Anlass"),
+        ["", "", "Demo Anlass", "Demo Anlass"]
+    );
+    assert_eq!(column(&rows, "Teilnehmer"), ["", "", "Ich", "Alex"]);
 
     let full = file(&app, &alice, "all", json!({ "sensitive": true })).await;
     assert_eq!(full.json["sensitive_fields"], true);
@@ -781,6 +816,154 @@ async fn the_json_has_every_row_and_class_a_only_when_asked(pool: PgPool) {
     );
     for secret in SECRETS {
         assert!(contains(&full.body, secret), "{secret} when asked");
+    }
+}
+
+/// The events of the JSON as [`fill_events`] made them.
+fn assert_events_exported(doc: &Value, events: &Events) {
+    let by_id = |table: &str, id: &str| {
+        doc[table]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("{table} {id}"))
+            .clone()
+    };
+    let final_event = by_id("events", &events.final_event);
+    assert_eq!(final_event["name"], "Demo Anlass");
+    assert_eq!(final_event["status"], "final");
+    assert!(final_event["finalised_at"].is_string());
+    assert_eq!(final_event["snapshot"], events.settlement);
+    let trashed = by_id("events", &events.trashed);
+    assert_eq!(trashed["status"], "draft");
+    assert!(trashed["snapshot"].is_null());
+    assert!(trashed["deleted_at"].is_string());
+    let alex = by_id("event_participants", &events.alex);
+    assert_eq!(alex["name"], "Alex");
+    assert_eq!(alex["event_id"], events.final_event.as_str());
+    assert_eq!(alex["paid_on"], "2026-09-20");
+    assert_eq!(alex["sort"], 1);
+    let session = by_id("range_sessions", &events.session);
+    assert_eq!(session["event_id"], events.final_event.as_str());
+    let line = doc["session_lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["foreign_ammo"] == "Demo Anlass Fremd")
+        .unwrap();
+    assert_eq!(line["participant_id"], events.alex.as_str());
+    assert_eq!(line["foreign_price_rappen"], 900);
+    assert_eq!(doc["cost_lines"][0]["description"], "Standmiete");
+    assert_eq!(doc["cost_lines"][0]["quantity_milli"], 1500);
+    assert_eq!(doc["cost_lines"][0]["split"], "equal");
+    assert!(
+        doc["cost_shares"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["participant_id"] == events.alex.as_str() && s["included"] == true)
+    );
+    assert_eq!(doc["event_prep_rates"][0]["rate_rappen"], 1500);
+    assert_eq!(doc["event_box_prices"][0]["price_rappen"], 2000);
+}
+
+struct Events {
+    final_event: String,
+    trashed: String,
+    alex: String,
+    session: String,
+    settlement: Value,
+}
+
+/// A final event with a session of two participants (one paid), a cost line, a price typed for
+/// a box and a preparation amount; a second event in the trash.
+async fn fill_events(app: &Router, user: &SignedIn, weapon: &str, product: &str) -> Events {
+    let send = |method: Method, path: String, body: Value| async move {
+        let reply = request(method, &path)
+            .token(&user.token)
+            .json(&body)
+            .send(app)
+            .await;
+        assert!(
+            reply.status.is_success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&reply.body)
+        );
+        reply.json
+    };
+    let event = send(
+        Method::POST,
+        "/api/v1/events".to_owned(),
+        json!({ "name": "Demo Anlass", "date": "2026-09-12",
+                "participants": [{ "name": "Alex" }],
+                "cost_lines": [{ "section": "service", "description": "Standmiete",
+                                 "quantity_milli": 1500, "unit_price_rappen": 12000,
+                                 "split": "equal", "included": [true, true] }] }),
+    )
+    .await;
+    let final_event = id(&event);
+    let alex = id(&event["participants"][1]);
+    let session = send(
+        Method::POST,
+        "/api/v1/range-sessions".to_owned(),
+        json!({ "event_id": final_event, "date": "2026-09-12", "lines": [
+            { "item_id": weapon, "ammo_type_id": product, "shots": 6 },
+            { "foreign_weapon": "Demo Fremdwaffe", "foreign_ammo": "Demo Anlass Fremd",
+              "foreign_price_rappen": 900, "shots": 3, "participant_id": alex },
+        ] }),
+    )
+    .await;
+    let path = format!("/api/v1/events/{final_event}");
+    let current = send(Method::GET, path.clone(), Value::Null).await;
+    let box_id = current["settlement"]["boxes"][0]["box_id"].clone();
+    let lines = current["cost_lines"].clone();
+    let current = send(
+        Method::PUT,
+        path.clone(),
+        json!({ "name": "Demo Anlass", "date": "2026-09-12",
+                "participants": current["participants"].as_array().unwrap().iter()
+                    .map(|p| json!({ "id": p["id"], "name": p["name"], "is_self": p["is_self"] }))
+                    .collect::<Vec<_>>(),
+                "cost_lines": [{ "id": lines[0]["id"], "section": "service",
+                                 "description": "Standmiete", "quantity_milli": 1500,
+                                 "unit_price_rappen": 12000, "split": "equal",
+                                 "included": [true, true] }],
+                "prep_rates": [{ "item_id": weapon, "rate_rappen": 1500 }],
+                "box_prices": [{ "box_id": box_id, "price_rappen": 2000 }],
+                "version": current["version"] }),
+    )
+    .await;
+    let finalised = send(
+        Method::POST,
+        format!("{path}/finalise"),
+        json!({ "version": current["version"] }),
+    )
+    .await;
+    send(
+        Method::PUT,
+        format!("{path}/participants/{alex}/paid"),
+        json!({ "paid": true, "paid_on": "2026-09-20", "version": finalised["version"] }),
+    )
+    .await;
+    let other = send(
+        Method::POST,
+        "/api/v1/events".to_owned(),
+        json!({ "name": "Demo Weg", "date": "2026-09-13" }),
+    )
+    .await;
+    send(
+        Method::DELETE,
+        format!("/api/v1/events/{}", id(&other)),
+        json!({ "version": other["version"] }),
+    )
+    .await;
+    Events {
+        final_event,
+        trashed: id(&other),
+        alex,
+        session: id(&session),
+        settlement: finalised["settlement"].clone(),
     }
 }
 
@@ -908,6 +1091,20 @@ async fn another_inventory_never_appears_in_an_export(pool: PgPool) {
         .send(&app)
         .await
         .assert(StatusCode::CREATED);
+    // Each has an event with a participant.
+    for (user, name, who) in [
+        (&alice, "Demo Anlass", "Demo Alex"),
+        (&bob, "Bobs DEMO Anlass", "Bobs Bea"),
+    ] {
+        request(Method::POST, "/api/v1/events")
+            .token(&user.token)
+            .json(&json!({ "name": name, "participants": [{ "name": who }],
+                "cost_lines": [{ "section": "other", "description": format!("{name} Kosten"),
+                                 "quantity_milli": 1000, "unit_price_rappen": 100 }] }))
+            .send(&app)
+            .await
+            .assert(StatusCode::CREATED);
+    }
     for (route, body) in ROUTES.into_iter().chain([
         ("ammo-boxes", r#"{"format":"csv"}"#),
         ("items", r#"{"format":"xlsx","sensitive":true}"#),
@@ -916,9 +1113,11 @@ async fn another_inventory_never_appears_in_an_export(pool: PgPool) {
         let hers = file(&app, &alice, route, body.clone()).await;
         assert!(!contains(&hers.body, "Bobs DEMO Model"), "{route}");
         assert!(!contains(&hers.body, "DEMO-BOB-1"), "{route}");
+        assert!(!contains(&hers.body, "Bobs DEMO Anlass"), "{route}");
+        assert!(!contains(&hers.body, "Bobs Bea"), "{route}");
         // Bob's own files hold nothing of Alice's.
         let his = file(&app, &bob, route, body).await;
-        for text in ["Demo P1", "Demo FMJ", SERIAL] {
+        for text in ["Demo P1", "Demo FMJ", SERIAL, "Demo Anlass", "Demo Alex"] {
             assert!(!contains(&his.body, text), "{route}: {text}");
         }
     }

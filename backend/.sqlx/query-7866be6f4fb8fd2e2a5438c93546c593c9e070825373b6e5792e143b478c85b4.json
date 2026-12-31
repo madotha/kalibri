@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.event_id, p.name, p.is_self, p.paid_on, p.sort\n         FROM event_participants p JOIN events e ON e.id = p.event_id\n         WHERE p.inventory_id = $1\n         ORDER BY e.date, e.created_at, e.id, p.sort, p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_participants",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_participants",
+            "name": "event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event_participants",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_self",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "event_participants",
+            "name": "is_self"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "paid_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "event_participants",
+            "name": "paid_on"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sort",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "event_participants",
+            "name": "sort"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "7866be6f4fb8fd2e2a5438c93546c593c9e070825373b6e5792e143b478c85b4"
+}

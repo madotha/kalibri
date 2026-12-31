@@ -52,3 +52,10 @@ For each participant:
 ## Deleting
 
 A draft without sessions can be deleted: it goes to the trash for 30 days. Delete an event's sessions first.
+
+## Export
+
+Start page → Export. "Alles (JSON)" holds every event with its participants, costs and, once finalised, the frozen
+settlement, also those in the trash. The table "Schiessen" (XLSX or CSV) names the event and the participant of each
+line. The names of participants are in both files, with or without the sensitive fields: keep them as carefully as
+the rest. Neither file can be read back as an event; to restore an installation use the [backup](Backups.md).

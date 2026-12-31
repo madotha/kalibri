@@ -609,6 +609,19 @@ e2e_all() {
   echo "e2e: passed"
 }
 
+# A new, empty database for a browser test file, in the PostgreSQL that keeps running: the
+# app goes (with the backup, which has no part in the browser tests) and comes back as a new
+# container, so it sets up the database and logs a new first password as at a first start.
+# Much quicker than a new database cluster (initdb) for every file.
+e2e_fresh_database() {
+  "${E2E_COMPOSE[@]}" rm -sf app backup >/dev/null 2>&1
+  # In the database container, over its local socket; two commands, as neither runs in a
+  # transaction.
+  "${E2E_COMPOSE[@]}" exec -T db psql -X -q -v ON_ERROR_STOP=1 -U kalibri -d postgres \
+    -c 'DROP DATABASE IF EXISTS kalibri WITH (FORCE)' -c 'CREATE DATABASE kalibri' >/dev/null \
+    && "${E2E_COMPOSE[@]}" up -d --wait --wait-timeout 120 app
+}
+
 # Browser tests: one Playwright container on the install's `web` network. The browser
 # reaches the app as http://localhost:8080 (frontend/tests/forwarder.ts), the default
 # PUBLIC_URL of the install. Every test file runs once per project, each time on a
@@ -639,9 +652,7 @@ e2e_browser_tests() { # <project of the install>
     [[ -z "${E2E_ONLY:-}" || "$pair" =~ $E2E_ONLY ]] || continue
     ran=$((ran + 1))
     echo "==> e2e: $name on $browser (fresh database)"
-    "${E2E_COMPOSE[@]}" rm -sf app db backup >/dev/null 2>&1
-    install_wipe "$E2E_DIR" postgres
-    if ! "${E2E_COMPOSE[@]}" up -d --wait --wait-timeout 120 app; then
+    if ! e2e_fresh_database; then
       "${E2E_COMPOSE[@]}" logs --tail 50 >&2 || true
       return 1
     fi

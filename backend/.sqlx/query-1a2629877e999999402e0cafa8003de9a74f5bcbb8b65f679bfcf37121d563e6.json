@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.id, l.session_id, l.sort, l.item_id, l.foreign_weapon, l.ammo_type_id,\n                  l.foreign_ammo, l.foreign_calibre_id, l.shots, l.defective, l.defect_cause,\n                  l.consumed, l.approximate,\n                  l.books_stock, l.unallocated,\n                  ARRAY(SELECT c.box_id FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_box_ids!\",\n                  ARRAY(SELECT c.rounds FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_rounds!\",\n                  l.note\n           FROM session_lines l JOIN range_sessions s ON s.id = l.session_id\n           WHERE l.inventory_id = $1\n           ORDER BY s.date, s.created_at, s.id, l.sort, l.id",
+  "query": "SELECT l.id, l.session_id, l.sort, l.item_id, l.foreign_weapon, l.ammo_type_id,\n                  l.foreign_ammo, l.foreign_calibre_id, l.shots, l.defective, l.defect_cause,\n                  l.consumed, l.approximate,\n                  l.books_stock, l.unallocated,\n                  ARRAY(SELECT c.box_id FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_box_ids!\",\n                  ARRAY(SELECT c.rounds FROM session_line_boxes c\n                        WHERE c.session_line_id = l.id ORDER BY c.sort) AS \"chosen_rounds!\",\n                  l.note, l.participant_id, l.foreign_price_rappen\n           FROM session_lines l JOIN range_sessions s ON s.id = l.session_id\n           WHERE l.inventory_id = $1\n           ORDER BY s.date, s.created_at, s.id, l.sort, l.id",
   "describe": {
     "columns": [
       {
@@ -190,6 +190,28 @@
             "name": "note"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "participant_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "participant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "foreign_price_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "foreign_price_rappen"
+          }
+        }
       }
     ],
     "parameters": {
@@ -215,8 +237,10 @@
       false,
       null,
       null,
+      true,
+      true,
       true
     ]
   },
-  "hash": "1f55181cc1c2093379b0607ddc2331487b2fee0a92ff9f0921fab6b6e8ad1db5"
+  "hash": "1a2629877e999999402e0cafa8003de9a74f5bcbb8b65f679bfcf37121d563e6"
 }

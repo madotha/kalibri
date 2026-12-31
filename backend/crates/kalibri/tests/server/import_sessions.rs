@@ -828,7 +828,9 @@ async fn the_sessions_export_reads_back_through_the_import(pool: PgPool) {
             "Ursache",
             "Ungefähr",
             "Bemerkung zum Schiessen",
-            "Schachteln"
+            "Schachteln",
+            "Anlass",
+            "Teilnehmer"
         ]
     );
     assert_eq!(column(&rows, "Modell"), ["Demo P1", "Demo Leihwaffe"]);
@@ -842,6 +844,7 @@ async fn the_sessions_export_reads_back_through_the_import(pool: PgPool) {
     // The boxes used: 32 rounds (30 shots, 2 defective) from the oldest box.
     assert_eq!(column(&rows, "Schachteln"), ["#1: 32", ""]);
     assert_eq!(column(&rows, "Ungefähr"), ["ja", "nein"]);
+    assert_eq!(column(&rows, "Anlass"), ["", ""]);
     let workbook = file(
         &app,
         &alice,

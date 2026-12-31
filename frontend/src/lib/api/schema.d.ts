@@ -3126,6 +3126,51 @@ export interface components {
             rounds_remaining: number;
             url?: string | null;
         };
+        /** @description A price typed for one event for a box. */
+        ExportBoxPrice: {
+            /** Format: uuid */
+            box_id: string;
+            /** Format: uuid */
+            event_id: string;
+            /** Format: int64 */
+            price_rappen: number;
+        };
+        /** @description A cost line of an event; who shares it is in `cost_shares`. */
+        ExportCostLine: {
+            description: string;
+            /** Format: uuid */
+            event_id: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Thousandths (1.5 h is 1500).
+             */
+            quantity_milli: number;
+            section: components["schemas"]["CostSection"];
+            /**
+             * Format: int32
+             * @description The order within the event, from 0.
+             */
+            sort: number;
+            split: components["schemas"]["CostSplit"];
+            /** Format: int64 */
+            total_rappen: number;
+            /** Format: int64 */
+            unit_price_rappen: number;
+        };
+        /** @description A participant's part in a cost line: ticked (`equal`) or the typed amount (`direct`). */
+        ExportCostShare: {
+            /** Format: int64 */
+            amount_rappen?: number | null;
+            /** Format: uuid */
+            event_id: string;
+            included: boolean;
+            /** Format: uuid */
+            line_id: string;
+            /** Format: uuid */
+            participant_id: string;
+        };
         /**
          * @description Every row of the inventory (`POST /export/all`): the lists, the items with their calibres
          *     and assignments, the products with the numbers they gave, the purchases, the boxes and the
@@ -3135,6 +3180,16 @@ export interface components {
         ExportDocument: {
             ammo_boxes: components["schemas"]["ExportBox"][];
             ammo_types: components["schemas"]["ExportAmmoType"][];
+            cost_lines: components["schemas"]["ExportCostLine"][];
+            cost_shares: components["schemas"]["ExportCostShare"][];
+            event_box_prices: components["schemas"]["ExportBoxPrice"][];
+            event_participants: components["schemas"]["ExportParticipant"][];
+            event_prep_rates: components["schemas"]["ExportPrepRate"][];
+            /**
+             * @description Events (since 0.4.0), the trash included; `range_sessions.event_id` and
+             *     `session_lines.participant_id` link to them.
+             */
+            events: components["schemas"]["ExportEvent"][];
             /** Format: date-time */
             exported_at: string;
             /** @description Always `kalibri-export`. */
@@ -3154,6 +3209,32 @@ export interface components {
              * @description The version of this format, now 1.
              */
             version: number;
+        };
+        /** @description An event (Anlass, since 0.4.0); its sessions are those with its `event_id`. */
+        ExportEvent: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: date-time
+             * @description Set for an event in the trash.
+             */
+            deleted_at?: string | null;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: date-time */
+            finalised_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            note?: string | null;
+            /** Format: uuid */
+            place_id?: string | null;
+            /** @description "Mich einbeziehen". */
+            prep_include_self: boolean;
+            snapshot?: components["schemas"]["SettlementView"] | null;
+            status: components["schemas"]["EventStatus"];
         };
         /** @description An item as stored, class A left out (the route adds `sensitive` when asked). */
         ExportItem: {
@@ -3252,6 +3333,35 @@ export interface components {
              */
             session_line_id?: string | null;
         };
+        /** @description A participant of an event: a name typed for that event. */
+        ExportParticipant: {
+            /** Format: uuid */
+            event_id: string;
+            /** Format: uuid */
+            id: string;
+            is_self: boolean;
+            /** @description `null` for the user ("Ich"). */
+            name?: string | null;
+            /**
+             * Format: date
+             * @description "bezahlt".
+             */
+            paid_on?: string | null;
+            /**
+             * Format: int32
+             * @description The order within the event, from 0.
+             */
+            sort: number;
+        };
+        /** @description The preparation amount of a weapon used at an event. */
+        ExportPrepRate: {
+            /** Format: uuid */
+            event_id: string;
+            /** Format: uuid */
+            item_id: string;
+            /** Format: int64 */
+            rate_rappen: number;
+        };
         ExportPurchase: {
             /** Format: date */
             date: string;
@@ -3274,6 +3384,11 @@ export interface components {
              * @description Set for a session in the trash (its movements are gone until it is restored).
              */
             deleted_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The event the session belongs to (since 0.4.0).
+             */
+            event_id?: string | null;
             /** Format: uuid */
             facility_id?: string | null;
             /** @description A session of the past (imported): its lines book no stock. */
@@ -3304,12 +3419,22 @@ export interface components {
             foreign_ammo?: string | null;
             /** Format: uuid */
             foreign_calibre_id?: string | null;
+            /**
+             * Format: int64
+             * @description The price of foreign ammunition, for the settlement.
+             */
+            foreign_price_rappen?: number | null;
             foreign_weapon?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             item_id?: string | null;
             note?: string | null;
+            /**
+             * Format: uuid
+             * @description Who shot it, in a session of an event (since 0.4.0).
+             */
+            participant_id?: string | null;
             /** Format: uuid */
             session_id: string;
             /** Format: int32 */

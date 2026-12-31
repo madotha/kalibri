@@ -512,7 +512,10 @@ API under `/api/v1/events` (`api/events.rs`, `db/events.rs`).
   sessions. Deleting an inventory takes its events along.
 - The pages (M3.3, [flows.md](flows.md) 4): the "Standmiete" is pre-filled by the page from the facility's rate
   (quantity 1, split by shots) when the event is created or such a facility is picked and there is no service line.
-- Not yet: the JSON export of events (M3.4).
+- Export (M3.4): the JSON holds the six tables of the events (without versions, `client_id` and name keys), the
+  trash included, and `event_id`, `participant_id` and `foreign_price_rappen` on the sessions and their lines; the
+  snapshot as stored. The sessions table names event and participant per line. No import reads either back into
+  events.
 
 ## 7. Calculations
 

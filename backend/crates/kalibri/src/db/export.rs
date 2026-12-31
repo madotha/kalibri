@@ -18,6 +18,7 @@ use crate::{
     db::{
         self,
         ammo::MovementReason,
+        events::{CostSection, CostSplit, EventStatus, SettlementView},
         items::{Condition, DisposalKind, ItemStatus, Ownership, Sealed, iso_date},
         lists::Lists,
         range_sessions::ChosenBox,
@@ -204,6 +205,8 @@ pub struct ExportSession {
     pub note: Option<String>,
     /// A session of the past (imported): its lines book no stock.
     pub history: bool,
+    /// The event the session belongs to (since 0.4.0).
+    pub event_id: Option<Uuid>,
     /// Set for a session in the trash (its movements are gone until it is restored).
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(value_type = Option<String>, format = DateTime)]
@@ -237,6 +240,109 @@ pub struct ExportSessionLine {
     /// The boxes the user chose; empty: the app chose.
     pub chosen_boxes: Vec<ChosenBox>,
     pub note: Option<String>,
+    /// Who shot it, in a session of an event (since 0.4.0).
+    pub participant_id: Option<Uuid>,
+    /// The price of foreign ammunition, for the settlement.
+    pub foreign_price_rappen: Option<i64>,
+}
+
+/// An event (Anlass, since 0.4.0); its sessions are those with its `event_id`.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ExportEvent {
+    pub id: Uuid,
+    pub name: String,
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub date: Date,
+    pub place_id: Option<Uuid>,
+    pub facility_id: Option<Uuid>,
+    pub note: Option<String>,
+    pub status: EventStatus,
+    /// "Mich einbeziehen".
+    pub prep_include_self: bool,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub finalised_at: Option<OffsetDateTime>,
+    /// The settlement of a final event as it was frozen (stored as is); `null` for a draft,
+    /// whose settlement is calculated from the rows.
+    #[schema(value_type = Option<SettlementView>)]
+    pub snapshot: Option<serde_json::Value>,
+    /// Set for an event in the trash.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub deleted_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    pub created_at: OffsetDateTime,
+}
+
+/// A participant of an event: a name typed for that event.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ExportParticipant {
+    pub id: Uuid,
+    pub event_id: Uuid,
+    /// `null` for the user ("Ich").
+    pub name: Option<String>,
+    pub is_self: bool,
+    /// "bezahlt".
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    pub paid_on: Option<Date>,
+    /// The order within the event, from 0.
+    pub sort: i32,
+}
+
+/// The preparation amount of a weapon used at an event.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ExportPrepRate {
+    pub event_id: Uuid,
+    pub item_id: Uuid,
+    pub rate_rappen: i64,
+}
+
+/// A cost line of an event; who shares it is in `cost_shares`.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ExportCostLine {
+    pub id: Uuid,
+    pub event_id: Uuid,
+    pub section: CostSection,
+    pub description: String,
+    /// Thousandths (1.5 h is 1500).
+    pub quantity_milli: i64,
+    pub unit_price_rappen: i64,
+    pub total_rappen: i64,
+    pub split: CostSplit,
+    /// The order within the event, from 0.
+    pub sort: i32,
+}
+
+/// A participant's part in a cost line: ticked (`equal`) or the typed amount (`direct`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ExportCostShare {
+    pub event_id: Uuid,
+    pub line_id: Uuid,
+    pub participant_id: Uuid,
+    pub included: bool,
+    pub amount_rappen: Option<i64>,
+}
+
+/// A price typed for one event for a box.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ExportBoxPrice {
+    pub event_id: Uuid,
+    pub box_id: Uuid,
+    pub price_rappen: i64,
+}
+
+/// The events of an inventory with their rows, the trash included.
+#[derive(Debug)]
+pub struct Events {
+    pub events: Vec<ExportEvent>,
+    pub participants: Vec<ExportParticipant>,
+    pub prep_rates: Vec<ExportPrepRate>,
+    pub cost_lines: Vec<ExportCostLine>,
+    pub cost_shares: Vec<ExportCostShare>,
+    pub box_prices: Vec<ExportBoxPrice>,
 }
 
 /// Everything of an inventory, as read for one export.
@@ -254,6 +360,7 @@ pub struct Contents {
     pub movements: Vec<ExportMovement>,
     pub sessions: Vec<ExportSession>,
     pub session_lines: Vec<ExportSessionLine>,
+    pub events: Events,
 }
 
 struct LineRow {
@@ -275,6 +382,8 @@ struct LineRow {
     chosen_box_ids: Vec<Uuid>,
     chosen_rounds: Vec<i32>,
     note: Option<String>,
+    participant_id: Option<Uuid>,
+    foreign_price_rappen: Option<i64>,
 }
 
 struct ItemRow {
@@ -402,6 +511,82 @@ async fn items(
     .collect())
 }
 
+/// The events and their rows, by date.
+async fn events(conn: &mut PgConnection, scope: InventoryId) -> Result<Events, sqlx::Error> {
+    let events = sqlx::query_as!(
+        ExportEvent,
+        r#"SELECT id, name, date, place_id, facility_id, note, status AS "status: EventStatus",
+                  prep_include_self, finalised_at, snapshot, deleted_at, created_at
+           FROM events WHERE inventory_id = $1 ORDER BY date, created_at, id"#,
+        scope.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let participants = sqlx::query_as!(
+        ExportParticipant,
+        "SELECT p.id, p.event_id, p.name, p.is_self, p.paid_on, p.sort
+         FROM event_participants p JOIN events e ON e.id = p.event_id
+         WHERE p.inventory_id = $1
+         ORDER BY e.date, e.created_at, e.id, p.sort, p.id",
+        scope.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let prep_rates = sqlx::query_as!(
+        ExportPrepRate,
+        "SELECT r.event_id, r.item_id, r.rate_rappen
+         FROM event_prep_rates r JOIN events e ON e.id = r.event_id
+         WHERE r.inventory_id = $1
+         ORDER BY e.date, e.created_at, e.id, r.created_at, r.item_id",
+        scope.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let cost_lines = sqlx::query_as!(
+        ExportCostLine,
+        r#"SELECT l.id, l.event_id, l.section AS "section: CostSection", l.description,
+                  (l.quantity * 1000)::int8 AS "quantity_milli!", l.unit_price_rappen,
+                  l.total_rappen, l.split AS "split: CostSplit", l.sort
+           FROM cost_lines l JOIN events e ON e.id = l.event_id
+           WHERE l.inventory_id = $1
+           ORDER BY e.date, e.created_at, e.id, l.sort, l.id"#,
+        scope.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let cost_shares = sqlx::query_as!(
+        ExportCostShare,
+        "SELECT s.event_id, s.line_id, s.participant_id, s.included, s.amount_rappen
+         FROM cost_shares s
+         JOIN events e ON e.id = s.event_id
+         JOIN cost_lines l ON l.id = s.line_id
+         JOIN event_participants p ON p.id = s.participant_id
+         WHERE s.inventory_id = $1
+         ORDER BY e.date, e.created_at, e.id, l.sort, l.id, p.sort, p.id",
+        scope.get(),
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let box_prices = sqlx::query_as!(
+        ExportBoxPrice,
+        "SELECT x.event_id, x.box_id, x.price_rappen
+         FROM event_box_prices x JOIN events e ON e.id = x.event_id
+         WHERE x.inventory_id = $1
+         ORDER BY e.date, e.created_at, e.id, x.box_id",
+        scope.get(),
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(Events {
+        events,
+        participants,
+        prep_rates,
+        cost_lines,
+        cost_shares,
+        box_prices,
+    })
+}
+
 /// Reads everything of the inventory in one read-only snapshot (`REPEATABLE READ`), so the
 /// rows fit together. `sensitive`: read the sealed class A values too.
 #[allow(clippy::too_many_lines)] // one query per table, in the order of the document
@@ -497,7 +682,7 @@ pub async fn read(
     .await?;
     let sessions = sqlx::query_as!(
         ExportSession,
-        "SELECT id, date, place_id, facility_id, note, history, deleted_at, created_at
+        "SELECT id, date, place_id, facility_id, note, history, event_id, deleted_at, created_at
          FROM range_sessions WHERE inventory_id = $1 ORDER BY date, created_at, id",
         scope.get(),
     )
@@ -513,7 +698,7 @@ pub async fn read(
                         WHERE c.session_line_id = l.id ORDER BY c.sort) AS "chosen_box_ids!",
                   ARRAY(SELECT c.rounds FROM session_line_boxes c
                         WHERE c.session_line_id = l.id ORDER BY c.sort) AS "chosen_rounds!",
-                  l.note
+                  l.note, l.participant_id, l.foreign_price_rappen
            FROM session_lines l JOIN range_sessions s ON s.id = l.session_id
            WHERE l.inventory_id = $1
            ORDER BY s.date, s.created_at, s.id, l.sort, l.id"#,
@@ -545,8 +730,11 @@ pub async fn read(
             .map(|(box_id, rounds)| ChosenBox { box_id, rounds })
             .collect(),
         note: row.note,
+        participant_id: row.participant_id,
+        foreign_price_rappen: row.foreign_price_rappen,
     })
     .collect();
+    let events = events(&mut tx, scope).await?;
     tx.commit().await?;
     Ok(Contents {
         language: owner.language,
@@ -559,5 +747,6 @@ pub async fn read(
         movements,
         sessions,
         session_lines,
+        events,
     })
 }

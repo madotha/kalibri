@@ -452,7 +452,9 @@ Decided in M1.2 (new; Gefuel has no inventory):
   the event, never linked to an account, and the app gives them no access (F-29, F-32). Every event route takes
   `CurrentInventory` and looks up events, participants, cost lines, items and boxes of the body by `inventory_id`;
   another inventory's IDs answer `404`. Writing events and ticking "bezahlt" are ordinary edits and are not
-  audited; deleting an event for good from the trash is (`trash_emptied`, with the count of events).
+  audited; deleting an event for good from the trash is (`trash_emptied`, with the count of events). The JSON export
+  (M3.4) holds all of them and the sessions table names event and participant, with and without the sensitive
+  fields like other class B; the export needs step-up and is audited as before, never with a name.
 
 ### 4.3 Class A on the way to the screen
 

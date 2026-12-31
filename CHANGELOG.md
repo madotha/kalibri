@@ -16,20 +16,6 @@ export of past sessions, and an overview with the last sessions, their cost and 
 
 ### Added
 
-- Event pages (start page → Anlässe): participants, the shots per participant (a table on the computer, cards on the
-  phone), preparation with "mich einbeziehen", rent and other costs, prices for boxes without one, the settlement
-  with a preview while typing, "Abschliessen", "Text kopieren" and "bezahlt" per participant. Events are on the trash
-  page and open ones among the tasks of the start page. Wiki page on events.
-- Events (Anlässe) in the API: `/api/v1/events` with participants typed per
-  event (completed from earlier events), sessions of the event with a participant per line (`event_id` and
-  `participant_id` on `/api/v1/range-sessions`; they book stock and count for the weapons once, like any session),
-  the preparation amount per weapon used (kept in step with the sessions, changeable per event), rent and other
-  cost lines split by shots, equally or as typed amounts, a price per box typed for one event, and the settlement
-  with the stock of each box. "Abschliessen" freezes the settlement (later price corrections do not change it) and
-  makes the event and its sessions read-only until it is reopened; "bezahlt" per participant. Events go to the
-  trash like sessions (only drafts without sessions); the trash and the overview count them.
-- The calculation of an event's settlement (ammunition per box, preparation with and without "mich einbeziehen",
-  cost lines by shots, equal or typed, subtotals, totals and checksum), in the server and the browser alike.
 - The overview shows the last five sessions with date, place, shots, defective rounds and cost ("unvollständig" when
   a box has no price or rounds are unallocated), and an open task for every session with rounds that no box could
   give, leading to its edit page, and for a new session that was started on this device and not saved. Discreet mode
@@ -99,6 +85,37 @@ export of past sessions, and an overview with the last sessions, their cost and 
   when it was opened from "Mindestbestand".
 - A box that a session took rounds from can no longer be put in the trash; correct it with a booking instead. A
   weapon named by a session stays in the trash and keeps its kind.
+
+## [Unreleased, after the next release]
+
+Events and settlements (milestone M3): an event with its participants, the shots per person, the preparation, rent
+and other costs, and what each one owes, calculated to the Rappen, finalised, copied as text and ticked off as paid.
+
+### Added
+
+- Event pages (start page → Anlässe): participants, the shots per participant (a table on the computer, cards on the
+  phone), preparation with "mich einbeziehen", rent and other costs, prices for boxes without one, the settlement
+  with a preview while typing, "Abschliessen", "Text kopieren" and "bezahlt" per participant. Events are on the trash
+  page and open ones among the tasks of the start page. Wiki page on events.
+- Events (Anlässe) in the API: `/api/v1/events` with participants typed per
+  event (completed from earlier events), sessions of the event with a participant per line (`event_id` and
+  `participant_id` on `/api/v1/range-sessions`; they book stock and count for the weapons once, like any session),
+  the preparation amount per weapon used (kept in step with the sessions, changeable per event), rent and other
+  cost lines split by shots, equally or as typed amounts, a price per box typed for one event, and the settlement
+  with the stock of each box. "Abschliessen" freezes the settlement (later price corrections do not change it) and
+  makes the event and its sessions read-only until it is reopened; "bezahlt" per participant. Events go to the
+  trash like sessions (only drafts without sessions); the trash and the overview count them.
+- The calculation of an event's settlement (ammunition per box, preparation with and without "mich einbeziehen",
+  cost lines by shots, equal or typed, subtotals, totals and checksum), in the server and the browser alike.
+- Events in the full export (JSON): the events with their participants, preparation amounts, cost lines, shares,
+  typed box prices and the frozen settlement of a finalised one, the trash included; sessions name their event and
+  each line its participant and the price of foreign ammunition. The file cannot be imported; to move or restore an
+  installation use the backup.
+
+### Changed
+
+- The export of the sessions (XLSX or CSV) has the columns "Anlass" and "Teilnehmer" at the end. The import ignores
+  them: a file read back makes sessions, not events.
 
 ## [0.2.0] - 2026-12-30
 

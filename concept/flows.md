@@ -424,14 +424,14 @@ Mehr → Export, after a step-up sign-in. Every export is an audit entry.
 | Buchungen | CSV, XLSX | Every movement |
 | Schiessdaten | CSV, XLSX | One row per line: the columns of the old sheet plus the boxes used |
 | Abrechnung | Text | Per participant, to copy (flow 4); the events are also in the JSON |
-| Alles | JSON | Every row of the inventory in a documented format; can be imported into an empty inventory |
+| Alles | JSON | Every row of the inventory in a documented format. There is no import of it yet |
 
 Rules: files are made on request and streamed, never kept on the server; `no-store`; text that starts like a
 formula is neutralised in CSV and XLSX; the option "ohne sensible Felder" leaves out serial numbers, notes, lenders
 and buyers (for an insurance list).
 
-Built in M1.10 (Inventar, Munition, Buchungen, Alles; Schiessdaten came with M2.7, the settlement text
-with events in M3.4):
+Built in M1.10 (Inventar, Munition, Buchungen, Alles; Schiessdaten came with M2.7, events in the JSON
+with M3.4):
 
 - Mehr → Export (start page → Export): the choice "Ohne sensible Felder" (chosen first) or "Mit Seriennummern,
   privaten Notizen, Verleihern und Käufern" (with a warning), the format XLSX or CSV, and one button per file, each
@@ -448,8 +448,10 @@ with events in M3.4):
   Geschossart, Angebrochen am, Leer seit. One row per box, empty ones included, by calibre, brand, product and number.
 - Buchungen: Datum, Art, Kaliber, Marke, Beschreibung, InvNr, Schuss (signed), Grund, Bemerkung, in the order booked.
 - Alles: one JSON file (`ExportDocument` in `backend/openapi.json`): the lists, items (class A under `sensitive`
-  only when asked), assignments, products with every number they gave, purchases, boxes and movements, the trash
-  included.
+  only when asked), assignments, products with every number they gave, purchases, boxes and movements, the
+  sessions and their lines, the trash included. From M3.4 also `events` (with the `snapshot` of a final one),
+  `event_participants`, `event_prep_rates`, `cost_lines`, `cost_shares` and `event_box_prices`; the names of
+  participants are class B and so in the file with and without the sensitive fields.
 - Headers, sheet names and file names in the account's language (English: "Items", "Serial number", …). The file
   names are `kalibri-inventar-2026-12-29.xlsx`, `kalibri-munition-…`, `kalibri-buchungen-…`, `kalibri-alles-….json`,
   with `-mit-sensiblen-feldern` when they hold class A.
@@ -458,7 +460,8 @@ Built in M2.7 (Schiessdaten):
 
 - Schiessdaten (`POST /api/v1/export/range-sessions`, CSV or XLSX, sheet "Schiessdaten"): one row per line of the
   sessions not in the trash, by date: Datum, Hersteller, Modell, [Seriennummer], Grösse, Marke, Beschreibung,
-  Verbrauch, Ort, Anlage, Bemerkung, Eigenes Kürzel, Defekt, Ursache, Ungefähr, Bemerkung zum Schiessen, Schachteln
+  Verbrauch, Ort, Anlage, Bemerkung, Eigenes Kürzel, Defekt, Ursache, Ungefähr, Bemerkung zum Schiessen, Schachteln,
+  Anlass, Teilnehmer (from M3.4; "Ich" for the user)
   ("#64: 30, #65: 20"). A foreign weapon is in Modell, foreign ammunition in Beschreibung with its calibre in
   Grösse. The serial number only with the sensitive fields; file `kalibri-schiessdaten-….xlsx`.
 - The import reads the file back (same headers): the round trip gives the same table. The boxes are not read: an

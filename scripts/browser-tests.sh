@@ -81,6 +81,14 @@ tests_for() { # <path>
   echo else
 }
 
+# Whether a file skips itself on a project as a whole, so it would only cost a fresh database.
+# Read from the one line that does that; written any other way, the file runs (and skips) there.
+no_tests_on() { # <name> <project>
+  local mobile="isMobile"
+  [[ "$2" == phone ]] || mobile="!isMobile"
+  grep -q "^test\.skip(({ isMobile }) => $mobile," "frontend/tests/$1.spec.ts"
+}
+
 cmd_short() {
   local ref="${1:-origin/main}" files="" file tests n picked=" " unknown=""
   WHEN="$(sed -n 's/^when //p' "$TABLE")"
@@ -108,9 +116,7 @@ cmd_short() {
     picked+="$tests "
   fi
   { for n in $picked; do echo "$n"; done; core; } | awk 'NF && !seen[$0]++' | while read -r n; do
-    # A file that skips itself on a phone as a whole would only cost its fresh database. Read from the one line that
-    # does that; written any other way, the file runs (and skips) as before.
-    if grep -q '^test\.skip(({ isMobile }) => isMobile,' "frontend/tests/$n.spec.ts"; then
+    if no_tests_on "$n" "$SHORT"; then
       echo "  not on $SHORT, no tests there: $n" >&2
     else
       echo "$n:$SHORT"
@@ -120,14 +126,16 @@ cmd_short() {
 
 cmd_full() {
   local n p
-  while read -r n; do for p in $PROJECTS; do echo "$n:$p"; done; done <<<"$(names)"
+  while read -r n; do
+    for p in $PROJECTS; do no_tests_on "$n" "$p" || echo "$n:$p"; done
+  done <<<"$(names)"
 }
 
 cmd_left_out() { # <list>
   local some
   some="$(comm -23 <(names | sort) <(sed 's/:.*$//' <<<"$1" | sort -u) | tr '\n' ' ')"
   [[ -z "$some" ]] || echo "  not at all: $some"
-  echo "  on desktop: every file. ./dev ci --full runs them."
+  echo "  on desktop: every file with tests there. ./dev ci --full runs them."
 }
 
 cmd="${1:-}"

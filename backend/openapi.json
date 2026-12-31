@@ -9958,6 +9958,115 @@
           }
         }
       },
+      "ExportBoxPrice": {
+        "type": "object",
+        "description": "A price typed for one event for a box.",
+        "required": [
+          "event_id",
+          "box_id",
+          "price_rappen"
+        ],
+        "properties": {
+          "box_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "price_rappen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ExportCostLine": {
+        "type": "object",
+        "description": "A cost line of an event; who shares it is in `cost_shares`.",
+        "required": [
+          "id",
+          "event_id",
+          "section",
+          "description",
+          "quantity_milli",
+          "unit_price_rappen",
+          "total_rappen",
+          "split",
+          "sort"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity_milli": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Thousandths (1.5 h is 1500)."
+          },
+          "section": {
+            "$ref": "#/components/schemas/CostSection"
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The order within the event, from 0."
+          },
+          "split": {
+            "$ref": "#/components/schemas/CostSplit"
+          },
+          "total_rappen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unit_price_rappen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ExportCostShare": {
+        "type": "object",
+        "description": "A participant's part in a cost line: ticked (`equal`) or the typed amount (`direct`).",
+        "required": [
+          "event_id",
+          "line_id",
+          "participant_id",
+          "included"
+        ],
+        "properties": {
+          "amount_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "included": {
+            "type": "boolean"
+          },
+          "line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participant_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ExportDocument": {
         "type": "object",
         "description": "Every row of the inventory (`POST /export/all`): the lists, the items with their calibres\nand assignments, the products with the numbers they gave, the purchases, the boxes and the\nledger, the shooting sessions with their lines, the trash included. IDs refer to rows of the same file. Amounts are whole Rappen,\ndates `YYYY-MM-DD`. Meant to be imported into an empty inventory.",
@@ -9974,7 +10083,13 @@
           "ammo_boxes",
           "movements",
           "range_sessions",
-          "session_lines"
+          "session_lines",
+          "events",
+          "event_participants",
+          "event_prep_rates",
+          "cost_lines",
+          "cost_shares",
+          "event_box_prices"
         ],
         "properties": {
           "ammo_boxes": {
@@ -9988,6 +10103,43 @@
             "items": {
               "$ref": "#/components/schemas/ExportAmmoType"
             }
+          },
+          "cost_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportCostLine"
+            }
+          },
+          "cost_shares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportCostShare"
+            }
+          },
+          "event_box_prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportBoxPrice"
+            }
+          },
+          "event_participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportParticipant"
+            }
+          },
+          "event_prep_rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportPrepRate"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportEvent"
+            },
+            "description": "Events (since 0.4.0), the trash included; `range_sessions.event_id` and\n`session_lines.participant_id` link to them."
           },
           "exported_at": {
             "type": "string",
@@ -10045,6 +10197,88 @@
             "type": "integer",
             "format": "int32",
             "description": "The version of this format, now 1."
+          }
+        }
+      },
+      "ExportEvent": {
+        "type": "object",
+        "description": "An event (Anlass, since 0.4.0); its sessions are those with its `event_id`.",
+        "required": [
+          "id",
+          "name",
+          "date",
+          "status",
+          "prep_include_self",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set for an event in the trash."
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "finalised_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "prep_include_self": {
+            "type": "boolean",
+            "description": "\"Mich einbeziehen\"."
+          },
+          "snapshot": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettlementView",
+                "description": "The settlement of a final event as it was frozen (stored as is); `null` for a draft,\nwhose settlement is calculated from the rows."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatus"
           }
         }
       },
@@ -10350,6 +10584,72 @@
           }
         }
       },
+      "ExportParticipant": {
+        "type": "object",
+        "description": "A participant of an event: a name typed for that event.",
+        "required": [
+          "id",
+          "event_id",
+          "is_self",
+          "sort"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_self": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for the user (\"Ich\")."
+          },
+          "paid_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "\"bezahlt\"."
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The order within the event, from 0."
+          }
+        }
+      },
+      "ExportPrepRate": {
+        "type": "object",
+        "description": "The preparation amount of a weapon used at an event.",
+        "required": [
+          "event_id",
+          "item_id",
+          "rate_rappen"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rate_rappen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ExportPurchase": {
         "type": "object",
         "required": [
@@ -10412,6 +10712,14 @@
             ],
             "format": "date-time",
             "description": "Set for a session in the trash (its movements are gone until it is restored)."
+          },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The event the session belongs to (since 0.4.0)."
           },
           "facility_id": {
             "type": [
@@ -10508,6 +10816,14 @@
             ],
             "format": "uuid"
           },
+          "foreign_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The price of foreign ammunition, for the settlement."
+          },
           "foreign_weapon": {
             "type": [
               "string",
@@ -10530,6 +10846,14 @@
               "string",
               "null"
             ]
+          },
+          "participant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who shot it, in a session of an event (since 0.4.0)."
           },
           "session_id": {
             "type": "string",

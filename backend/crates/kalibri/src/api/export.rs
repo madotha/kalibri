@@ -43,8 +43,9 @@ use crate::{
         ammo::MovementReason,
         audit::Action,
         export::{
-            Contents, ExportAmmoType, ExportBox, ExportItem, ExportMount, ExportMovement,
-            ExportPurchase, ExportSession, ExportSessionLine, ItemSecrets,
+            Contents, ExportAmmoType, ExportBox, ExportBoxPrice, ExportCostLine, ExportCostShare,
+            ExportEvent, ExportItem, ExportMount, ExportMovement, ExportParticipant,
+            ExportPrepRate, ExportPurchase, ExportSession, ExportSessionLine, ItemSecrets,
         },
         items::{Condition, DisposalKind, ItemStatus, Ownership, Sealed},
         lists::Lists,
@@ -144,6 +145,14 @@ pub struct ExportDocument {
     /// Shooting sessions (since 0.3.0), the trash included.
     pub range_sessions: Vec<ExportSession>,
     pub session_lines: Vec<ExportSessionLine>,
+    /// Events (since 0.4.0), the trash included; `range_sessions.event_id` and
+    /// `session_lines.participant_id` link to them.
+    pub events: Vec<ExportEvent>,
+    pub event_participants: Vec<ExportParticipant>,
+    pub event_prep_rates: Vec<ExportPrepRate>,
+    pub cost_lines: Vec<ExportCostLine>,
+    pub cost_shares: Vec<ExportCostShare>,
+    pub event_box_prices: Vec<ExportBoxPrice>,
 }
 
 /// What was exported, for the audit entry and the file name.
@@ -275,6 +284,10 @@ struct SessionHeaders {
     approximate: &'static str,
     session_note: &'static str,
     boxes: &'static str,
+    event: &'static str,
+    participant: &'static str,
+    /// The user among the participants.
+    me: &'static str,
 }
 
 /// German: the words of the old sheets and of the app (Swiss spelling).
@@ -364,6 +377,9 @@ const GERMAN: Words = Words {
         approximate: "Ungefähr",
         session_note: "Bemerkung zum Schiessen",
         boxes: "Schachteln",
+        event: "Anlass",
+        participant: "Teilnehmer",
+        me: "Ich",
     },
     yes: "ja",
     no: "nein",
@@ -479,6 +495,9 @@ const ENGLISH: Words = Words {
         approximate: "Approximately",
         session_note: "Session remark",
         boxes: "Boxes",
+        event: "Event",
+        participant: "Participant",
+        me: "Me",
     },
     yes: "yes",
     no: "no",
@@ -946,7 +965,21 @@ fn sessions_table(contents: &Contents, items: &[ExportItem], sensitive: bool) ->
         h.approximate,
         h.session_note,
         h.boxes,
+        h.event,
+        h.participant,
     ]);
+    let events: HashMap<Uuid, &str> = contents
+        .events
+        .events
+        .iter()
+        .map(|e| (e.id, e.name.as_str()))
+        .collect();
+    let participants: HashMap<Uuid, &str> = contents
+        .events
+        .participants
+        .iter()
+        .map(|p| (p.id, p.name.as_deref().unwrap_or(words.session.me)))
+        .collect();
     let empty = ItemSecrets::default();
     let rows = contents
         .session_lines
@@ -1016,6 +1049,8 @@ fn sessions_table(contents: &Contents, items: &[ExportItem], sensitive: bool) ->
                 } else {
                     Cell::text(boxes.join(", "))
                 },
+                name(&events, session.event_id),
+                name(&participants, line.participant_id),
             ]);
             Some(row)
         })
@@ -1137,6 +1172,12 @@ async fn export(
                 movements: contents.movements,
                 range_sessions: contents.sessions,
                 session_lines: contents.session_lines,
+                events: contents.events.events,
+                event_participants: contents.events.participants,
+                event_prep_rates: contents.events.prep_rates,
+                cost_lines: contents.events.cost_lines,
+                cost_shares: contents.events.cost_shares,
+                event_box_prices: contents.events.box_prices,
             };
             let body = serde_json::to_vec_pretty(&document)
                 .map_err(|error| ApiError::Internal(format!("json: {error}").into()))?;
