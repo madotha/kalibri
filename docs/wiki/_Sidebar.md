@@ -11,5 +11,6 @@
 
 - [First steps](First-steps.md)
 - [Shooting sessions](Sessions.md)
+- [Events and settlements](Events.md)
 - [Import](Import.md)
 - [Phone](Phone.md)

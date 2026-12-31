@@ -106,6 +106,13 @@
 
 	{#if session}
 		{#if placeName(lists, session)}<p>{placeName(lists, session)}</p>{/if}
+		{#if session.event_id}
+			<p>
+				<a class="link" href={resolve('/events/[id]', { id: session.event_id })}>
+					{m.ev_to_event()}
+				</a>
+			</p>
+		{/if}
 		<ul>
 			{#each session.lines as line, index (line.id)}
 				<li>

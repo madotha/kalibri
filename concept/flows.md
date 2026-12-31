@@ -140,7 +140,7 @@ Goal: the existing settlement sheet without formulas; mostly done at the PC. Cov
 |---|---|---|
 | 1 | Mehr → Anlässe → "+": name, date, place, facility | New event in state "Entwurf" |
 | 2 | Type the participants' names | Completes from names of earlier events; the user is always part of it ("Ich"); the order is the column order |
-| 3 | "Schiessen erfassen": like flow 3, with a participant per line | Desktop: the matrix of the old sheet, boxes as rows and participants as columns. Phone: per ammunition (and weapon) one card with a stepper per participant. The boxes are booked as in flow 3 |
+| 3 | "Schiessen erfassen": like flow 3, with a participant per line | Desktop: the matrix of the old sheet, a row per weapon and ammunition (and box, when one is named; else the app chooses) and participants as columns, typed like the table of flow 3.2. Phone: per weapon and ammunition one card with a stepper per participant. The boxes are booked as in flow 3 |
 | 4 | Section "Material bereitstellen / Reinigung" | Filled by the app: one row per weapon of the inventory used at the event, with its default amount; each amount can be changed for this event. Switch "mich einbeziehen" (on by default): off means the user's own shots do not count and the others carry the whole amount |
 | 5 | Section "Dienstleistungen": "Standmiete" and similar: description, quantity, rate, split | A facility with a rate pre-fills "Standmiete". Split: "nach Schüssen" (default) or "gleichmässig" with a tick per participant |
 | 6 | Section "Sonstiges": any other cost, split the same ways or as amounts typed per participant | |
@@ -166,6 +166,11 @@ Edge cases:
 - Reopening a final event: confirmation; the snapshot is discarded, "bezahlt" ticks stay.
 - An event without settlement (only to group sessions) is fine: steps 4 to 9 are skipped.
 - A print view and an XLSX of a settlement are not built (Later, on request).
+
+Built in M3.3: the event is one page (details, participants, shots, preparation, services, other, boxes without
+price, settlement) with one "Speichern"; the shots are on their own page. "Text kopieren" and "bezahlt" are on the
+final event. Where the clipboard is not available, the text is shown to be copied by hand. A phone shows the
+settlement as one card per participant.
 
 ## 5. Inventory
 

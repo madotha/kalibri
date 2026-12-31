@@ -16,6 +16,7 @@ They describe the newest release. If something here does not match your install,
 
 - [First steps](First-steps.md): the first sign-in, the recovery kit, the backup key, demo data to try it
 - [Shooting sessions](Sessions.md): logging on the phone and the computer, defective rounds, drafts, the trash
+- [Events and settlements](Events.md): participants, shots per person, splitting the costs, the text to send, "bezahlt"
 - [Import](Import.md): the inventory, the ammunition and the past sessions from a spreadsheet, and how to undo an import
 - [Phone](Phone.md): reaching it from the phone, installing it, discreet mode
 

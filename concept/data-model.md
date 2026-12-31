@@ -510,8 +510,9 @@ API under `/api/v1/events` (`api/events.rs`, `db/events.rs`).
   the overview count events.
 - Places and facilities named by an event are in use; their merges move the event (with a new `version`), like
   sessions. Deleting an inventory takes its events along.
-- Not yet: the event pages (M3.3, with the "Standmiete" pre-filled from the facility's rate on the page) and the
-  JSON export of events (M3.4).
+- The pages (M3.3, [flows.md](flows.md) 4): the "Standmiete" is pre-filled by the page from the facility's rate
+  (quantity 1, split by shots) when the event is created or such a facility is picked and there is no service line.
+- Not yet: the JSON export of events (M3.4).
 
 ## 7. Calculations
 

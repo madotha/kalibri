@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import {
 		api,
+		type EventSummary,
 		type ItemKind,
 		type Lists,
 		type Overview,
@@ -33,6 +34,7 @@
 
 	let overview = $state<Overview | null>(null);
 	let lists = $state<Lists | null>(null);
+	let events = $state<EventSummary[]>([]);
 	let kit = $state<RecoveryKitStatus | null>(null);
 	/** A new session typed on this device and not saved (its form keeps the draft). */
 	let openDraft = $state(false);
@@ -48,13 +50,14 @@
 		const admin = data.me.is_admin;
 		openDraft = hasDraft(data.me.id, 'session.new');
 		try {
-			const [o, l, k] = await Promise.all([
+			const [o, l, e, k] = await Promise.all([
 				api.overview(),
 				api.lists(),
+				api.events(),
 				admin ? api.recoveryKitStatus() : Promise.resolve(null)
 			]);
 			if (mine !== asked) return;
-			[overview, lists, kit] = [o, l, k];
+			[overview, lists, events, kit] = [o, l, e, k];
 			loadMessage = '';
 		} catch (caught) {
 			const failure = await failureHere(caught);
@@ -120,6 +123,23 @@
 		}
 		if (openDraft)
 			list.push({ key: 'draft', text: m.home_task_draft(), href: resolve('/sessions/new') });
+		for (const event of events) {
+			const href = resolve('/events/[id]', { id: event.id });
+			if (event.status === 'draft' && event.sessions > 0)
+				list.push({ key: event.id, text: m.ev_task_draft({ name: event.name }), href });
+			else if (event.status === 'final' && (event.unpaid ?? 0) > 0)
+				list.push({
+					key: event.id,
+					text: discreet.on
+						? m.ev_task_unpaid_hidden({ name: event.name })
+						: m.ev_task_unpaid({
+								name: event.name,
+								unpaid: formatCount(event.unpaid ?? 0),
+								payers: formatCount(event.payers ?? 0)
+							}),
+					href
+				});
+		}
 		for (const session of t.unallocated_sessions)
 			list.push({
 				key: session.id,
@@ -166,7 +186,12 @@
 		return list;
 	});
 	const inTrash = $derived(
-		overview ? overview.trash.items + overview.trash.boxes + overview.trash.sessions : 0
+		overview
+			? overview.trash.items +
+					overview.trash.boxes +
+					overview.trash.sessions +
+					overview.trash.events
+			: 0
 	);
 </script>
 
@@ -310,7 +335,8 @@
 					{m.home_trash_count({
 						items: count(overview.trash.items),
 						boxes: count(overview.trash.boxes),
-						sessions: count(overview.trash.sessions)
+						sessions: count(overview.trash.sessions),
+						events: count(overview.trash.events)
 					})}
 				</p>
 			{/if}
@@ -320,6 +346,7 @@
 
 		<nav class="menu" aria-label={m.home_menu()}>
 			<Button href={resolve('/sessions')}>{m.ses_title()}</Button>
+			<Button href={resolve('/events')}>{m.ev_title()}</Button>
 			<Button href={resolve('/items')}>{m.items_title()}</Button>
 			<Button href={resolve('/ammo')}>{m.ammo_title()}</Button>
 			<Button variant="tinted" href={resolve('/lists')}>{m.lists_title()}</Button>

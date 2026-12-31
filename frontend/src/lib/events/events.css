@@ -1,0 +1,35 @@
+/* The shared look of the event pages (src/routes/events, src/lib/events), on top of the ammunition pages' (ammo.css). */
+.events .status {
+	color: var(--muted);
+}
+.events .line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--space-2);
+}
+.events .line > * {
+	flex: 1 1 8rem;
+}
+.events .line > button {
+	flex: none;
+	margin-bottom: var(--space-1);
+}
+.events .entry {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-bottom: var(--space-3);
+	border-bottom: 1px solid var(--border);
+}
+.events .entry > .top-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+.events .entry > .top-line > .name {
+	flex: 1;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}

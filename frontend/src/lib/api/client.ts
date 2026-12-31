@@ -142,6 +142,15 @@ export type KindCount = Schemas['KindCount'];
 /** The items, boxes and sessions in the trash, the last deleted first. */
 export type Trash = Schemas['Trash'];
 export type TrashEmptied = Schemas['TrashEmptied'];
+/** Events (Anlässe, M3): participants, cost lines and the settlement calculated from their sessions. */
+export type Event = Schemas['Event'];
+export type EventSummary = Schemas['EventSummary'];
+export type EventInput = Schemas['EventInput'];
+export type Participant = Schemas['Participant'];
+export type CostLine = Schemas['CostLine'];
+export type CostSection = Schemas['CostSection'];
+export type CostSplit = Schemas['CostSplit'];
+export type SettlementView = Schemas['SettlementView'];
 /** Export (M1.10): what a file holds and in which format. */
 export type TableFormat = Schemas['TableFormat'];
 export type ItemsExport = Schemas['ItemsExport'];
@@ -439,6 +448,8 @@ const boxPath = (id: string, rest = '') =>
 	`/api/v1/ammo/boxes/${encodeURIComponent(id)}${rest}` as const;
 const rangePath = (id: string, rest = '') =>
 	`/api/v1/range-sessions/${encodeURIComponent(id)}${rest}` as const;
+const eventPath = (id: string, rest = '') =>
+	`/api/v1/events/${encodeURIComponent(id)}${rest}` as const;
 const uploadPath = (id: string, rest = '') =>
 	`/api/v1/import/uploads/${encodeURIComponent(id)}${rest}` as const;
 const userPath = (id: string, rest: string) =>
@@ -642,6 +653,29 @@ export const api = {
 	bookMovement: (id: string, body: MovementInput) =>
 		request<BoxDetail>('POST', boxPath(id, '/movements'), body),
 	overview: () => request<Overview>('GET', '/api/v1/overview'),
+	/** Events, newest first. */
+	events: () => request<EventSummary[]>('GET', '/api/v1/events'),
+	event: (id: string) => request<Event>('GET', eventPath(id)),
+	/** With a `client_id` that made an event before, the answer is that event. */
+	createEvent: (body: EventInput) => request<Event>('POST', '/api/v1/events', body),
+	/** The whole editable event; 409 version_conflict when it changed since `body.version`. */
+	updateEvent: (id: string, body: EventInput) => request<Event>('PUT', eventPath(id), body),
+	/** Into the trash: only a draft without sessions. */
+	deleteEvent: (id: string) => request<void>('DELETE', eventPath(id)),
+	restoreEvent: (id: string) => request<Event>('POST', eventPath(id, '/restore')),
+	finaliseEvent: (id: string, version: number) =>
+		request<Event>('POST', eventPath(id, '/finalise'), { version }),
+	reopenEvent: (id: string, version: number) =>
+		request<Event>('POST', eventPath(id, '/reopen'), { version }),
+	setPaid: (id: string, participant: string, paid: boolean, version: number) =>
+		request<Event>('PUT', eventPath(id, `/participants/${encodeURIComponent(participant)}/paid`), {
+			paid,
+			version
+		}),
+	/** Names of earlier events, the most recent first. */
+	participantNames: () => request<string[]>('GET', '/api/v1/events/participant-names'),
+	deleteTrashedEvent: (id: string) =>
+		request<void>('DELETE', `/api/v1/trash/events/${encodeURIComponent(id)}`),
 	trash: () => request<Trash>('GET', '/api/v1/trash'),
 	/** Deleting for good needs the step-up and is audited; only what is in the trash goes. */
 	emptyTrash: () => request<TrashEmptied>('DELETE', '/api/v1/trash'),

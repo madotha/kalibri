@@ -71,6 +71,16 @@ export function failureMessage(failure: Failure): string {
 					return m.error_box_number_taken({
 						numbers: (failure.taken ?? []).map((t) => `#${t.box_no}`).join(', ')
 					});
+				case 'event_final':
+					return m.error_event_final();
+				case 'has_sessions':
+					return m.error_has_sessions();
+				case 'participant_in_use':
+					return m.error_participant_in_use();
+				case 'settlement_incomplete':
+					return m.error_settlement_incomplete();
+				case 'event_in_trash':
+					return m.error_event_in_trash();
 				case 'stock_changed':
 					return m.error_stock_changed();
 				case 'mount_changed':
@@ -168,6 +178,8 @@ export function fieldMessage(field: string, code: string): string {
 		case 'list_price_rappen:invalid':
 		case 'paid_price_rappen:invalid':
 		case 'prep_rate_rappen:invalid':
+		case 'unit_price_rappen:invalid':
+		case 'foreign_price_rappen:invalid':
 		case 'price_rappen:invalid':
 			return m.field_money_invalid();
 		case 'calibre_ids:invalid':
