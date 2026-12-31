@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE events SET status = 'draft', finalised_at = NULL, snapshot = NULL,\n                version = version + 1\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aba9b39f6cfcf5b5a99ccc03c05143d23a3c856fcf277fae11f380524c4ec7ef"
+}

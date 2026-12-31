@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.session_line_id AS \"line!\", m.box_id, m.rounds\n           FROM ammo_movements m\n           JOIN session_lines l ON l.id = m.session_line_id\n           JOIN range_sessions s ON s.id = l.session_id\n           WHERE s.event_id = $1 AND s.inventory_id = $2 AND s.deleted_at IS NULL\n           ORDER BY m.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "line!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "session_line_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "box_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "box_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rounds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ammo_movements",
+            "name": "rounds"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "c5b393ac1f3151d48e830188f2d3e9048ecf3b82c940ec7c90f37d7191a64611"
+}

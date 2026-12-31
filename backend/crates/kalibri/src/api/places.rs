@@ -313,6 +313,17 @@ async fn fold_facility(
     )
     .execute(&mut *tx)
     .await?;
+    // Its events too (also final ones: their settlement is the snapshot).
+    sqlx::query!(
+        "UPDATE events SET facility_id = $2, place_id = $3, version = version + 1
+         WHERE facility_id = $1 AND inventory_id = $4",
+        from,
+        into,
+        target.place_id,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         "UPDATE facilities SET rate_rappen = coalesce(rate_rappen, $3),
                 note = coalesce(note, $4), version = version + 1
@@ -336,9 +347,16 @@ pub(crate) async fn merge_places(
     into: Uuid,
 ) -> Result<(), ApiError> {
     let source = one(db::lists::places(&mut *tx, scope, Some(from)).await?)?;
-    // Its sessions get another place: their open editors are stale.
+    // Its sessions and events get another place: their open editors are stale.
     sqlx::query!(
         "UPDATE range_sessions SET version = version + 1 WHERE place_id = $1 AND inventory_id = $2",
+        from,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE events SET version = version + 1 WHERE place_id = $1 AND inventory_id = $2",
         from,
         scope.get(),
     )
@@ -371,10 +389,18 @@ pub(crate) async fn merge_places(
             }
         }
     }
-    // Sessions without a facility; those with one followed it (on update cascade).
+    // Sessions and events without a facility; those with one followed it (on update cascade).
     sqlx::query!(
         "UPDATE range_sessions SET place_id = $2
          WHERE place_id = $1 AND inventory_id = $3",
+        from,
+        into,
+        scope.get(),
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE events SET place_id = $2 WHERE place_id = $1 AND inventory_id = $3",
         from,
         into,
         scope.get(),

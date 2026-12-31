@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO cost_lines (inventory_id, event_id, section, description,\n                                             quantity, unit_price_rappen, total_rappen, split,\n                                             sort)\n                     VALUES ($1, $2, $3, $4, $5::int8::numeric / 1000, $6, $7, $8, $9)\n                     RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cost_lines",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4b1b5e0efcd576e717f862611336eb9186e29796fd8472343ae42955cb9e4e92"
+}

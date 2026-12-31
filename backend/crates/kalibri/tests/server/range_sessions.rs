@@ -117,7 +117,12 @@ pub(crate) async fn buy(
     boxes.into_iter().map(|(_, id)| id).collect()
 }
 
-async fn weapon(app: &Router, user: &SignedIn, lists: &Lists, ownership: &str) -> String {
+pub(crate) async fn weapon(
+    app: &Router,
+    user: &SignedIn,
+    lists: &Lists,
+    ownership: &str,
+) -> String {
     let reply = api(
         app,
         user,
@@ -130,7 +135,7 @@ async fn weapon(app: &Router, user: &SignedIn, lists: &Lists, ownership: &str) -
     id(&reply.json)
 }
 
-async fn remaining(app: &Router, user: &SignedIn, box_id: &str) -> i64 {
+pub(crate) async fn remaining(app: &Router, user: &SignedIn, box_id: &str) -> i64 {
     let reply = api(
         app,
         user,
@@ -144,7 +149,7 @@ async fn remaining(app: &Router, user: &SignedIn, box_id: &str) -> i64 {
 }
 
 /// (box, rounds) of a line, in the order taken.
-fn takes(line: &Value) -> Vec<(String, i64)> {
+pub(crate) fn takes(line: &Value) -> Vec<(String, i64)> {
     line["boxes"]
         .as_array()
         .unwrap()
@@ -1194,7 +1199,7 @@ async fn a_session_in_the_trash_is_deleted_for_good_only_by_its_owner_with_a_fre
     emptied.assert(StatusCode::OK);
     assert_eq!(
         emptied.json,
-        json!({ "items": 1, "boxes": 0, "sessions": 1 })
+        json!({ "items": 1, "boxes": 0, "sessions": 1, "events": 0 })
     );
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM session_lines")
         .fetch_one(&pool)
@@ -1210,8 +1215,8 @@ async fn a_session_in_the_trash_is_deleted_for_good_only_by_its_owner_with_a_fre
     assert_eq!(
         audited,
         [
-            json!({ "items": 0, "boxes": 0, "sessions": 1, "all": false }),
-            json!({ "items": 1, "boxes": 0, "sessions": 1, "all": true }),
+            json!({ "items": 0, "boxes": 0, "sessions": 1, "events": 0, "all": false }),
+            json!({ "items": 1, "boxes": 0, "sessions": 1, "events": 0, "all": true }),
         ]
     );
 }

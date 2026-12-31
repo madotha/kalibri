@@ -687,6 +687,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /events`: the events, newest first. */
+        get: operations["list_events"];
+        put?: never;
+        /**
+         * `POST /events`: a new event in state draft, with the user as a participant. With a
+         *     `client_id` that saved an event before, nothing is written and that event is the answer
+         *     (`200`).
+         */
+        post: operations["create_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/participant-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /events/participant-names`: names of participants of earlier events, each once, the
+         *     most recent first (at most 200), for the form to complete from.
+         */
+        get: operations["list_event_participant_names"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_event"];
+        /** `PUT /events/{id}`: the whole editable event as the body has it. */
+        put: operations["update_event"];
+        post?: never;
+        /**
+         * `DELETE /events/{id}`: to the trash, restorable for 30 days. Only a draft without sessions
+         *     (its sessions in the trash stay with it and go with it for good).
+         */
+        delete: operations["trash_event"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/finalise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /events/{id}/finalise` ("Abschliessen"): stores the settlement as it is calculated now
+         *     (the snapshot); the event and its sessions are read-only from then on.
+         */
+        post: operations["finalise_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/participants/{participant_id}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * `PUT /events/{id}/participants/{participant_id}/paid`: ticks "bezahlt" of a participant (not
+         *     the user) or takes the tick back; also on a final event.
+         */
+        put: operations["set_event_participant_paid"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /events/{id}/reopen`: back to a draft; the snapshot is discarded and the settlement is
+         *     calculated again from the sessions and prices as they are now. "bezahlt" stays. The page
+         *     asks for a confirmation first.
+         */
+        post: operations["reopen_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** `POST /events/{id}/restore`: back from the trash (within 30 days), as a draft. */
+        post: operations["restore_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/export/all": {
         parameters: {
             query?: never;
@@ -1986,6 +2127,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trash/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * `DELETE /trash/events/{id}`: deletes one event of the trash for good, with its participants,
+         *     cost lines and the sessions that are in the trash with it.
+         */
+        delete: operations["delete_trashed_event"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trash/items/{id}": {
         parameters: {
             query?: never;
@@ -2387,6 +2548,16 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description A price typed for one event for a box ("Preis für diesen Anlass"). */
+        BoxPrice: {
+            /** Format: uuid */
+            box_id: string;
+            /**
+             * Format: int64
+             * @description The box price in Rappen for this event, 0 to 2^53 − 1.
+             */
+            price_rappen: number;
+        };
         /**
          * @description `sealed` (nothing used), `open`, `empty`.
          * @enum {string}
@@ -2501,6 +2672,72 @@ export interface components {
         };
         /** @enum {string} */
         Condition: "new" | "used";
+        /** @description A cost line of the sections "Dienstleistungen" and "Sonstiges". */
+        CostLine: {
+            /** @description `direct`: the typed amounts, one per participant in their order. */
+            amounts: number[];
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `equal`: ticked, one per participant in their order. */
+            included: boolean[];
+            /**
+             * Format: int64
+             * @description Thousandths (1.5 h is 1500).
+             */
+            quantity_milli: number;
+            section: components["schemas"]["CostSection"];
+            split: components["schemas"]["CostSplit"];
+            /**
+             * Format: int64
+             * @description `quantity × unit price` to the Rappen; for `direct` the sum of the amounts.
+             */
+            total_rappen: number;
+            /** Format: int64 */
+            unit_price_rappen: number;
+        };
+        /** @description A cost line as the form sends it. */
+        CostLineInput: {
+            /** @description `direct`: one amount per participant (in the same order); required for it. */
+            amounts?: number[] | null;
+            /** @description 1 to 200 characters ("Standmiete"). */
+            description: string;
+            /**
+             * Format: uuid
+             * @description A line of this event (an edit); left out: a new one.
+             */
+            id?: string | null;
+            /**
+             * @description `equal`: one tick per participant (in the order of the event's participants as saved);
+             *     left out: everybody.
+             */
+            included?: boolean[] | null;
+            /**
+             * Format: int64
+             * @description Thousandths, 0 to 999 999 999 (1.5 h is 1500); not used by `direct`.
+             */
+            quantity_milli?: number;
+            section: components["schemas"]["CostSection"];
+            /** @description `by_shots` when left out. */
+            split?: components["schemas"]["CostSplit"];
+            /**
+             * Format: int64
+             * @description Rappen per unit; not used by `direct`.
+             */
+            unit_price_rappen?: number;
+        };
+        /**
+         * @description The section of a cost line: `service` (Dienstleistungen, the range rent and similar) or
+         *     `other` (Sonstiges).
+         * @enum {string}
+         */
+        CostSection: "service" | "other";
+        /**
+         * @description How a cost line is shared: `by_shots` (the default), `equal` among the ticked participants,
+         *     or `direct` (amounts typed per participant).
+         * @enum {string}
+         */
+        CostSplit: "by_shots" | "equal" | "direct";
         /** @description One box of a stock count: what the page showed and what is really in it. */
         CountedBox: {
             /** Format: uuid */
@@ -2689,6 +2926,142 @@ export interface components {
         EndedSessions: {
             /** Format: int64 */
             ended: number;
+        };
+        /** @description An event with everything it is settled from, and its settlement. */
+        Event: {
+            box_prices: components["schemas"]["BoxPrice"][];
+            /** Format: uuid */
+            client_id?: string | null;
+            cost_lines: components["schemas"]["CostLine"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /** Format: date-time */
+            deleted_at?: string | null;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: date-time */
+            finalised_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            note?: string | null;
+            participants: components["schemas"]["Participant"][];
+            /** Format: uuid */
+            place_id?: string | null;
+            /** @description "Mich einbeziehen": whether the user's shots count when the preparation is split. */
+            prep_include_self: boolean;
+            /** @description One per weapon of the inventory that has a line with shots in the event. */
+            prep_rates: components["schemas"]["PrepRate"][];
+            /** @description The sessions of the event that are not in the trash. */
+            sessions: components["schemas"]["SessionSummary"][];
+            settlement?: components["schemas"]["SettlementView"] | null;
+            /**
+             * @description Why the settlement cannot be calculated at all (a number out of bounds): `amount`,
+             *     `rounds`, `weight`, `reference`.
+             */
+            settlement_error?: string | null;
+            status: components["schemas"]["EventStatus"];
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @description A new event (`POST`, with `client_id`), or the whole event (`PUT`, with `version`). */
+        EventInput: {
+            /** @description Prices typed for this event, per box; left out: none. */
+            box_prices?: components["schemas"]["BoxPrice"][];
+            /**
+             * Format: uuid
+             * @description Made by the form with its draft: the same ID saves once. Only for a new event.
+             */
+            client_id?: string | null;
+            /** @description The cost lines in their order, at most 50; left out: none. */
+            cost_lines?: components["schemas"]["CostLineInput"][];
+            /**
+             * Format: date
+             * @description Today if not named.
+             */
+            date?: string | null;
+            /**
+             * Format: uuid
+             * @description A facility of the place; the place follows from it when left out.
+             */
+            facility_id?: string | null;
+            /** @description 1 to 100 characters. */
+            name: string;
+            note?: string | null;
+            /** @description The participants in their order, at most 50 with the user. */
+            participants?: components["schemas"]["ParticipantInput"][];
+            /** Format: uuid */
+            place_id?: string | null;
+            /** @description "Mich einbeziehen"; on when left out. */
+            prep_include_self?: boolean | null;
+            /** @description Amounts for weapons that have a row (the weapons used); the others keep theirs. */
+            prep_rates?: components["schemas"]["PrepRate"][];
+            /**
+             * Format: int32
+             * @description Required for `PUT`.
+             */
+            version?: number | null;
+        };
+        /**
+         * @description `draft` (Entwurf: editable, the settlement is calculated when read) or `final`
+         *     (abgeschlossen: read-only, the settlement is the snapshot).
+         * @enum {string}
+         */
+        EventStatus: "draft" | "final";
+        /** @description An event as lists show it. */
+        EventSummary: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: date-time
+             * @description Only for an event in the trash: since when.
+             */
+            deleted_at?: string | null;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: date-time */
+            finalised_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description How many participants, the user included.
+             */
+            participants: number;
+            /**
+             * Format: int64
+             * @description A final event: the participants other than the user who have something to pay.
+             */
+            payers?: number | null;
+            /** Format: uuid */
+            place_id?: string | null;
+            /**
+             * Format: int64
+             * @description Sessions of the event that are not in the trash.
+             */
+            sessions: number;
+            /**
+             * Format: int64
+             * @description Shots of all their lines.
+             */
+            shots: number;
+            status: components["schemas"]["EventStatus"];
+            /**
+             * Format: int64
+             * @description A final event: those of them not yet ticked "bezahlt" ("offen: 2 von 3").
+             */
+            unpaid?: number | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
         };
         /** @description A product (Munitionssorte). */
         ExportAmmoType: {
@@ -3438,6 +3811,13 @@ export interface components {
              * @description The calibre of the foreign ammunition.
              */
             foreign_calibre_id?: string | null;
+            /**
+             * Format: int64
+             * @description The price of the foreign ammunition of this line in Rappen, for the settlement of an
+             *     event (the line's participant pays it); only with `foreign_ammo`. Left out: a line with
+             *     its `id` keeps its price, a new line has none (0 in a settlement).
+             */
+            foreign_price_rappen?: number | null;
             /** @description A one-off weapon that is not in the inventory; not together with `item_id`. */
             foreign_weapon?: string | null;
             /**
@@ -3451,6 +3831,12 @@ export interface components {
              */
             item_id?: string | null;
             note?: string | null;
+            /**
+             * Format: uuid
+             * @description A participant of the session's event (only in a session of an event); left out: a line
+             *     with its `id` keeps its participant, a new line is the user's.
+             */
+            participant_id?: string | null;
             /**
              * Format: int32
              * @description 0 to 1 000 000.
@@ -3481,6 +3867,23 @@ export interface components {
              *     their numbers (the earlier ones get the Rappen left over).
              */
             total: number;
+        };
+        /** @description A line of the settlement: its total and one share per participant. */
+        LineShares: {
+            /**
+             * Format: int64
+             * @description Sum of the shares minus the total: 0, unless the line has an error.
+             */
+            checksum: number;
+            /**
+             * @description `no_weight`: nobody to split among (nobody with a weight shot, nobody ticked); the
+             *     shares are 0 and the page asks for another split.
+             */
+            error?: string | null;
+            /** @description One per participant, in their order. */
+            shares: number[];
+            /** Format: int64 */
+            total_rappen: number;
         };
         /** @description One of the user's linked identities. */
         LinkedIdentity: {
@@ -3793,6 +4196,48 @@ export interface components {
          * @enum {string}
          */
         Ownership: "own" | "borrowed";
+        /** @description "bezahlt" of a participant. */
+        PaidInput: {
+            paid: boolean;
+            /**
+             * Format: date
+             * @description When the money arrived; today if not named. Only with `paid`.
+             */
+            paid_on?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @description A participant of an event, in the order of the columns. */
+        Participant: {
+            /** Format: uuid */
+            id: string;
+            is_self: boolean;
+            /**
+             * Format: int64
+             * @description Session lines that name the participant (also in the trash): while there are any, the
+             *     participant cannot be removed.
+             */
+            lines: number;
+            /** @description `null` for the user ("Ich"). */
+            name?: string | null;
+            /**
+             * Format: date
+             * @description "bezahlt": when the money arrived.
+             */
+            paid_on?: string | null;
+        };
+        /** @description A participant as the form sends it, in the order of the columns. */
+        ParticipantInput: {
+            /**
+             * Format: uuid
+             * @description A participant of this event (an edit keeps it, with its "bezahlt"); left out: a new one.
+             */
+            id?: string | null;
+            /** @description The user ("Ich"), without a name. Left out of the list, the user is put first. */
+            is_self?: boolean;
+            /** @description 1 to 50 characters, unique within the event by its key; not for the user. */
+            name?: string | null;
+        };
         /**
          * @description Who may use the password form.
          * @enum {string}
@@ -3829,6 +4274,16 @@ export interface components {
              *     one is the one found, else foreign.
              */
             weapons?: components["schemas"]["WeaponChoice"][];
+        };
+        /** @description The preparation amount of a weapon of the inventory used at the event. */
+        PrepRate: {
+            /** Format: uuid */
+            item_id: string;
+            /**
+             * Format: int64
+             * @description 0 to 2^53 − 1.
+             */
+            rate_rappen: number;
         };
         /** @description What a commit would do; nothing is written for it. */
         Preview: {
@@ -4019,6 +4474,12 @@ export interface components {
             defective: number;
             /** Format: date-time */
             deleted_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The event (Anlass) the session is part of: each line names a participant. While the
+             *     event is final, the session is read-only.
+             */
+            event_id?: string | null;
             /** Format: uuid */
             facility_id?: string | null;
             /**
@@ -4250,6 +4711,12 @@ export interface components {
             date?: string | null;
             /**
              * Format: uuid
+             * @description The event (Anlass) the session is part of, named when it is saved; an edit may repeat
+             *     it or leave it out (the session stays in its event), not change it.
+             */
+            event_id?: string | null;
+            /**
+             * Format: uuid
              * @description A facility of the place; the place follows from it when left out.
              */
             facility_id?: string | null;
@@ -4300,6 +4767,11 @@ export interface components {
             foreign_ammo?: string | null;
             /** Format: uuid */
             foreign_calibre_id?: string | null;
+            /**
+             * Format: int64
+             * @description The price of the foreign ammunition of the line, for the settlement of an event.
+             */
+            foreign_price_rappen?: number | null;
             /** @description A one-off weapon that is not in the inventory. */
             foreign_weapon?: string | null;
             /** Format: uuid */
@@ -4310,6 +4782,11 @@ export interface components {
              */
             item_id?: string | null;
             note?: string | null;
+            /**
+             * Format: uuid
+             * @description The participant of the event who shot the line (only in a session of an event).
+             */
+            participant_id?: string | null;
             /** Format: int32 */
             shots: number;
             /**
@@ -4338,6 +4815,11 @@ export interface components {
              * @description Only for a session in the trash: since when (it is gone for good 30 days later).
              */
             deleted_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The event (Anlass) the session is part of.
+             */
+            event_id?: string | null;
             /** Format: uuid */
             facility_id?: string | null;
             /**
@@ -4383,6 +4865,110 @@ export interface components {
         };
         SetDisabled: {
             disabled: boolean;
+        };
+        /**
+         * @description The ammunition of one box at the event, with the box as the old sheet showed it (Stück,
+         *     Verschleiss, Noch verfügbar).
+         */
+        SettlementBox: {
+            /** Format: uuid */
+            box_id: string;
+            /** Format: int32 */
+            box_no: number;
+            calibre: string;
+            line: components["schemas"]["LineShares"];
+            manufacturer: string;
+            /**
+             * Format: int64
+             * @description The price the settlement counts: typed for the event, else the box's; `null`: none.
+             */
+            price_rappen?: number | null;
+            /** @description The price was typed for this event. */
+            price_typed: boolean;
+            product: string;
+            /** @description Rounds each participant took from the box at the event (defective ones included). */
+            rounds: number[];
+            /**
+             * Format: int32
+             * @description Stück.
+             */
+            rounds_initial: number;
+            /**
+             * Format: int32
+             * @description Noch verfügbar.
+             */
+            rounds_remaining: number;
+            /**
+             * Format: int32
+             * @description Verschleiss: used so far, by every session.
+             */
+            rounds_used: number;
+            /** @description Rounds were taken and the box has no price: it costs 0 here until a price is typed. */
+            without_price: boolean;
+        };
+        /** @description A cost line as it was settled. */
+        SettlementCostLine: {
+            /** Format: uuid */
+            cost_line_id: string;
+            description: string;
+            line: components["schemas"]["LineShares"];
+            /** Format: int64 */
+            quantity_milli: number;
+            section: components["schemas"]["CostSection"];
+            split: components["schemas"]["CostSplit"];
+            /** Format: int64 */
+            unit_price_rappen: number;
+        };
+        /** @description A line of foreign ammunition: its price goes to the line's participant. */
+        SettlementForeign: {
+            foreign_ammo: string;
+            line: components["schemas"]["LineShares"];
+            /** Format: uuid */
+            line_id: string;
+            /** Format: uuid */
+            session_id: string;
+        };
+        SettlementSubtotals: {
+            /** @description Munition. */
+            ammunition: components["schemas"]["SumShares"];
+            /** @description Sonstiges. */
+            other: components["schemas"]["SumShares"];
+            /** @description Material bereitstellen / Reinigung. */
+            preparation: components["schemas"]["SumShares"];
+            /** @description Dienstleistungen. */
+            services: components["schemas"]["SumShares"];
+        };
+        /**
+         * @description The settlement of an event (`concept/data-model.md` 7.3), and what it was calculated from;
+         *     the snapshot of a final event.
+         */
+        SettlementView: {
+            boxes: components["schemas"]["SettlementBox"][];
+            /**
+             * Format: int64
+             * @description Sum of all shares minus the total: 0 when every line could be split.
+             */
+            checksum: number;
+            /** @description No line has an error and no rounds are unallocated. */
+            complete: boolean;
+            cost_lines: components["schemas"]["SettlementCostLine"][];
+            foreign: components["schemas"]["SettlementForeign"][];
+            /** @description The participants of the columns, in their order. */
+            participant_ids: string[];
+            /** @description "mich einbeziehen" as it was. */
+            prep_include_self: boolean;
+            preparation?: components["schemas"]["LineShares"] | null;
+            /** @description The amounts per weapon that the preparation adds up. */
+            preparation_rates: components["schemas"]["PrepRate"][];
+            /** @description Shots per participant (foreign ammunition included, defective rounds not). */
+            shots: number[];
+            subtotals: components["schemas"]["SettlementSubtotals"];
+            total: components["schemas"]["SumShares"];
+            /**
+             * Format: int64
+             * @description Rounds of the event's lines that no box gave: they have no cost here.
+             */
+            unallocated: number;
         };
         /** @enum {string} */
         Severity: "error" | "warning";
@@ -4528,6 +5114,12 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description A subtotal or the total: per participant and in all. */
+        SumShares: {
+            shares: number[];
+            /** Format: int64 */
+            total_rappen: number;
+        };
         /** @description Boxes or movements as a table (they hold no sensitive field). */
         TableExport: {
             format: components["schemas"]["TableFormat"];
@@ -4638,6 +5230,8 @@ export interface components {
         Trash: {
             /** @description Ammunition boxes deleted in the last 30 days. */
             boxes: components["schemas"]["AmmoBox"][];
+            /** @description Events deleted in the last 30 days. */
+            events: components["schemas"]["EventSummary"][];
             /** @description Items deleted in the last 30 days; no class A value. */
             items: components["schemas"]["Item"][];
             /** @description Shooting sessions deleted in the last 30 days. */
@@ -4648,6 +5242,8 @@ export interface components {
             /** Format: int64 */
             boxes: number;
             /** Format: int64 */
+            events: number;
+            /** Format: int64 */
             items: number;
             /** Format: int64 */
             sessions: number;
@@ -4656,6 +5252,8 @@ export interface components {
         TrashEmptied: {
             /** Format: int64 */
             boxes: number;
+            /** Format: int64 */
+            events: number;
             /** Format: int64 */
             items: number;
             /** Format: int64 */
@@ -4815,6 +5413,11 @@ export interface components {
         };
         /** @enum {string} */
         VendorKind: "shop" | "club" | "person" | "other";
+        /** @description The version of the event that the request was made from. */
+        VersionInput: {
+            /** Format: int32 */
+            version: number;
+        };
         /**
          * @description What the user chose for a weapon of the preview.
          * @enum {string}
@@ -6781,6 +7384,490 @@ export interface operations {
             };
             /** @description Rate limit or pause; see `Retry-After` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events not in the trash, by date, newest first; a final one with its open payments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSummary"][];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventInput"];
+            };
+        };
+        responses: {
+            /** @description The event that this `client_id` saved before; nothing was written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description The event with its settlement */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: a place, facility, item or box that is not one of this inventory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `name`: `required`, `too_long`, `invalid`; `note`: `too_long`, `invalid`; `participants`: `too_long` (more than 50 with the user); `participants[i].name`: `required`, `too_long`, `invalid` (no letter or digit, or a name for the user), `taken` (twice by its key); `participants[i].is_self`: `invalid` (twice); `participants[i].id`: `invalid` (twice, or a participant of another event, or not the user's with `is_self`); `cost_lines`: `too_long` (more than 50); `cost_lines[i].description`: `required`, `too_long`, `invalid`; `cost_lines[i].quantity_milli`, `cost_lines[i].unit_price_rappen`: `invalid` (out of bounds, also the total); `cost_lines[i].amounts`: `required` (for `direct`), `invalid` (not one per participant, or out of bounds); `cost_lines[i].included`: `invalid` (not one per participant); `cost_lines[i].id`: `invalid` (twice, or a line of another event); `prep_rates[i].item_id`: `invalid` (twice, or a weapon without a row: not used at the event); `prep_rates[i].rate_rappen`, `box_prices[i].price_rappen`: `invalid`; `box_prices[i].box_id`: `invalid` (twice); `facility_id`: `invalid` (of another place) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_event_participant_names: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Names, the most recent first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event with its participants, sessions, preparation amounts, cost lines and settlement (a final event: the snapshot) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also in the trash) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventInput"];
+            };
+        };
+        responses: {
+            /** @description The event with its settlement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: the event (also in the trash), or an ID of the body */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the event as it is; `event_final`: read-only until reopened; `participant_in_use`: a participant left out is named by session lines (reassign them first) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description As for a new event; `version`: `required` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trash_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In the trash */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also when it is in the trash already) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `event_final`: reopen it first; `has_sessions`: sessions of the event are not in the trash */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finalise_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            /** @description The final event, shown from its snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also in the trash) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the event as it is (also after a write of one of its sessions); `event_final`: final already; `settlement_incomplete`: a line nobody carries, unallocated rounds, or a number out of bounds */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_event_participant_paid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event ID */
+                id: string;
+                /** @description Participant ID */
+                participant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaidInput"];
+            };
+        };
+        responses: {
+            /** @description The event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: the event (also in the trash), or not one of its participants */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the event as it is */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `participant_id`: `invalid` (the user); `paid_on`: `invalid` (without `paid`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopen_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            /** @description The event as a draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found` (also in the trash) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `version_conflict`, with the event as it is; `event_draft`: it is not final */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restore_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: not in the trash (or longer than 30 days) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10264,7 +11351,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `not_found`: a place, facility, item, product, calibre or box that is not one of this inventory (or in the trash) */
+            /** @description `not_found`: an event, participant, place, facility, item, product, calibre or box that is not one of this inventory (or in the trash) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10273,7 +11360,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, without a product, or in a session of the past), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid` */
+            /** @description `event_final`: the event is final; reopen it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, without a product, or in a session of the past), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `lines[i].participant_id`: `invalid` (not a participant of the session's event, or a session without an event); `lines[i].foreign_price_rappen`: `invalid` (out of bounds, or without foreign ammunition); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10397,7 +11493,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `version_conflict`, with the session as it is; `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it */
+            /** @description `version_conflict`, with the session as it is; `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it; `event_final`: its event is final (read-only until reopened) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10406,7 +11502,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description As for a new session; `version`: `required` */
+            /** @description As for a new session; `version`: `required`; `event_id`: `invalid` (another event than the session's) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10454,7 +11550,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it */
+            /** @description `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it; `event_final`: its event is final */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10504,6 +11600,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description `event_final`: its event is final; `event_in_trash`: its event is in the trash (restore that first) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     get_trash: {
@@ -10515,7 +11620,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Items, boxes and sessions deleted in the last 30 days, the last deleted first; no class A value */
+            /** @description Items, boxes, sessions and events deleted in the last 30 days, the last deleted first; no class A value */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10544,7 +11649,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description How many items, boxes and sessions were deleted for good */
+            /** @description How many items, boxes, sessions and events were deleted for good */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10611,6 +11716,54 @@ export interface operations {
                 };
             };
             /** @description `not_found`: no box of this inventory in the trash */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_trashed_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Event ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `step_up_required`: confirm the sign-in first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no event of this inventory in the trash */
             404: {
                 headers: {
                     [name: string]: unknown;

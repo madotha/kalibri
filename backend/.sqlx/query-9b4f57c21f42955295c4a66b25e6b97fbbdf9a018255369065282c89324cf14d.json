@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id, l.session_id, l.participant_id, l.shots, l.foreign_ammo,\n                l.foreign_price_rappen, l.unallocated\n         FROM session_lines l JOIN range_sessions s ON s.id = l.session_id\n         WHERE s.event_id = $1 AND s.inventory_id = $2 AND s.deleted_at IS NULL\n         ORDER BY s.date, s.created_at, s.id, l.sort, l.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "session_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "participant_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "participant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "shots",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "shots"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "foreign_ammo",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "foreign_ammo"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "foreign_price_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "foreign_price_rappen"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "unallocated",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "unallocated"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "9b4f57c21f42955295c4a66b25e6b97fbbdf9a018255369065282c89324cf14d"
+}

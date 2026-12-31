@@ -761,6 +761,9 @@ async fn every_reference_to_a_list_is_known_to_the_merge(pool: PgPool) {
             ("calibre_accepts", "calibres", "a"),
             ("calibre_accepts", "calibres", "c"),
             ("calibre_aliases", "calibres", "c"),
+            // Events (M3.2): like sessions, the place and the facility of a place.
+            ("events", "facilities", "a"),
+            ("events", "places", "a"),
             ("facilities", "places", "a"),
             ("item_calibres", "calibres", "a"),
             ("items", "categories", "a"),
@@ -894,6 +897,12 @@ async fn deleting_an_inventory_takes_its_lists_along(pool: PgPool) {
         "range_sessions",
         "session_lines",
         "session_line_boxes",
+        "events",
+        "event_participants",
+        "event_prep_rates",
+        "cost_lines",
+        "cost_shares",
+        "event_box_prices",
     ] {
         let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE inventory_id = $1"

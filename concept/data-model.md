@@ -345,10 +345,10 @@ No time, no duration, no kind of shooting, no results.
 | `defect_cause` | Text (200) or empty: why they failed; empty = "Ursache unbekannt". Only with `defective` > 0 |
 | `consumed` | integer ≥ 0, at least `defective`. Rounds that leave the stock. Default = `shots` + `defective`; for reusable ammunition default `defective` and the user types what was lost or broken (R-21) |
 | `approximate` | boolean (R-29) |
-| `participant_id` | → event_participants; only in a session of an event; empty = the user |
+| `participant_id` | → event_participants; set on every line of a session of an event (the user's row when the form names nobody), empty outside events (6.1) |
 | `books_stock` | boolean. `false` for foreign ammunition and for imported history (R-39) |
 | `unallocated` | integer ≥ 0. Rounds that could not be taken from a box (stock too small). Shown as an open task until resolved |
-| `foreign_price_rappen` | Optional price per line for foreign ammunition, used in a settlement |
+| `foreign_price_rappen` | Optional price per line for foreign ammunition, used in a settlement; only with `foreign_ammo` |
 | `note` | Remark; malfunctions of the weapon go here |
 
 The combinations, all valid:
@@ -368,7 +368,7 @@ movements and books again, in one transaction.
 
 Tables `range_sessions`, `session_lines`, `session_line_boxes`; `ammo_movements.session_line_id`; the API under
 `/api/v1/range-sessions` (`api/range_sessions.rs`, `db/range_sessions.rs`). `event_id`, `participant_id` and
-`foreign_price_rappen` come with events (M3).
+`foreign_price_rappen` came with events in M3.2 (6.1).
 
 - A session: date (today if not named), place and facility (both optional; a facility belongs to the place, and
   the place follows from a facility named alone), remark (2000, line breaks), `client_id`, 1 to 200 lines. A line:
@@ -438,12 +438,13 @@ event ──< event_participants
 
 | Table | Fields | Rules |
 |---|---|---|
-| `events` | `name`, `date`, `place_id`, `facility_id`, `note`, `status` (`draft`, `final`), `prep_include_self` (boolean, default true), `finalised_at` | |
-| `event_participants` | `event_id`, `name`, `is_self`, `paid_on` (optional), `sort` | Names typed per event, unique within the event; the form completes from names of earlier events. Exactly one `is_self`, created with the event |
+| `events` | `name`, `date`, `place_id`, `facility_id`, `note`, `status` (`draft`, `final`), `prep_include_self` (boolean, default true), `finalised_at`, `snapshot` (jsonb, only while final), `client_id` | |
+| `event_participants` | `event_id`, `name`, `name_key`, `is_self`, `paid_on` (optional), `sort` | Names typed per event, unique within the event by their key; the form completes from names of earlier events. Exactly one `is_self` (the user, without a name), created with the event |
 | `event_prep_rates` | `event_id`, `item_id`, `rate_rappen` | One row per inventory weapon (own or borrowed) that has a line with shots in the event. Created with the weapon's `prep_rate_rappen` (or 0) when the weapon first appears, editable for the event, removed when the weapon has no line any more |
 | `cost_lines` | `section` (`service`, `other`), `description`, `quantity numeric(9,3)`, `unit_price_rappen`, `total_rappen`, `split` (`by_shots`, `equal`, `direct`), `sort` | `total_rappen = round(quantity × unit_price_rappen)`; for `direct` the total is the sum of the typed amounts. `split` defaults to `by_shots` |
-| `cost_shares` | `line_id`, `participant_id`, `included` (for `equal`), `amount_rappen` (for `direct`) | |
-| `settlement_snapshot` | `event_id`, `data jsonb` | Written when the event is finalised: every line, price, share and total as shown (B-08) |
+| `cost_shares` | `line_id`, `participant_id`, `included` (for `equal`), `amount_rappen` (for `direct`) | One row per participant for `equal` and `direct`; `event_id` in both keys, so line and participant are of the same event |
+| `event_box_prices` | `event_id`, `box_id`, `price_rappen` | A price typed for one event (R-32, F-24); it counts instead of the box's price in that event only |
+| `events.snapshot` | jsonb | Written when the event is finalised: every line, price, share and total as shown (B-08), and what it was calculated from (rounds per box and participant, the box's Stück, Verschleiss and Noch verfügbar, product names, prices, amounts per weapon, cost lines). Discarded when the event is reopened. (Planned as a table `settlement_snapshot`; a column lets the database keep "final ⇔ snapshot") |
 
 The settlement has four sections:
 
@@ -461,6 +462,56 @@ Rules:
   types a price for the event (stored on the box if he wants) or accepts 0.
 - A participant with no shots and no share stays in the event with a total of 0.
 - A participant with lines cannot be removed; the lines are reassigned first.
+
+### 6.1 Built in M3.2
+
+Tables `events`, `event_participants`, `event_prep_rates`, `cost_lines`, `cost_shares`, `event_box_prices`;
+`range_sessions.event_id`, `session_lines.participant_id` and `foreign_price_rappen` (migration `…_events.sql`); the
+API under `/api/v1/events` (`api/events.rs`, `db/events.rs`).
+
+- An event: name (100), date (today if not named), place and facility as for a session, remark (2000),
+  "mich einbeziehen", `client_id` (a repeated `POST` answers the first event with `200`). `PUT` takes the whole
+  editable event, with its `version`: the participants in their order (the user is the entry with `is_self`; left
+  out, the user is put first; up to 50 with the user; names 50, unique by their key, `422 …name: taken`), the
+  amounts of weapons that have a preparation row (the others keep theirs; a weapon without a row is
+  `invalid`), the cost lines (50; description 200, quantity in thousandths up to 999 999.999, unit price; for
+  `equal` one tick per participant, all when left out; for `direct` one amount per participant, in the order of the
+  participants as saved) and the prices typed for the event (any box of the inventory). A participant left out that
+  session lines name, also in the trash, is `409 participant_in_use`; one without lines goes with its shares and
+  "bezahlt". `GET /events/participant-names`: the names of earlier events (not in the trash), each once by its key,
+  the most recent first, at most 200.
+- Sessions join an event when they are saved: `POST /range-sessions` with `event_id`. An edit may repeat it or leave
+  it out; another event is `422 event_id: invalid`. Every line of such a session has a participant of that event
+  (another event's: `invalid`; outside an event: `invalid`); left out, a line with its `id` keeps its participant
+  and a new line is the user's. `foreign_price_rappen` is kept the same way when left out (0 and none settle
+  alike). These sessions book stock and count for the weapons like any session (R-38): once.
+- After every write of an event's session (save, edit, trash, restore), `event_prep_rates` follow the weapons used:
+  a weapon of the inventory with a line with shots (more than 0) in a live session of the event gets a row with its
+  `prep_rate_rappen` (or 0); a row whose weapon has no such line goes, with an amount typed for the event. The
+  event gets a new `version`, so a settlement read before is stale.
+- The settlement is calculated when read, with `calc::settle` only: participants in their order, boxes by calibre,
+  brand, product and number; per line the participant (empty: the user), the shots, and the rounds of its `session`
+  movements per box (foreign ammunition: its price). A box's price is the one typed for the event, else its own.
+  Unallocated rounds have no box and so no cost: the settlement names them (`unallocated`) and is not complete.
+  Numbers out of bounds give no settlement but `settlement_error` (`amount`, `rounds`, …).
+- Final ("Abschliessen", `POST …/finalise` with the `version`): refused while the settlement is not complete (a line
+  nobody carries, unallocated rounds; `409 settlement_incomplete`); boxes without price are accepted at 0. The
+  calculated settlement is stored as `snapshot` and shown from it. A final event cannot be edited or put in the
+  trash, and its sessions cannot be saved, edited, put in the trash or restored (`409 event_final`). Merges of lists
+  still move what a final event and its sessions name (the snapshot holds product names as text).
+  `POST …/reopen` discards the snapshot; the page confirms first; no step-up.
+- "bezahlt" (`PUT …/participants/{participant_id}/paid`, with the event's `version`): ticked with a date (today if
+  not named) or taken back, in both states, never for the user; it stays when the event is reopened. The list gives
+  a final event's payers (participants other than the user with a total above 0) and those not yet ticked.
+- Trash: only a draft without live sessions (`409 event_final`, `409 has_sessions`); its sessions in the trash stay
+  with it and cannot be restored until it is (`409 event_in_trash`); a new session cannot name it. Restoring within
+  30 days; after that, or from the trash page (`DELETE /trash/events/{id}`, emptying the trash: step-up, audited
+  with the count of events), it is deleted for good together with its sessions still in the trash. `GET /trash` and
+  the overview count events.
+- Places and facilities named by an event are in use; their merges move the event (with a new `version`), like
+  sessions. Deleting an inventory takes its events along.
+- Not yet: the event pages (M3.3, with the "Standmiete" pre-filled from the facility's rate on the page) and the
+  JSON export of events (M3.4).
 
 ## 7. Calculations
 
@@ -538,7 +589,8 @@ Built in M3.1 as `calc::settle` (Rust) and `settle` in `frontend/src/lib/calc/se
 - The ammunition is counted from 0 per box and event, not by the place of the event's movements in the box's ledger
   (O-20 is the cost of a session in the stock view): the event's total for a box then does not depend on other
   sessions, and it is frozen when final. The two may differ by a Rappen per box.
-- Unallocated rounds of a line have no box and so no cost here; M3.2 flags them with the event.
+- Unallocated rounds of a line have no box and so no cost here; the event names them and is not complete until they
+  are resolved (M3.2, 6.1).
 
 Reference vector (the first entry of `testdata/calc/settlement.json`), built on an invented event with three
 participants who shoot and a fourth, D, who does not. The numbers below were worked out by hand; the `calc` tests of
@@ -624,7 +676,7 @@ No table stores files: there are no attachments.
 
 | What | How |
 |---|---|
-| An item, a box, a session, an event | Trash for 30 days, then gone for good. A box with movements from sessions cannot go to the trash; it is emptied or adjusted instead. Deleted for good before (M1.14): one row or the whole trash, with a step-up, audited; only rows in the trash |
+| An item, a box, a session, an event | Trash for 30 days, then gone for good. An event only as a draft without live sessions; it takes the sessions in the trash with it when it goes for good (6.1). A box with movements from sessions cannot go to the trash; it is emptied or adjusted instead. Deleted for good before (M1.14): one row or the whole trash, with a step-up, audited; only rows in the trash |
 | A session in the trash | Its movements are reversed at once and booked again on restore; what the stock no longer holds becomes unallocated (5.3) |
 | A list row in use (calibre, vendor, …) | Merge into another row or hide; not deletable |
 | An account | An admin disables it; deleting it deletes its inventory after a confirmation with step-up; the user can export first. The database refuses to delete an account whose inventory is still there, so the inventory is deleted explicitly, in the same transaction (M1.2) |

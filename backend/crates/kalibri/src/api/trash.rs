@@ -1,7 +1,8 @@
-//! `/trash` (M1.14, `concept/flows.md` 5.2, `data-model.md` 9): the items, ammunition boxes and
-//! shooting sessions in the trash on one page, and deleting them for good before their 30 days
-//! are over. Restoring stays with `POST /items/{id}/restore`, `POST /ammo/boxes/{id}/restore`
-//! and `POST /range-sessions/{id}/restore`.
+//! `/trash` (M1.14, `concept/flows.md` 5.2, `data-model.md` 9): the items, ammunition boxes,
+//! shooting sessions and events in the trash on one page, and deleting them for good before
+//! their 30 days are over. Restoring stays with `POST /items/{id}/restore`,
+//! `POST /ammo/boxes/{id}/restore`, `POST /range-sessions/{id}/restore` and
+//! `POST /events/{id}/restore`.
 //!
 //! - Every handler takes [`CurrentInventory`]; an item, box or session of another inventory, or one that
 //!   is not in the trash, answers `404` and nothing is deleted.
@@ -24,6 +25,7 @@ use crate::{
         self,
         ammo::AmmoBox,
         audit::Action,
+        events::EventSummary,
         items::{Item, Selection},
         range_sessions::SessionSummary,
     },
@@ -40,6 +42,8 @@ pub struct Trash {
     pub boxes: Vec<AmmoBox>,
     /// Shooting sessions deleted in the last 30 days.
     pub sessions: Vec<SessionSummary>,
+    /// Events deleted in the last 30 days.
+    pub events: Vec<EventSummary>,
 }
 
 /// What was deleted for good.
@@ -48,6 +52,7 @@ pub struct TrashEmptied {
     pub items: u64,
     pub boxes: u64,
     pub sessions: u64,
+    pub events: u64,
 }
 
 /// `GET /trash`: the items, boxes and sessions in the trash.
@@ -57,7 +62,7 @@ pub struct TrashEmptied {
     operation_id = "get_trash",
     tag = "trash",
     responses(
-        (status = 200, description = "Items, boxes and sessions deleted in the last 30 days, the last deleted first; no class A value", body = Trash),
+        (status = 200, description = "Items, boxes, sessions and events deleted in the last 30 days, the last deleted first; no class A value", body = Trash),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
@@ -73,12 +78,14 @@ pub async fn list(
     let mut tx = state.pool.begin().await?;
     let items = db::items::select(&mut *tx, scope, &selection).await?;
     let boxes = db::ammo::trash_boxes(&mut *tx, scope).await?;
-    let sessions = db::range_sessions::summaries(&mut *tx, scope, true, None).await?;
+    let sessions = db::range_sessions::summaries(&mut *tx, scope, true, None, None).await?;
+    let events = db::events::summaries(&mut tx, scope, true, None).await?;
     tx.commit().await?;
     Ok(Json(Trash {
         items,
         boxes,
         sessions,
+        events,
     }))
 }
 
@@ -89,10 +96,12 @@ enum What {
     Item(Uuid),
     Box(Uuid),
     Session(Uuid),
+    Event(Uuid),
 }
 
-/// Deletes for good what `what` names, audited. Sessions go before items: emptying the trash
-/// also deletes an item that only trashed sessions named.
+/// Deletes for good what `what` names, audited. Sessions go before events and items: emptying
+/// the trash also deletes an item that only trashed sessions named. An event takes the sessions
+/// along that are in the trash with it.
 async fn delete(
     state: &AppState,
     inventory: &CurrentInventory,
@@ -107,6 +116,11 @@ async fn delete(
         What::Session(id) => db::trash::delete_sessions(&mut tx, scope, Some(id)).await?,
         _ => 0,
     };
+    let events = match what {
+        What::All => db::trash::delete_events(&mut tx, scope, None).await?,
+        What::Event(id) => db::trash::delete_events(&mut tx, scope, Some(id)).await?,
+        _ => 0,
+    };
     let items = match what {
         What::All => db::trash::delete_items(&mut tx, scope, None).await?,
         What::Item(id) => db::trash::delete_items(&mut tx, scope, Some(id)).await?,
@@ -117,7 +131,7 @@ async fn delete(
         What::Box(id) => db::trash::delete_boxes(&mut tx, scope, Some(id)).await?,
         _ => 0,
     };
-    let none = items + boxes + sessions == 0;
+    let none = items + boxes + sessions + events == 0;
     if !all && none {
         if let What::Item(id) = what
             && db::trash::item_in_sessions(&mut tx, scope, id).await?
@@ -133,7 +147,7 @@ async fn delete(
             Action::TrashEmptied,
             Some(("inventory", scope.get())),
             Some(client.0),
-            json!({ "items": items, "boxes": boxes, "sessions": sessions, "all": all }),
+            json!({ "items": items, "boxes": boxes, "sessions": sessions, "events": events, "all": all }),
         )
         .await?;
     }
@@ -142,6 +156,7 @@ async fn delete(
         items,
         boxes,
         sessions,
+        events,
     })
 }
 
@@ -153,7 +168,7 @@ async fn delete(
     operation_id = "empty_trash",
     tag = "trash",
     responses(
-        (status = 200, description = "How many items, boxes and sessions were deleted for good", body = TrashEmptied),
+        (status = 200, description = "How many items, boxes, sessions and events were deleted for good", body = TrashEmptied),
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
     )
@@ -242,5 +257,31 @@ pub async fn delete_session(
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     delete(&state, &inventory, client, What::Session(id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /trash/events/{id}`: deletes one event of the trash for good, with its participants,
+/// cost lines and the sessions that are in the trash with it.
+#[utoipa::path(
+    delete,
+    path = "/trash/events/{id}",
+    operation_id = "delete_trashed_event",
+    tag = "trash",
+    params(("id" = Uuid, Path, description = "Event ID")),
+    responses(
+        (status = 204, description = "Deleted for good"),
+        (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 403, description = "`step_up_required`: confirm the sign-in first", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 404, description = "`not_found`: no event of this inventory in the trash", body = ProblemDoc, content_type = "application/problem+json"),
+    )
+)]
+pub async fn delete_event(
+    State(state): State<AppState>,
+    inventory: CurrentInventory,
+    _fresh: StepUp,
+    client: ClientIp,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    delete(&state, &inventory, client, What::Event(id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

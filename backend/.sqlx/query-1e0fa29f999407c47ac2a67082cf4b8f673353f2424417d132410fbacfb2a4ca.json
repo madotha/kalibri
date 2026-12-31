@@ -1,0 +1,96 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, section AS \"section: CostSection\", description,\n                  (quantity * 1000)::int8 AS \"quantity_milli!\", unit_price_rappen, total_rappen,\n                  split AS \"split: CostSplit\"\n           FROM cost_lines WHERE event_id = $1 AND inventory_id = $2\n           ORDER BY sort, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cost_lines",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "section: CostSection",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cost_lines",
+            "name": "section"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cost_lines",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "quantity_milli!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "unit_price_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cost_lines",
+            "name": "unit_price_rappen"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "total_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cost_lines",
+            "name": "total_rappen"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "split: CostSplit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cost_lines",
+            "name": "split"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1e0fa29f999407c47ac2a67082cf4b8f673353f2424417d132410fbacfb2a4ca"
+}

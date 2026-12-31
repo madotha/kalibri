@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM event_participants WHERE event_id = $1 AND inventory_id = $2 AND id = ANY($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a48c70b5616cd691e9cd2c0c8c4ff59ef95ddd2a7fa58a3dabe001415c8e9f3"
+}

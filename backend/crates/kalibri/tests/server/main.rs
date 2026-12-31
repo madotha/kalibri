@@ -9,6 +9,7 @@ mod common;
 mod config_exit;
 mod database;
 mod demo;
+mod events;
 mod export;
 mod first_run;
 mod first_run_log;

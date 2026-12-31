@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, date, place_id, facility_id, note, client_id, history, deleted_at, version,\n                created_at, updated_at\n         FROM range_sessions\n         WHERE id = $1 AND inventory_id = $2\n           AND CASE WHEN $3::bool IS NULL THEN true\n                    WHEN $3 THEN deleted_at > now() - interval '30 days'\n                    ELSE deleted_at IS NULL END",
+  "query": "SELECT id, date, place_id, facility_id, note, client_id, event_id, history, deleted_at,\n                version, created_at, updated_at\n         FROM range_sessions\n         WHERE id = $1 AND inventory_id = $2\n           AND CASE WHEN $3::bool IS NULL THEN true\n                    WHEN $3 THEN deleted_at > now() - interval '30 days'\n                    ELSE deleted_at IS NULL END",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "range_sessions",
+            "name": "event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "history",
         "type_info": "Bool",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "deleted_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "version",
         "type_info": "Int4",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -139,6 +150,7 @@
       true,
       true,
       true,
+      true,
       false,
       true,
       false,
@@ -146,5 +158,5 @@
       false
     ]
   },
-  "hash": "a0b82593ebcea757b9c14a2457c3e786e7a7b75c1cbd572ab366789de5a5d3e3"
+  "hash": "96c331c6f0a363bdd47dff7fec1443f3c18857ba09ae131daef2108bc0d480c6"
 }

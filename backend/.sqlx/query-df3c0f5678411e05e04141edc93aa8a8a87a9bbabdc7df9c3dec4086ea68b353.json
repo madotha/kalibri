@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM cost_lines WHERE event_id = $1 AND inventory_id = $2 AND NOT id = ANY($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df3c0f5678411e05e04141edc93aa8a8a87a9bbabdc7df9c3dec4086ea68b353"
+}

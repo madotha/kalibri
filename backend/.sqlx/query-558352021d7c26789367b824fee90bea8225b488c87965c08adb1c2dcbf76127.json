@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM events\n         WHERE inventory_id = $1 AND deleted_at IS NOT NULL AND ($2::uuid IS NULL OR id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "558352021d7c26789367b824fee90bea8225b488c87965c08adb1c2dcbf76127"
+}

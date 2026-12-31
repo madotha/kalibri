@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, item_id, foreign_weapon, ammo_type_id, foreign_ammo, foreign_calibre_id,\n                shots, defective, defect_cause, consumed, approximate, books_stock, unallocated,\n                note\n         FROM session_lines WHERE session_id = $1 AND inventory_id = $2\n         ORDER BY sort, id",
+  "query": "SELECT id, item_id, foreign_weapon, ammo_type_id, foreign_ammo, foreign_calibre_id,\n                shots, participant_id, foreign_price_rappen, defective, defect_cause, consumed,\n                approximate, books_stock, unallocated, note\n         FROM session_lines WHERE session_id = $1 AND inventory_id = $2\n         ORDER BY sort, id",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,28 @@
       },
       {
         "ordinal": 7,
+        "name": "participant_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "participant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "foreign_price_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "session_lines",
+            "name": "foreign_price_rappen"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "defective",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +114,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "defect_cause",
         "type_info": "Text",
         "origin": {
@@ -103,7 +125,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "consumed",
         "type_info": "Int4",
         "origin": {
@@ -114,7 +136,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "approximate",
         "type_info": "Bool",
         "origin": {
@@ -125,7 +147,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "books_stock",
         "type_info": "Bool",
         "origin": {
@@ -136,7 +158,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "unallocated",
         "type_info": "Int4",
         "origin": {
@@ -147,7 +169,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "note",
         "type_info": "Text",
         "origin": {
@@ -172,6 +194,8 @@
       true,
       true,
       false,
+      true,
+      true,
       false,
       true,
       false,
@@ -181,5 +205,5 @@
       true
     ]
   },
-  "hash": "0e34daea7629669ba909545b0b8be2d810475a7c5145b4f4938561df6924004e"
+  "hash": "fba81a2a46f324af31245deeef024e03f600c5ecb109c236942f8dbb9992ccba"
 }

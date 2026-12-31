@@ -128,6 +128,7 @@ pub struct TrashCount {
     pub items: i64,
     pub boxes: i64,
     pub sessions: i64,
+    pub events: i64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -213,7 +214,7 @@ pub async fn get(
     let unassigned_accessories = db::mounts::unassigned_count(&mut *tx, scope).await?;
     let stock = stock_of(&mut tx, scope).await?;
     let trash = db::trash::counts(&mut tx, scope).await?;
-    let sessions = db::range_sessions::summaries(&mut *tx, scope, false, None).await?;
+    let sessions = db::range_sessions::summaries(&mut *tx, scope, false, None, None).await?;
     let recent_sessions = recent(&mut tx, scope, &sessions).await?;
     tx.commit().await?;
     let unallocated_sessions = sessions
@@ -276,6 +277,7 @@ pub async fn get(
             items: trash.items,
             boxes: trash.boxes,
             sessions: trash.sessions,
+            events: trash.events,
         },
     }))
 }

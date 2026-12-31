@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE session_lines SET sort = $3, item_id = $4, foreign_weapon = $5,\n                        ammo_type_id = $6, foreign_ammo = $7, foreign_calibre_id = $8,\n                        shots = $9, consumed = $10, approximate = $11, books_stock = $12,\n                        unallocated = 0, note = $13, defective = $14, defect_cause = $15,\n                        participant_id = $16, foreign_price_rappen = $17\n                 WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Bool",
+        "Text",
+        "Int4",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "45c17326e63d22561f9c050116f06a83f17bc08b2eb520c5407d36f81a99ddc5"
+}

@@ -21,6 +21,7 @@ mod admin;
 pub mod ammo;
 pub mod ammo_boxes;
 mod auth_routes;
+pub mod events;
 pub mod export;
 pub mod extract;
 mod health;
@@ -71,7 +72,8 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "export", description = "The inventory as files to keep (a step-up first; every export is audited): CSV or XLSX of the items, the ammunition boxes, the movements and the shooting sessions, one JSON file of everything"),
         (name = "import", description = "A spreadsheet (XLSX or CSV) into the inventory (a step-up first; audited): upload kept in memory for the session, preview that writes nothing, commit as one batch, undo of a batch"),
         (name = "sessions", description = "Shooting sessions (Schiessen) of the inventory: lines with a weapon (own, borrowed or foreign) and ammunition (from the stock or foreign), booked out of the boxes oldest first or as chosen, in one transaction; the trash gives the rounds back"),
-        (name = "trash", description = "Items, ammunition boxes and shooting sessions in the trash (30 days), and deleting them for good (a step-up first; audited)"),
+        (name = "events", description = "Events (Anlässe) of the inventory: participants, sessions with a participant per line (made under `sessions` with `event_id`), the preparation amount per weapon used, cost lines, prices typed for one event, and the settlement calculated from them; final with a snapshot, reopen, \"bezahlt\""),
+        (name = "trash", description = "Items, ammunition boxes, shooting sessions and events in the trash (30 days), and deleting them for good (a step-up first; audited)"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres, places, facilities"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
         (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
@@ -129,6 +131,7 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(trash::delete_item))
         .routes(routes!(trash::delete_box))
         .routes(routes!(trash::delete_session))
+        .routes(routes!(trash::delete_event))
         .routes(routes!(lists::all))
         .routes(routes!(lists::create_category))
         .routes(routes!(lists::update_category))
@@ -180,6 +183,13 @@ fn authenticated() -> OpenApiRouter<AppState> {
             range_sessions::trash
         ))
         .routes(routes!(range_sessions::restore))
+        .routes(routes!(events::list, events::create))
+        .routes(routes!(events::participant_names))
+        .routes(routes!(events::get, events::update, events::trash))
+        .routes(routes!(events::restore))
+        .routes(routes!(events::finalise))
+        .routes(routes!(events::reopen))
+        .routes(routes!(events::set_paid))
         .routes(routes!(export::export_items))
         .routes(routes!(export::export_boxes))
         .routes(routes!(export::export_movements))

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.kind AS \"kind: ItemKind\", i.deleted_at IS NOT NULL AS \"trashed!\"\n                   FROM items i JOIN categories c ON c.id = i.category_id\n                   WHERE i.id = $1 AND i.inventory_id = $2",
+  "query": "SELECT c.kind AS \"kind: ItemKind\", i.deleted_at IS NOT NULL AS \"trashed!\"\n           FROM items i JOIN categories c ON c.id = i.category_id\n           WHERE i.id = $1 AND i.inventory_id = $2",
   "describe": {
     "columns": [
       {
@@ -32,5 +32,5 @@
       null
     ]
   },
-  "hash": "0900da98e56017500402fe5b080b263c22ba51d64c353c72a92ccdc311dabe10"
+  "hash": "4f386975d3cef5e2ae1cee3a91a5a9925ad94dcd93774b13503125fb7a94a089"
 }

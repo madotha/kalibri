@@ -700,9 +700,11 @@ async fn write_sessions(
                 id: None,
                 item_id,
                 foreign_weapon: seed.weapon.err().map(str::to_owned),
+                participant_id: None,
                 ammo_type_id,
                 foreign_ammo: seed.ammo.err().map(str::to_owned),
                 foreign_calibre_id: None,
+                foreign_price_rappen: None,
                 shots: seed.shots,
                 defective: seed.defective,
                 defect_cause: (seed.defective > 0).then(|| "Zündversager".to_owned()),
@@ -714,6 +716,7 @@ async fn write_sessions(
         }
         let input = SessionInput {
             client_id: None,
+            event_id: None,
             date: Some(date),
             place_id: None,
             facility_id: Some(facility_id),

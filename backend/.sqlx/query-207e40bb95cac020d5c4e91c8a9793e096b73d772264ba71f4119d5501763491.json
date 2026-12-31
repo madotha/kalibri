@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE events SET name = $3, date = $4, place_id = $5, facility_id = $6, note = $7,\n                prep_include_self = $8, version = version + 1\n         WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Date",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "207e40bb95cac020d5c4e91c8a9793e096b73d772264ba71f4119d5501763491"
+}

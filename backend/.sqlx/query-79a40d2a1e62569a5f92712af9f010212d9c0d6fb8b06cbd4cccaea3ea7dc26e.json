@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO event_box_prices (inventory_id, event_id, box_id, price_rappen)\n         SELECT $1, $2, p.box_id, p.price FROM unnest($3::uuid[], $4::int8[]) AS p(box_id, price)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "79a40d2a1e62569a5f92712af9f010212d9c0d6fb8b06cbd4cccaea3ea7dc26e"
+}

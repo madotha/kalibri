@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO event_prep_rates (inventory_id, event_id, item_id, rate_rappen)\n         SELECT DISTINCT $2::uuid, $1::uuid, i.id, coalesce(i.prep_rate_rappen, 0)\n         FROM session_lines l\n         JOIN range_sessions s ON s.id = l.session_id\n         JOIN items i ON i.id = l.item_id\n         WHERE s.event_id = $1 AND s.inventory_id = $2 AND s.deleted_at IS NULL\n           AND l.shots > 0\n         ON CONFLICT (event_id, item_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21efa28b40bf871d54e5352d37e7c9e4b62d6c33e6dced53bac4f9f1037e3666"
+}

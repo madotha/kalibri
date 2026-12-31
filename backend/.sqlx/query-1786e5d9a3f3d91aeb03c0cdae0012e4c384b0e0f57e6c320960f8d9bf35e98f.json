@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT line_id, participant_id, included, amount_rappen FROM cost_shares\n         WHERE event_id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "line_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cost_shares",
+            "name": "line_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "participant_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cost_shares",
+            "name": "participant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "included",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "cost_shares",
+            "name": "included"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "amount_rappen",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cost_shares",
+            "name": "amount_rappen"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "1786e5d9a3f3d91aeb03c0cdae0012e4c384b0e0f57e6c320960f8d9bf35e98f"
+}

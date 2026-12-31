@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE cost_lines SET section = $3, description = $4,\n                            quantity = $5::int8::numeric / 1000, unit_price_rappen = $6,\n                            total_rappen = $7, split = $8, sort = $9\n                     WHERE id = $1 AND inventory_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2bd3813d4e1f1c4cdeea444c4ad23681b85df809b5ed7561c39178b379a00d8"
+}

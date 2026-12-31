@@ -440,6 +440,19 @@ Decided in M1.2 (new; Gefuel has no inventory):
 - Classes of defective rounds (after M2.6): `session_lines.defective` and `session_lines.defect_cause` are **B**
   (like the line's counts and remark; a cause is free text about the ammunition, not a secret). The product's list
   of defects (`GET /ammo/types/{id}/defects`) is bound to the inventory like every product route. No class A.
+- Classes of events (M3.2): `events.name`, `date`, `place_id`, `facility_id`, `note`, `status`,
+  `prep_include_self`, `finalised_at` and `snapshot` (the frozen settlement: names of products, amounts and shares
+  per participant); `event_participants.name` and `name_key` (personal data of third persons: a first name is
+  enough, kept per event, never logged or audited, not searchable beyond the inventory's own completion list),
+  `is_self` and `paid_on`; `event_prep_rates.item_id` and `rate_rappen`; in `cost_lines` the section, description,
+  quantity, prices, total and split; in `cost_shares` the tick and amount; `event_box_prices.box_id` and
+  `price_rappen`; `range_sessions.event_id`, `session_lines.participant_id` and `foreign_price_rappen` are **B**
+  (who shot what and owes how much). IDs, `inventory_id`, `event_id` of the child tables, `client_id`, `sort`,
+  `deleted_at`, `version`, `created_at` and `updated_at` are **C**. No class A: a participant is a name typed for
+  the event, never linked to an account, and the app gives them no access (F-29, F-32). Every event route takes
+  `CurrentInventory` and looks up events, participants, cost lines, items and boxes of the body by `inventory_id`;
+  another inventory's IDs answer `404`. Writing events and ticking "bezahlt" are ordinary edits and are not
+  audited; deleting an event for good from the trash is (`trash_emptied`, with the count of events).
 
 ### 4.3 Class A on the way to the screen
 

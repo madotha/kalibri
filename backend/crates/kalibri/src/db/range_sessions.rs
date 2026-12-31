@@ -36,6 +36,8 @@ pub struct SessionSummary {
     pub place_id: Option<Uuid>,
     pub facility_id: Option<Uuid>,
     pub note: Option<String>,
+    /// The event (Anlass) the session is part of.
+    pub event_id: Option<Uuid>,
     /// How many lines.
     pub lines: i64,
     /// The weapons of the inventory that the lines name, each once.
@@ -62,16 +64,17 @@ pub struct SessionSummary {
 }
 
 /// Live sessions (`trash = false`, newest first) or those in the trash (not older than 30
-/// days, the last deleted first); one of them with `id`.
+/// days, the last deleted first); one of them with `id`, those of an event with `event`.
 pub async fn summaries(
     executor: impl PgExecutor<'_>,
     scope: InventoryId,
     trash: bool,
     id: Option<Uuid>,
+    event: Option<Uuid>,
 ) -> Result<Vec<SessionSummary>, sqlx::Error> {
     sqlx::query_as!(
         SessionSummary,
-        r#"SELECT s.id, s.date, s.place_id, s.facility_id, s.note,
+        r#"SELECT s.id, s.date, s.place_id, s.facility_id, s.note, s.event_id,
                   count(l.id) AS "lines!",
                   coalesce(array_agg(DISTINCT l.item_id) FILTER (WHERE l.item_id IS NOT NULL),
                            '{}') AS "item_ids!",
@@ -88,12 +91,14 @@ pub async fn summaries(
              AND CASE WHEN $2 THEN s.deleted_at > now() - interval '30 days'
                       ELSE s.deleted_at IS NULL END
              AND ($3::uuid IS NULL OR s.id = $3)
+             AND ($4::uuid IS NULL OR s.event_id = $4)
            GROUP BY s.id
            ORDER BY CASE WHEN $2 THEN s.deleted_at END DESC, s.date DESC, s.created_at DESC,
                     s.id DESC"#,
         scope.get(),
         trash,
         id,
+        event,
     )
     .fetch_all(executor)
     .await
@@ -137,6 +142,10 @@ pub struct SessionLine {
     pub foreign_ammo: Option<String>,
     pub foreign_calibre_id: Option<Uuid>,
     pub shots: i32,
+    /// The participant of the event who shot the line (only in a session of an event).
+    pub participant_id: Option<Uuid>,
+    /// The price of the foreign ammunition of the line, for the settlement of an event.
+    pub foreign_price_rappen: Option<i64>,
     /// Rounds that did not fire or could not be used: part of `consumed`, not of `shots`.
     pub defective: i32,
     /// Why they failed; `null`: unknown (or no defective rounds).
@@ -172,6 +181,9 @@ pub struct RangeSession {
     pub note: Option<String>,
     /// The ID the form made with its draft.
     pub client_id: Option<Uuid>,
+    /// The event (Anlass) the session is part of: each line names a participant. While the
+    /// event is final, the session is read-only.
+    pub event_id: Option<Uuid>,
     /// A session of the past, imported from the usage sheet: its lines book no stock (no
     /// boxes may be chosen), also when it is edited.
     pub history: bool,
@@ -201,6 +213,8 @@ struct LineRow {
     foreign_ammo: Option<String>,
     foreign_calibre_id: Option<Uuid>,
     shots: i32,
+    participant_id: Option<Uuid>,
+    foreign_price_rappen: Option<i64>,
     defective: i32,
     defect_cause: Option<String>,
     consumed: i32,
@@ -219,8 +233,8 @@ async fn line_rows(
     sqlx::query_as!(
         LineRow,
         "SELECT id, item_id, foreign_weapon, ammo_type_id, foreign_ammo, foreign_calibre_id,
-                shots, defective, defect_cause, consumed, approximate, books_stock, unallocated,
-                note
+                shots, participant_id, foreign_price_rappen, defective, defect_cause, consumed,
+                approximate, books_stock, unallocated, note
          FROM session_lines WHERE session_id = $1 AND inventory_id = $2
          ORDER BY sort, id",
         session,
@@ -448,6 +462,7 @@ struct SessionRow {
     facility_id: Option<Uuid>,
     note: Option<String>,
     client_id: Option<Uuid>,
+    event_id: Option<Uuid>,
     history: bool,
     deleted_at: Option<OffsetDateTime>,
     version: i32,
@@ -540,18 +555,16 @@ fn totals(lines: &[SessionLine]) -> [i64; 4] {
     ]
 }
 
-/// One session with its lines, also one in the trash (`trash`: only there, not older than 30
-/// days; else only a live one). `None`: no such session of the inventory.
-pub async fn detail(
+async fn session_row(
     conn: &mut PgConnection,
     scope: InventoryId,
     id: Uuid,
     trash: Option<bool>,
-) -> Result<Option<RangeSession>, ApiError> {
-    let Some(row) = sqlx::query_as!(
+) -> Result<Option<SessionRow>, sqlx::Error> {
+    sqlx::query_as!(
         SessionRow,
-        "SELECT id, date, place_id, facility_id, note, client_id, history, deleted_at, version,
-                created_at, updated_at
+        "SELECT id, date, place_id, facility_id, note, client_id, event_id, history, deleted_at,
+                version, created_at, updated_at
          FROM range_sessions
          WHERE id = $1 AND inventory_id = $2
            AND CASE WHEN $3::bool IS NULL THEN true
@@ -561,9 +574,19 @@ pub async fn detail(
         scope.get(),
         trash,
     )
-    .fetch_optional(&mut *conn)
-    .await?
-    else {
+    .fetch_optional(conn)
+    .await
+}
+
+/// One session with its lines, also one in the trash (`trash`: only there, not older than 30
+/// days; else only a live one). `None`: no such session of the inventory.
+pub async fn detail(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    id: Uuid,
+    trash: Option<bool>,
+) -> Result<Option<RangeSession>, ApiError> {
+    let Some(row) = session_row(&mut *conn, scope, id, trash).await? else {
         return Ok(None);
     };
     let rows = line_rows(&mut *conn, scope, id).await?;
@@ -613,6 +636,8 @@ pub async fn detail(
             foreign_ammo: line.foreign_ammo,
             foreign_calibre_id: line.foreign_calibre_id,
             shots: line.shots,
+            participant_id: line.participant_id,
+            foreign_price_rappen: line.foreign_price_rappen,
             defective: line.defective,
             defect_cause: line.defect_cause,
             consumed: line.consumed,
@@ -634,6 +659,7 @@ pub async fn detail(
         facility_id: row.facility_id,
         note: row.note,
         client_id: row.client_id,
+        event_id: row.event_id,
         history: row.history,
         lines,
         shots,

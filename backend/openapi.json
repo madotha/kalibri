@@ -2337,6 +2337,622 @@
         }
       }
     },
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`GET /events`: the events, newest first.",
+        "operationId": "list_events",
+        "responses": {
+          "200": {
+            "description": "Events not in the trash, by date, newest first; a final one with its open payments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`POST /events`: a new event in state draft, with the user as a participant. With a\n`client_id` that saved an event before, nothing is written and that event is the answer\n(`200`).",
+        "operationId": "create_event",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The event that this `client_id` saved before; nothing was written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The event with its settlement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: a place, facility, item or box that is not one of this inventory",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`name`: `required`, `too_long`, `invalid`; `note`: `too_long`, `invalid`; `participants`: `too_long` (more than 50 with the user); `participants[i].name`: `required`, `too_long`, `invalid` (no letter or digit, or a name for the user), `taken` (twice by its key); `participants[i].is_self`: `invalid` (twice); `participants[i].id`: `invalid` (twice, or a participant of another event, or not the user's with `is_self`); `cost_lines`: `too_long` (more than 50); `cost_lines[i].description`: `required`, `too_long`, `invalid`; `cost_lines[i].quantity_milli`, `cost_lines[i].unit_price_rappen`: `invalid` (out of bounds, also the total); `cost_lines[i].amounts`: `required` (for `direct`), `invalid` (not one per participant, or out of bounds); `cost_lines[i].included`: `invalid` (not one per participant); `cost_lines[i].id`: `invalid` (twice, or a line of another event); `prep_rates[i].item_id`: `invalid` (twice, or a weapon without a row: not used at the event); `prep_rates[i].rate_rappen`, `box_prices[i].price_rappen`: `invalid`; `box_prices[i].box_id`: `invalid` (twice); `facility_id`: `invalid` (of another place)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/participant-names": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`GET /events/participant-names`: names of participants of earlier events, each once, the\nmost recent first (at most 200), for the form to complete from.",
+        "operationId": "list_event_participant_names",
+        "responses": {
+          "200": {
+            "description": "Names, the most recent first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "operationId": "get_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Event ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event with its participants, sessions, preparation amounts, cost lines and settlement (a final event: the snapshot)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also in the trash)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`PUT /events/{id}`: the whole editable event as the body has it.",
+        "operationId": "update_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Event ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The event with its settlement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the event (also in the trash), or an ID of the body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the event as it is; `event_final`: read-only until reopened; `participant_in_use`: a participant left out is named by session lines (reassign them first)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "As for a new event; `version`: `required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`DELETE /events/{id}`: to the trash, restorable for 30 days. Only a draft without sessions\n(its sessions in the trash stay with it and go with it for good).",
+        "operationId": "trash_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Event ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "In the trash"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also when it is in the trash already)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`event_final`: reopen it first; `has_sessions`: sessions of the event are not in the trash",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}/finalise": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`POST /events/{id}/finalise` (\"Abschliessen\"): stores the settlement as it is calculated now\n(the snapshot); the event and its sessions are read-only from then on.",
+        "operationId": "finalise_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Event ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The final event, shown from its snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also in the trash)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the event as it is (also after a write of one of its sessions); `event_final`: final already; `settlement_incomplete`: a line nobody carries, unallocated rounds, or a number out of bounds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}/participants/{participant_id}/paid": {
+      "put": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`PUT /events/{id}/participants/{participant_id}/paid`: ticks \"bezahlt\" of a participant (not\nthe user) or takes the tick back; also on a final event.",
+        "operationId": "set_event_participant_paid",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Event ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "participant_id",
+            "in": "path",
+            "description": "Participant ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaidInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the event (also in the trash), or not one of its participants",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the event as it is",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`participant_id`: `invalid` (the user); `paid_on`: `invalid` (without `paid`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}/reopen": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`POST /events/{id}/reopen`: back to a draft; the snapshot is discarded and the settlement is\ncalculated again from the sessions and prices as they are now. \"bezahlt\" stays. The page\nasks for a confirmation first.",
+        "operationId": "reopen_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Event ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The event as a draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` (also in the trash)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, with the event as it is; `event_draft`: it is not final",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}/restore": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "`POST /events/{id}/restore`: back from the trash (within 30 days), as a draft.",
+        "operationId": "restore_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Event ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: not in the trash (or longer than 30 days)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/export/all": {
       "post": {
         "tags": [
@@ -6614,7 +7230,17 @@
             }
           },
           "404": {
-            "description": "`not_found`: a place, facility, item, product, calibre or box that is not one of this inventory (or in the trash)",
+            "description": "`not_found`: an event, participant, place, facility, item, product, calibre or box that is not one of this inventory (or in the trash)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`event_final`: the event is final; reopen it first",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6624,7 +7250,7 @@
             }
           },
           "422": {
-            "description": "`lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, without a product, or in a session of the past), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`",
+            "description": "`lines`: `required`, `too_long` (more than 200); `lines[i].ammo_type_id`: `required` (no ammunition); `lines[i].foreign_ammo`: `invalid` (together with a product); `lines[i].foreign_weapon`: `invalid` (together with an item); `lines[i].foreign_calibre_id`: `invalid` (without foreign ammunition); `lines[i].item_id`: `invalid` (not a weapon); `lines[i].shots`, `lines[i].consumed`, `lines[i].boxes[j].rounds`: `invalid`; `lines[i].defective`: `invalid` (also when the shots and it add up to more than 1 000 000), `too_large` (more than the typed `consumed`), `required` (0 with a `defect_cause`); `lines[i].boxes`: `invalid` (a box twice, of another product, without a product, or in a session of the past), `sum` (does not add up to `consumed`); `lines[i].id`: `invalid` (not a line of this session, or twice); `lines[i].participant_id`: `invalid` (not a participant of the session's event, or a session without an event); `lines[i].foreign_price_rappen`: `invalid` (out of bounds, or without foreign ammunition); `facility_id`: `invalid` (of another place); texts: `too_long`, `invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6781,7 +7407,7 @@
             }
           },
           "409": {
-            "description": "`version_conflict`, with the session as it is; `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it",
+            "description": "`version_conflict`, with the session as it is; `stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it; `event_final`: its event is final (read-only until reopened)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6791,7 +7417,7 @@
             }
           },
           "422": {
-            "description": "As for a new session; `version`: `required`",
+            "description": "As for a new session; `version`: `required`; `event_id`: `invalid` (another event than the session's)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6845,7 +7471,7 @@
             }
           },
           "409": {
-            "description": "`stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it",
+            "description": "`stock_changed`: a stock count corrected a box so that the session's rounds no longer fit back into it; `event_final`: its event is final",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6906,6 +7532,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "`event_final`: its event is final; `event_in_trash`: its event is in the trash (restore that first)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6919,7 +7555,7 @@
         "operationId": "get_trash",
         "responses": {
           "200": {
-            "description": "Items, boxes and sessions deleted in the last 30 days, the last deleted first; no class A value",
+            "description": "Items, boxes, sessions and events deleted in the last 30 days, the last deleted first; no class A value",
             "content": {
               "application/json": {
                 "schema": {
@@ -6948,7 +7584,7 @@
         "operationId": "empty_trash",
         "responses": {
           "200": {
-            "description": "How many items, boxes and sessions were deleted for good",
+            "description": "How many items, boxes, sessions and events were deleted for good",
             "content": {
               "application/json": {
                 "schema": {
@@ -7025,6 +7661,62 @@
           },
           "404": {
             "description": "`not_found`: no box of this inventory in the trash",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/events/{id}": {
+      "delete": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "`DELETE /trash/events/{id}`: deletes one event of the trash for good, with its participants,\ncost lines and the sessions that are in the trash with it.",
+        "operationId": "delete_trashed_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Event ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted for good"
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`step_up_required`: confirm the sign-in first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no event of this inventory in the trash",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7973,6 +8665,26 @@
         },
         "additionalProperties": false
       },
+      "BoxPrice": {
+        "type": "object",
+        "description": "A price typed for one event for a box (\"Preis für diesen Anlass\").",
+        "required": [
+          "box_id",
+          "price_rappen"
+        ],
+        "properties": {
+          "box_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "price_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The box price in Rappen for this event, 0 to 2^53 − 1."
+          }
+        },
+        "additionalProperties": false
+      },
       "BoxState": {
         "type": "string",
         "description": "`sealed` (nothing used), `open`, `empty`.",
@@ -8226,6 +8938,143 @@
         "enum": [
           "new",
           "used"
+        ]
+      },
+      "CostLine": {
+        "type": "object",
+        "description": "A cost line of the sections \"Dienstleistungen\" and \"Sonstiges\".",
+        "required": [
+          "id",
+          "section",
+          "description",
+          "quantity_milli",
+          "unit_price_rappen",
+          "total_rappen",
+          "split",
+          "included",
+          "amounts"
+        ],
+        "properties": {
+          "amounts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "`direct`: the typed amounts, one per participant in their order."
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "included": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "description": "`equal`: ticked, one per participant in their order."
+          },
+          "quantity_milli": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Thousandths (1.5 h is 1500)."
+          },
+          "section": {
+            "$ref": "#/components/schemas/CostSection"
+          },
+          "split": {
+            "$ref": "#/components/schemas/CostSplit"
+          },
+          "total_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`quantity × unit price` to the Rappen; for `direct` the sum of the amounts."
+          },
+          "unit_price_rappen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CostLineInput": {
+        "type": "object",
+        "description": "A cost line as the form sends it.",
+        "required": [
+          "section",
+          "description"
+        ],
+        "properties": {
+          "amounts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "`direct`: one amount per participant (in the same order); required for it."
+          },
+          "description": {
+            "type": "string",
+            "description": "1 to 200 characters (\"Standmiete\")."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A line of this event (an edit); left out: a new one."
+          },
+          "included": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "boolean"
+            },
+            "description": "`equal`: one tick per participant (in the order of the event's participants as saved);\nleft out: everybody."
+          },
+          "quantity_milli": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Thousandths, 0 to 999 999 999 (1.5 h is 1500); not used by `direct`."
+          },
+          "section": {
+            "$ref": "#/components/schemas/CostSection"
+          },
+          "split": {
+            "$ref": "#/components/schemas/CostSplit",
+            "description": "`by_shots` when left out."
+          },
+          "unit_price_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rappen per unit; not used by `direct`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CostSection": {
+        "type": "string",
+        "description": "The section of a cost line: `service` (Dienstleistungen, the range rent and similar) or\n`other` (Sonstiges).",
+        "enum": [
+          "service",
+          "other"
+        ]
+      },
+      "CostSplit": {
+        "type": "string",
+        "description": "How a cost line is shared: `by_shots` (the default), `equal` among the ticked participants,\nor `direct` (amounts typed per participant).",
+        "enum": [
+          "by_shots",
+          "equal",
+          "direct"
         ]
       },
       "CountedBox": {
@@ -8562,6 +9411,354 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "description": "An event with everything it is settled from, and its settlement.",
+        "required": [
+          "id",
+          "name",
+          "date",
+          "status",
+          "prep_include_self",
+          "participants",
+          "prep_rates",
+          "cost_lines",
+          "box_prices",
+          "sessions",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "box_prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoxPrice"
+            }
+          },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "cost_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostLine"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "finalised_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            }
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "prep_include_self": {
+            "type": "boolean",
+            "description": "\"Mich einbeziehen\": whether the user's shots count when the preparation is split."
+          },
+          "prep_rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrepRate"
+            },
+            "description": "One per weapon of the inventory that has a line with shots in the event."
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSummary"
+            },
+            "description": "The sessions of the event that are not in the trash."
+          },
+          "settlement": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettlementView",
+                "description": "Calculated from the sessions and lines (a draft), or as frozen when the event was\nfinalised (a final event). `null` when it cannot be calculated (`settlement_error`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settlement_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the settlement cannot be calculated at all (a number out of bounds): `amount`,\n`rounds`, `weight`, `reference`."
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatus"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EventInput": {
+        "type": "object",
+        "description": "A new event (`POST`, with `client_id`), or the whole event (`PUT`, with `version`).",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "box_prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoxPrice"
+            },
+            "description": "Prices typed for this event, per box; left out: none."
+          },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Made by the form with its draft: the same ID saves once. Only for a new event."
+          },
+          "cost_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostLineInput"
+            },
+            "description": "The cost lines in their order, at most 50; left out: none."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Today if not named."
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A facility of the place; the place follows from it when left out."
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParticipantInput"
+            },
+            "description": "The participants in their order, at most 50 with the user."
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "prep_include_self": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "\"Mich einbeziehen\"; on when left out."
+          },
+          "prep_rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrepRate"
+            },
+            "description": "Amounts for weapons that have a row (the weapons used); the others keep theirs."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Required for `PUT`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "EventStatus": {
+        "type": "string",
+        "description": "`draft` (Entwurf: editable, the settlement is calculated when read) or `final`\n(abgeschlossen: read-only, the settlement is the snapshot).",
+        "enum": [
+          "draft",
+          "final"
+        ]
+      },
+      "EventSummary": {
+        "type": "object",
+        "description": "An event as lists show it.",
+        "required": [
+          "id",
+          "name",
+          "date",
+          "status",
+          "participants",
+          "sessions",
+          "shots",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only for an event in the trash: since when."
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "finalised_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many participants, the user included."
+          },
+          "payers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A final event: the participants other than the user who have something to pay."
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sessions of the event that are not in the trash."
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots of all their lines."
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatus"
+          },
+          "unpaid": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A final event: those of them not yet ticked \"bezahlt\" (\"offen: 2 von 3\")."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -10516,6 +11713,14 @@
             "format": "uuid",
             "description": "The calibre of the foreign ammunition."
           },
+          "foreign_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The price of the foreign ammunition of this line in Rappen, for the settlement of an\nevent (the line's participant pays it); only with `foreign_ammo`. Left out: a line with\nits `id` keeps its price, a new line has none (0 in a settlement)."
+          },
           "foreign_weapon": {
             "type": [
               "string",
@@ -10544,6 +11749,14 @@
               "string",
               "null"
             ]
+          },
+          "participant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A participant of the session's event (only in a session of an event); left out: a line\nwith its `id` keeps its participant, a new line is the user's."
           },
           "shots": {
             "type": "integer",
@@ -10599,6 +11812,41 @@
           }
         ],
         "description": "The price of a line, in one of three forms; the box prices follow from it\n(`concept/data-model.md` 7.1). Left out or `null`: unknown."
+      },
+      "LineShares": {
+        "type": "object",
+        "description": "A line of the settlement: its total and one share per participant.",
+        "required": [
+          "total_rappen",
+          "shares",
+          "checksum"
+        ],
+        "properties": {
+          "checksum": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sum of the shares minus the total: 0, unless the line has an error."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`no_weight`: nobody to split among (nobody with a weight shot, nobody ticked); the\nshares are 0 and the page asks for another split."
+          },
+          "shares": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "One per participant, in their order."
+          },
+          "total_rappen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "LinkedIdentity": {
         "type": "object",
@@ -11458,6 +12706,96 @@
           "borrowed"
         ]
       },
+      "PaidInput": {
+        "type": "object",
+        "description": "\"bezahlt\" of a participant.",
+        "required": [
+          "paid",
+          "version"
+        ],
+        "properties": {
+          "paid": {
+            "type": "boolean"
+          },
+          "paid_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When the money arrived; today if not named. Only with `paid`."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Participant": {
+        "type": "object",
+        "description": "A participant of an event, in the order of the columns.",
+        "required": [
+          "id",
+          "is_self",
+          "lines"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_self": {
+            "type": "boolean"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Session lines that name the participant (also in the trash): while there are any, the\nparticipant cannot be removed."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for the user (\"Ich\")."
+          },
+          "paid_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "\"bezahlt\": when the money arrived."
+          }
+        }
+      },
+      "ParticipantInput": {
+        "type": "object",
+        "description": "A participant as the form sends it, in the order of the columns.",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A participant of this event (an edit keeps it, with its \"bezahlt\"); left out: a new one."
+          },
+          "is_self": {
+            "type": "boolean",
+            "description": "The user (\"Ich\"), without a name. Left out of the list, the user is put first."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "1 to 50 characters, unique within the event by its key; not for the user."
+          }
+        },
+        "additionalProperties": false
+      },
       "PasswordLoginMode": {
         "type": "string",
         "description": "Who may use the password form.",
@@ -11539,6 +12877,26 @@
               "$ref": "#/components/schemas/WeaponChoice"
             },
             "description": "Choices for the weapons of usage rows (`weapons[].key` of the preview); a weapon without\none is the one found, else foreign."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PrepRate": {
+        "type": "object",
+        "description": "The preparation amount of a weapon of the inventory used at the event.",
+        "required": [
+          "item_id",
+          "rate_rappen"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rate_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 to 2^53 − 1."
           }
         },
         "additionalProperties": false
@@ -12021,6 +13379,14 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The event (Anlass) the session is part of: each line names a participant. While the\nevent is final, the session is read-only."
           },
           "facility_id": {
             "type": [
@@ -12531,6 +13897,14 @@
             "format": "date",
             "description": "Today if not named."
           },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The event (Anlass) the session is part of, named when it is saved; an edit may repeat\nit or leave it out (the session stays in its event), not change it."
+          },
           "facility_id": {
             "type": [
               "string",
@@ -12655,6 +14029,14 @@
             ],
             "format": "uuid"
           },
+          "foreign_price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The price of the foreign ammunition of the line, for the settlement of an event."
+          },
           "foreign_weapon": {
             "type": [
               "string",
@@ -12679,6 +14061,14 @@
               "string",
               "null"
             ]
+          },
+          "participant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The participant of the event who shot the line (only in a session of an event)."
           },
           "shots": {
             "type": "integer",
@@ -12741,6 +14131,14 @@
             ],
             "format": "date-time",
             "description": "Only for a session in the trash: since when (it is gone for good 30 days later)."
+          },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The event (Anlass) the session is part of."
           },
           "facility_id": {
             "type": [
@@ -12843,6 +14241,273 @@
           }
         },
         "additionalProperties": false
+      },
+      "SettlementBox": {
+        "type": "object",
+        "description": "The ammunition of one box at the event, with the box as the old sheet showed it (Stück,\nVerschleiss, Noch verfügbar).",
+        "required": [
+          "box_id",
+          "box_no",
+          "product",
+          "manufacturer",
+          "calibre",
+          "rounds_initial",
+          "rounds_used",
+          "rounds_remaining",
+          "price_typed",
+          "rounds",
+          "without_price",
+          "line"
+        ],
+        "properties": {
+          "box_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "box_no": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "calibre": {
+            "type": "string"
+          },
+          "line": {
+            "$ref": "#/components/schemas/LineShares"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "price_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The price the settlement counts: typed for the event, else the box's; `null`: none."
+          },
+          "price_typed": {
+            "type": "boolean",
+            "description": "The price was typed for this event."
+          },
+          "product": {
+            "type": "string"
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Rounds each participant took from the box at the event (defective ones included)."
+          },
+          "rounds_initial": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stück."
+          },
+          "rounds_remaining": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Noch verfügbar."
+          },
+          "rounds_used": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Verschleiss: used so far, by every session."
+          },
+          "without_price": {
+            "type": "boolean",
+            "description": "Rounds were taken and the box has no price: it costs 0 here until a price is typed."
+          }
+        }
+      },
+      "SettlementCostLine": {
+        "type": "object",
+        "description": "A cost line as it was settled.",
+        "required": [
+          "cost_line_id",
+          "section",
+          "description",
+          "quantity_milli",
+          "unit_price_rappen",
+          "split",
+          "line"
+        ],
+        "properties": {
+          "cost_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "line": {
+            "$ref": "#/components/schemas/LineShares"
+          },
+          "quantity_milli": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "section": {
+            "$ref": "#/components/schemas/CostSection"
+          },
+          "split": {
+            "$ref": "#/components/schemas/CostSplit"
+          },
+          "unit_price_rappen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SettlementForeign": {
+        "type": "object",
+        "description": "A line of foreign ammunition: its price goes to the line's participant.",
+        "required": [
+          "session_id",
+          "line_id",
+          "foreign_ammo",
+          "line"
+        ],
+        "properties": {
+          "foreign_ammo": {
+            "type": "string"
+          },
+          "line": {
+            "$ref": "#/components/schemas/LineShares"
+          },
+          "line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SettlementSubtotals": {
+        "type": "object",
+        "required": [
+          "ammunition",
+          "preparation",
+          "services",
+          "other"
+        ],
+        "properties": {
+          "ammunition": {
+            "$ref": "#/components/schemas/SumShares",
+            "description": "Munition."
+          },
+          "other": {
+            "$ref": "#/components/schemas/SumShares",
+            "description": "Sonstiges."
+          },
+          "preparation": {
+            "$ref": "#/components/schemas/SumShares",
+            "description": "Material bereitstellen / Reinigung."
+          },
+          "services": {
+            "$ref": "#/components/schemas/SumShares",
+            "description": "Dienstleistungen."
+          }
+        }
+      },
+      "SettlementView": {
+        "type": "object",
+        "description": "The settlement of an event (`concept/data-model.md` 7.3), and what it was calculated from;\nthe snapshot of a final event.",
+        "required": [
+          "participant_ids",
+          "prep_include_self",
+          "shots",
+          "boxes",
+          "foreign",
+          "preparation_rates",
+          "cost_lines",
+          "subtotals",
+          "total",
+          "checksum",
+          "unallocated",
+          "complete"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementBox"
+            }
+          },
+          "checksum": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sum of all shares minus the total: 0 when every line could be split."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "No line has an error and no rounds are unallocated."
+          },
+          "cost_lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementCostLine"
+            }
+          },
+          "foreign": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementForeign"
+            }
+          },
+          "participant_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The participants of the columns, in their order."
+          },
+          "prep_include_self": {
+            "type": "boolean",
+            "description": "\"mich einbeziehen\" as it was."
+          },
+          "preparation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LineShares",
+                "description": "`null` when no weapon has an amount row."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preparation_rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrepRate"
+            },
+            "description": "The amounts per weapon that the preparation adds up."
+          },
+          "shots": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Shots per participant (foreign ammunition included, defective rounds not)."
+          },
+          "subtotals": {
+            "$ref": "#/components/schemas/SettlementSubtotals"
+          },
+          "total": {
+            "$ref": "#/components/schemas/SumShares"
+          },
+          "unallocated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rounds of the event's lines that no box gave: they have no cost here."
+          }
+        }
       },
       "Severity": {
         "type": "string",
@@ -13192,6 +14857,27 @@
           }
         }
       },
+      "SumShares": {
+        "type": "object",
+        "description": "A subtotal or the total: per participant and in all.",
+        "required": [
+          "total_rappen",
+          "shares"
+        ],
+        "properties": {
+          "shares": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "total_rappen": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "TableExport": {
         "type": "object",
         "description": "Boxes or movements as a table (they hold no sensitive field).",
@@ -13375,7 +15061,8 @@
         "required": [
           "items",
           "boxes",
-          "sessions"
+          "sessions",
+          "events"
         ],
         "properties": {
           "boxes": {
@@ -13384,6 +15071,13 @@
               "$ref": "#/components/schemas/AmmoBox"
             },
             "description": "Ammunition boxes deleted in the last 30 days."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventSummary"
+            },
+            "description": "Events deleted in the last 30 days."
           },
           "items": {
             "type": "array",
@@ -13407,10 +15101,15 @@
         "required": [
           "items",
           "boxes",
-          "sessions"
+          "sessions",
+          "events"
         ],
         "properties": {
           "boxes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "events": {
             "type": "integer",
             "format": "int64"
           },
@@ -13430,10 +15129,16 @@
         "required": [
           "items",
           "boxes",
-          "sessions"
+          "sessions",
+          "events"
         ],
         "properties": {
           "boxes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "events": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -13927,6 +15632,20 @@
           "other"
         ]
       },
+      "VersionInput": {
+        "type": "object",
+        "description": "The version of the event that the request was made from.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "WeaponAction": {
         "type": "string",
         "description": "What the user chose for a weapon of the preview.",
@@ -14133,8 +15852,12 @@
       "description": "Shooting sessions (Schiessen) of the inventory: lines with a weapon (own, borrowed or foreign) and ammunition (from the stock or foreign), booked out of the boxes oldest first or as chosen, in one transaction; the trash gives the rounds back"
     },
     {
+      "name": "events",
+      "description": "Events (Anlässe) of the inventory: participants, sessions with a participant per line (made under `sessions` with `event_id`), the preparation amount per weapon used, cost lines, prices typed for one event, and the settlement calculated from them; final with a snapshot, reopen, \"bezahlt\""
+    },
+    {
       "name": "trash",
-      "description": "Items, ammunition boxes and shooting sessions in the trash (30 days), and deleting them for good (a step-up first; audited)"
+      "description": "Items, ammunition boxes, shooting sessions and events in the trash (30 days), and deleting them for good (a step-up first; audited)"
     },
     {
       "name": "lists",

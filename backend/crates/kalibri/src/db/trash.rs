@@ -1,4 +1,4 @@
-//! The trash (M1.14, `concept/data-model.md` 9): deleting items, boxes and sessions for good before
+//! The trash (M1.14, `concept/data-model.md` 9): deleting items, boxes, sessions and events for good before
 //! their 30 days are over. Only rows that are in the trash go; every query takes the
 //! [`InventoryId`] of the session. The lazy clean-up after 30 days stays with
 //! [`super::items::purge_trash`] and [`super::ammo::purge_trash`].
@@ -13,6 +13,7 @@ pub struct Counts {
     pub items: i64,
     pub boxes: i64,
     pub sessions: i64,
+    pub events: i64,
 }
 
 pub async fn counts(conn: &mut PgConnection, scope: InventoryId) -> Result<Counts, sqlx::Error> {
@@ -23,7 +24,9 @@ pub async fn counts(conn: &mut PgConnection, scope: InventoryId) -> Result<Count
              (SELECT count(*) FROM ammo_boxes WHERE inventory_id = $1
                 AND deleted_at > now() - interval '30 days') AS "boxes!",
              (SELECT count(*) FROM range_sessions WHERE inventory_id = $1
-                AND deleted_at > now() - interval '30 days') AS "sessions!""#,
+                AND deleted_at > now() - interval '30 days') AS "sessions!",
+             (SELECT count(*) FROM events WHERE inventory_id = $1
+                AND deleted_at > now() - interval '30 days') AS "events!""#,
         scope.get(),
     )
     .fetch_one(conn)
@@ -32,6 +35,7 @@ pub async fn counts(conn: &mut PgConnection, scope: InventoryId) -> Result<Count
         items: row.items,
         boxes: row.boxes,
         sessions: row.sessions,
+        events: row.events,
     })
 }
 
@@ -45,6 +49,25 @@ pub async fn delete_sessions(
 ) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query!(
         "DELETE FROM range_sessions
+         WHERE inventory_id = $1 AND deleted_at IS NOT NULL AND ($2::uuid IS NULL OR id = $2)",
+        scope.get(),
+        only,
+    )
+    .execute(conn)
+    .await?
+    .rows_affected())
+}
+
+/// Deletes for good the events in the trash: the one named, or all (`None`), with their
+/// participants, cost lines and the sessions still in the trash with them (the database's
+/// cascade; a live session keeps its event out of the trash). Returns how many went.
+pub async fn delete_events(
+    conn: &mut PgConnection,
+    scope: InventoryId,
+    only: Option<Uuid>,
+) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query!(
+        "DELETE FROM events
          WHERE inventory_id = $1 AND deleted_at IS NOT NULL AND ($2::uuid IS NULL OR id = $2)",
         scope.get(),
         only,

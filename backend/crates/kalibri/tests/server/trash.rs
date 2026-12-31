@@ -265,13 +265,13 @@ async fn one_item_or_box_is_deleted_for_good_only_with_a_fresh_sign_in(pool: PgP
 
     assert_eq!(
         trash(&app, &alice).await,
-        json!({ "items": [], "boxes": [], "sessions": [] })
+        json!({ "items": [], "boxes": [], "sessions": [], "events": [] })
     );
     assert_eq!(
         audited(&pool).await,
         [
-            json!({ "items": 1, "boxes": 0, "sessions": 0, "all": false }),
-            json!({ "items": 0, "boxes": 1, "sessions": 0, "all": false }),
+            json!({ "items": 1, "boxes": 0, "sessions": 0, "events": 0, "all": false }),
+            json!({ "items": 0, "boxes": 1, "sessions": 0, "events": 0, "all": false }),
         ]
     );
     assert_ledger(&pool).await;
@@ -314,7 +314,7 @@ async fn emptying_the_trash_deletes_what_is_in_it_and_nothing_else(pool: PgPool)
     emptied.assert(StatusCode::OK);
     assert_eq!(
         emptied.json,
-        json!({ "items": 2, "boxes": 2, "sessions": 0 })
+        json!({ "items": 2, "boxes": 2, "sessions": 0, "events": 0 })
     );
     let items_after: i64 = sqlx::query_scalar("SELECT count(*) FROM items")
         .fetch_one(&pool)
@@ -331,16 +331,19 @@ async fn emptying_the_trash_deletes_what_is_in_it_and_nothing_else(pool: PgPool)
     assert!(!exists(&pool, "purchases", purchase).await);
     assert_eq!(
         trash(&app, &alice).await,
-        json!({ "items": [], "boxes": [], "sessions": [] })
+        json!({ "items": [], "boxes": [], "sessions": [], "events": [] })
     );
 
     // An empty trash: nothing to do, nothing audited.
     let again = send(&app, &alice, Method::DELETE, "/trash").await;
     again.assert(StatusCode::OK);
-    assert_eq!(again.json, json!({ "items": 0, "boxes": 0, "sessions": 0 }));
+    assert_eq!(
+        again.json,
+        json!({ "items": 0, "boxes": 0, "sessions": 0, "events": 0 })
+    );
     assert_eq!(
         audited(&pool).await,
-        [json!({ "items": 2, "boxes": 2, "sessions": 0, "all": true })]
+        [json!({ "items": 2, "boxes": 2, "sessions": 0, "events": 0, "all": true })]
     );
     assert_ledger(&pool).await;
 }
@@ -360,7 +363,7 @@ async fn another_inventory_neither_sees_nor_deletes_the_trash(pool: PgPool) {
 
     assert_eq!(
         trash(&app, &bob).await,
-        json!({ "items": [], "boxes": [], "sessions": [] })
+        json!({ "items": [], "boxes": [], "sessions": [], "events": [] })
     );
     send(&app, &bob, Method::DELETE, &format!("/trash/items/{knife}"))
         .await
@@ -372,7 +375,7 @@ async fn another_inventory_neither_sees_nor_deletes_the_trash(pool: PgPool) {
     emptied.assert(StatusCode::OK);
     assert_eq!(
         emptied.json,
-        json!({ "items": 0, "boxes": 0, "sessions": 0 })
+        json!({ "items": 0, "boxes": 0, "sessions": 0, "events": 0 })
     );
 
     let hers = trash(&app, &alice).await;
