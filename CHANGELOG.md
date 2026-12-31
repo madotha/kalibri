@@ -8,7 +8,7 @@ The version in `backend/Cargo.toml`, `frontend/package.json` and the top section
 (`scripts/repo-check.sh` checks it). While a release is in preparation the version ends in `-dev` and the top
 section is `[Unreleased]`; a release replaces `-dev` and renames that section to `[X.Y.Z] - date`.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-31
 
 Shooting (milestone M2): places and facilities, sessions that book their rounds out of the numbered boxes, a form
 for the phone and a table for the computer, round counts and usage per weapon, low stock, defective rounds, import and
