@@ -10,9 +10,17 @@
 	/**
 	 * "Verwendung" of a weapon (concept/flows.md 5.4): the round count, when it was last used, the shots per year and
 	 * month and its sessions, newest first. With an unknown history the count is what was recorded, and what is known
-	 * from before stands apart (concept/data-model.md 3).
+	 * from before stands apart (concept/data-model.md 3). For an accessory the count and the sessions are those of the
+	 * weapons it was on, from its first assignment.
 	 */
-	let { usage, lists }: { usage: ItemUsage; lists: Lists } = $props();
+	let {
+		usage,
+		lists,
+		accessory = false
+	}: { usage: ItemUsage; lists: Lists; accessory?: boolean } = $props();
+
+	/** The day of the first assignment; the periods come newest first. */
+	const since = $derived(accessory ? usage.periods.at(-1)?.mounted_on : undefined);
 
 	/** Sessions shown until the rest is asked for. */
 	const FIRST = 10;
@@ -39,6 +47,13 @@
 			{usage.history_unknown
 				? m.items_usage_known_before({ count: count(usage.round_count_start) })
 				: m.items_usage_of_which_before({ count: count(usage.round_count_start) })}
+		</p>
+	{/if}
+	{#if accessory}
+		<p class="note">
+			{since
+				? m.items_usage_accessory_since({ date: formatDate(since) })
+				: m.items_usage_accessory_never_assigned()}
 		</p>
 	{/if}
 	<p>
@@ -72,7 +87,9 @@
 			{/each}
 		</table>
 
-		<h3 id="usage-sessions">{m.items_usage_sessions()}</h3>
+		<h3 id="usage-sessions">
+			{accessory ? m.items_usage_sessions_accessory() : m.items_usage_sessions()}
+		</h3>
 		<ul aria-labelledby="usage-sessions">
 			{#each sessions as session (session.session_id)}
 				<li>

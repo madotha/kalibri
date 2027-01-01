@@ -14,6 +14,7 @@ Events and settlements (milestone M3): an event with its participants, the shots
 and other costs, and what each one owes, calculated to the Rappen, finalised, copied as text and ticked off as paid.
 Statistics (M4.1; the entries marked so can be released on their own): cost per session and per shot, shots per
 calibre and month, the price per round over time and the reach of the stock.
+Accessory history (M4.2): which accessory was on which weapon when, and how many shots it has seen.
 
 ### Added
 
@@ -22,6 +23,11 @@ calibre and month, the price per round over time and the reach of the stock.
   shots per calibre and month, the price per round of every purchase of a product, and how many months the stock of
   each calibre lasts at the pace of the last 12 months. The charts are drawn by the app; each has a description and
   its values as a table. Discreet mode hides the page. Wiki page on statistics.
+- Accessory history (M4.2): the pages of a weapon and of an accessory list the past assignments with the shots in
+  each; an accessory has its own round count since it was first assigned, with years, months and sessions
+  ("Verwendung"). The day of a move counts for the new weapon.
+- Accessory history (M4.2) in the API: `GET /api/v1/items/{id}/usage` answers for accessories and has `periods`;
+  `round_count` and `last_used` of an accessory are those numbers.
 - Statistics (M4.1) in the API: `GET /api/v1/statistics` (`year`, or the 12 months up to `today`), with the cost of a
   session by the same rule as its page; the cost per shot, the price per round of a purchase and the reach are
   calculations of their own with test vectors.

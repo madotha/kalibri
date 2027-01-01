@@ -176,9 +176,9 @@
 		toComplete = false;
 		unassigned = true;
 	}
-	/** What a weapon's row adds when the list is sorted by use. */
+	/** What a weapon's or accessory's row adds when the list is sorted by use. */
 	const usedBy = (item: Item) => {
-		if (item.kind !== 'shooting') return '';
+		if (item.kind !== 'shooting' && item.kind !== 'accessory') return '';
 		if (sort === 'used')
 			return item.last_used ? m.items_usage_last({ date: formatDate(item.last_used) }) : '';
 		if (sort !== 'rounds' || discreet.on) return '';

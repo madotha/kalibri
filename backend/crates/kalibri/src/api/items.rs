@@ -820,7 +820,27 @@ pub struct UsageYear {
     pub months: Vec<UsageMonth>,
 }
 
-/// One session that names the item: the shots of its lines together.
+/// One assignment of an accessory to a weapon (M4.2).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UsagePeriod {
+    /// The other item: on a weapon's page the accessory, on an accessory's page the weapon.
+    pub item_id: Uuid,
+    #[serde(with = "iso_date")]
+    #[schema(value_type = String, format = Date)]
+    pub mounted_on: Date,
+    /// `null`: assigned now.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    pub removed_on: Option<Date>,
+    pub note: Option<String>,
+    /// Shots that count for the accessory in this time. The first and the last day count; the
+    /// day it moved counts for the newer assignment only.
+    pub shots: i64,
+    pub approximate: bool,
+}
+
+/// One session that names the item: the shots of its lines together. For an accessory: of the
+/// weapon it was on that day.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct UsageSession {
     pub session_id: Uuid,
@@ -833,7 +853,8 @@ pub struct UsageSession {
     pub approximate: bool,
 }
 
-/// How much an item was used, and when. Sessions in the trash do not count.
+/// How much an item was used, and when. Sessions in the trash do not count. An accessory counts
+/// the shots of the weapons it was on, with no starting value.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ItemUsage {
     /// Known shots before the app.
@@ -854,11 +875,21 @@ pub struct ItemUsage {
     pub years: Vec<UsageYear>,
     /// Newest first.
     pub sessions: Vec<UsageSession>,
+    /// A weapon: which accessories were on it; an accessory: on which weapons it was. Newest
+    /// first; empty for other items.
+    pub periods: Vec<UsagePeriod>,
 }
 
 impl ItemUsage {
     /// `used` newest first, as [`db::usage::of_item`] answers it.
-    fn new(item: &Item, used: Vec<db::usage::Used>) -> Self {
+    fn new(item: &Item, used: Vec<db::usage::Used>, periods: Vec<db::mounts::Period>) -> Self {
+        // An accessory's count begins with its first assignment: no starting value.
+        let accessory = item.kind == ItemKind::Accessory;
+        let (round_count_start, history_unknown) = if accessory {
+            (0, false)
+        } else {
+            (item.round_count_start, item.history_unknown)
+        };
         let mut years: Vec<UsageYear> = Vec::new();
         for session in &used {
             let (year, month) = (session.date.year(), u8::from(session.date.month()));
@@ -889,10 +920,25 @@ impl ItemUsage {
         }
         let shots_recorded = used.iter().map(|s| s.shots).sum();
         Self {
-            round_count_start: item.round_count_start,
-            history_unknown: item.history_unknown,
+            round_count_start,
+            history_unknown,
             shots_recorded,
-            round_count: i64::from(item.round_count_start) + shots_recorded,
+            round_count: i64::from(round_count_start) + shots_recorded,
+            periods: periods
+                .into_iter()
+                .map(|p| UsagePeriod {
+                    item_id: if accessory {
+                        p.host_item_id
+                    } else {
+                        p.accessory_item_id
+                    },
+                    mounted_on: p.mounted_on,
+                    removed_on: p.removed_on,
+                    note: p.note,
+                    shots: p.shots,
+                    approximate: p.approximate,
+                })
+                .collect(),
             approximate: used.iter().any(|s| s.approximate),
             last_used: used.first().map(|s| s.date),
             years,
@@ -911,7 +957,8 @@ impl ItemUsage {
     }
 }
 
-/// `GET /items/{id}/usage`: the round count with its sessions, years and months.
+/// `GET /items/{id}/usage`: the round count with its sessions, years and months, and the
+/// assignments of accessories.
 #[utoipa::path(
     get,
     path = "/items/{id}/usage",
@@ -933,7 +980,8 @@ pub async fn usage(
         .await?
         .ok_or(ApiError::NotFound)?;
     let used = db::usage::of_item(&state.pool, inventory.id(), id).await?;
-    Ok(Json(ItemUsage::new(&item, used)))
+    let periods = db::mounts::periods(&state.pool, inventory.id(), id).await?;
+    Ok(Json(ItemUsage::new(&item, used, periods)))
 }
 
 /// `PUT /items/{id}`: the whole item with the `version` that was read. Class A fields that

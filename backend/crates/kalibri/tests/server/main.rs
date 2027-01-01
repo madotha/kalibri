@@ -2,6 +2,7 @@
 //! `tests/` would be a program of its own, compiled and linked separately.
 
 mod access;
+mod accessory_history;
 mod admin_cli;
 mod admin_users;
 mod ammo;

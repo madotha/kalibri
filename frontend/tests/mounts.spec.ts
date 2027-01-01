@@ -117,6 +117,14 @@ test('accessories: assign, move, remove, dispose', async ({ page, guard }) => {
 		await expect(heading('Demo K31')).toBeVisible();
 		await expect(worn.getByRole('link', { name: /Demo Zielfernrohr/ })).toBeVisible();
 		await expect(worn.getByText("CHF 1'050.00")).toBeVisible();
+		// The history keeps both weapons (the counting is tested in the API).
+		await worn.getByRole('link', { name: /Demo Zielfernrohr/ }).click();
+		await expect(heading('Demo Zielfernrohr')).toBeVisible();
+		const history = section('Verlauf der Zuordnungen');
+		await expect(history.getByRole('link')).toHaveText(['Demo K31', 'Demo P17']);
+		await checkPage(page);
+		await history.getByRole('link', { name: 'Demo K31' }).click();
+		await expect(heading('Demo K31')).toBeVisible();
 	});
 
 	await test.step('remove it on the weapon, and assign it there again', async () => {

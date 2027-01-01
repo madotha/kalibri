@@ -65,6 +65,10 @@ yet.
   ("Rückgängig", or on the Papierkorb page), which books it again.
 - A box that a session took rounds from cannot be deleted; correct it with a booking instead.
 - A weapon's page shows its round count and its sessions ("Verwendung").
+- An accessory's page shows the same, counted from the weapons it was on while it was assigned to them. Both pages
+  list who was on what and when ("Verlauf der Zuordnungen"). The first and the last day of an assignment count; on the
+  day an accessory moves, the new weapon counts. Set "Ab" to the real day when you assign, or earlier sessions are
+  not counted.
 - Cost per shot, shots per calibre and month and the reach of the stock: see [Statistics](Statistics.md).
 
 Sessions of the past can be brought in from a spreadsheet: see [Import](Import.md). Imported sessions book no stock.

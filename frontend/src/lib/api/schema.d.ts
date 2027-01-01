@@ -1363,7 +1363,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** `GET /items/{id}/usage`: the round count with its sessions, years and months. */
+        /**
+         * `GET /items/{id}/usage`: the round count with its sessions, years and months, and the
+         *     assignments of accessories.
+         */
         get: operations["item_usage"];
         put?: never;
         post?: never;
@@ -3669,7 +3672,7 @@ export interface components {
             label?: string | null;
             /**
              * Format: date
-             * @description Date of the newest session that names it.
+             * @description Date of the newest session that names it (an accessory: that counts for it).
              */
             last_used?: string | null;
             /** Format: int64 */
@@ -3697,6 +3700,7 @@ export interface components {
             /**
              * Format: int64
              * @description Known shots: the starting value and the shots of its sessions (not those in the trash).
+             *     For an accessory: the shots of the weapons it was on, while it was on them.
              */
             round_count: number;
             /**
@@ -3876,7 +3880,10 @@ export interface components {
              */
             without_paid_price: number;
         };
-        /** @description How much an item was used, and when. Sessions in the trash do not count. */
+        /**
+         * @description How much an item was used, and when. Sessions in the trash do not count. An accessory counts
+         *     the shots of the weapons it was on, with no starting value.
+         */
         ItemUsage: {
             /** @description A line of the sessions is marked "approximately". */
             approximate: boolean;
@@ -3887,6 +3894,11 @@ export interface components {
              * @description Date of the newest session.
              */
             last_used?: string | null;
+            /**
+             * @description A weapon: which accessories were on it; an accessory: on which weapons it was. Newest
+             *     first; empty for other items.
+             */
+            periods: components["schemas"]["UsagePeriod"][];
             /**
              * Format: int64
              * @description `round_count_start` and `shots_recorded`.
@@ -5712,7 +5724,33 @@ export interface components {
             /** Format: int64 */
             shots: number;
         };
-        /** @description One session that names the item: the shots of its lines together. */
+        /** @description One assignment of an accessory to a weapon (M4.2). */
+        UsagePeriod: {
+            approximate: boolean;
+            /**
+             * Format: uuid
+             * @description The other item: on a weapon's page the accessory, on an accessory's page the weapon.
+             */
+            item_id: string;
+            /** Format: date */
+            mounted_on: string;
+            note?: string | null;
+            /**
+             * Format: date
+             * @description `null`: assigned now.
+             */
+            removed_on?: string | null;
+            /**
+             * Format: int64
+             * @description Shots that count for the accessory in this time. The first and the last day count; the
+             *     day it moved counts for the newer assignment only.
+             */
+            shots: number;
+        };
+        /**
+         * @description One session that names the item: the shots of its lines together. For an accessory: of the
+         *     weapon it was on that day.
+         */
         UsageSession: {
             approximate: boolean;
             /** Format: date */

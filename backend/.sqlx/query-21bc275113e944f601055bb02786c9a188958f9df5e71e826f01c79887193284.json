@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.accessory_item_id, m.host_item_id, m.mounted_on, m.removed_on, m.note,\n                  u.shots AS \"shots!\", u.approximate AS \"approximate!\"\n           FROM mounts m\n           JOIN items a ON a.id = m.accessory_item_id AND a.deleted_at IS NULL\n           JOIN items h ON h.id = m.host_item_id AND h.deleted_at IS NULL\n           CROSS JOIN LATERAL (\n               SELECT coalesce(sum(v.shots), 0)::bigint AS shots,\n                      coalesce(bool_or(v.approximate), false) AS approximate\n               FROM mounted_lines v WHERE v.mount_id = m.id AND v.inventory_id = m.inventory_id\n           ) u\n           WHERE m.inventory_id = $1 AND (m.accessory_item_id = $2 OR m.host_item_id = $2)\n           ORDER BY m.mounted_on DESC, m.created_at DESC, m.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "accessory_item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mounts",
+            "name": "accessory_item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "host_item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mounts",
+            "name": "host_item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mounted_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "mounts",
+            "name": "mounted_on"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "removed_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "mounts",
+            "name": "removed_on"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mounts",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "shots!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "approximate!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "21bc275113e944f601055bb02786c9a188958f9df5e71e826f01c79887193284"
+}

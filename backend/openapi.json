@@ -5024,7 +5024,7 @@
         "tags": [
           "items"
         ],
-        "summary": "`GET /items/{id}/usage`: the round count with its sessions, years and months.",
+        "summary": "`GET /items/{id}/usage`: the round count with its sessions, years and months, and the\nassignments of accessories.",
         "operationId": "item_usage",
         "parameters": [
           {
@@ -11447,7 +11447,7 @@
               "null"
             ],
             "format": "date",
-            "description": "Date of the newest session that names it."
+            "description": "Date of the newest session that names it (an accessory: that counts for it)."
           },
           "list_price_rappen": {
             "type": [
@@ -11516,7 +11516,7 @@
           "round_count": {
             "type": "integer",
             "format": "int64",
-            "description": "Known shots: the starting value and the shots of its sessions (not those in the trash)."
+            "description": "Known shots: the starting value and the shots of its sessions (not those in the trash).\nFor an accessory: the shots of the weapons it was on, while it was on them."
           },
           "round_count_start": {
             "type": "integer",
@@ -11954,7 +11954,7 @@
       },
       "ItemUsage": {
         "type": "object",
-        "description": "How much an item was used, and when. Sessions in the trash do not count.",
+        "description": "How much an item was used, and when. Sessions in the trash do not count. An accessory counts\nthe shots of the weapons it was on, with no starting value.",
         "required": [
           "round_count_start",
           "history_unknown",
@@ -11962,7 +11962,8 @@
           "round_count",
           "approximate",
           "years",
-          "sessions"
+          "sessions",
+          "periods"
         ],
         "properties": {
           "approximate": {
@@ -11980,6 +11981,13 @@
             ],
             "format": "date",
             "description": "Date of the newest session."
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsagePeriod"
+            },
+            "description": "A weapon: which accessories were on it; an accessory: on which weapons it was. Newest\nfirst; empty for other items."
           },
           "round_count": {
             "type": "integer",
@@ -16286,9 +16294,52 @@
           }
         }
       },
+      "UsagePeriod": {
+        "type": "object",
+        "description": "One assignment of an accessory to a weapon (M4.2).",
+        "required": [
+          "item_id",
+          "mounted_on",
+          "shots",
+          "approximate"
+        ],
+        "properties": {
+          "approximate": {
+            "type": "boolean"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The other item: on a weapon's page the accessory, on an accessory's page the weapon."
+          },
+          "mounted_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "removed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`null`: assigned now."
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots that count for the accessory in this time. The first and the last day count; the\nday it moved counts for the newer assignment only."
+          }
+        }
+      },
       "UsageSession": {
         "type": "object",
-        "description": "One session that names the item: the shots of its lines together.",
+        "description": "One session that names the item: the shots of its lines together. For an accessory: of the\nweapon it was on that day.",
         "required": [
           "session_id",
           "date",

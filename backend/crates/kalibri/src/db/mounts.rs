@@ -160,6 +160,45 @@ pub async fn reopen_after_undo(
     Ok(())
 }
 
+/// One assignment that names the item, with the shots that count for the accessory in it.
+pub struct Period {
+    pub accessory_item_id: Uuid,
+    pub host_item_id: Uuid,
+    pub mounted_on: Date,
+    pub removed_on: Option<Date>,
+    pub note: Option<String>,
+    pub shots: i64,
+    pub approximate: bool,
+}
+
+/// The assignments of an item, as accessory or as weapon, the newest first. One whose other
+/// item is in the trash does not show.
+pub async fn periods(
+    executor: impl PgExecutor<'_>,
+    scope: InventoryId,
+    item: Uuid,
+) -> Result<Vec<Period>, sqlx::Error> {
+    sqlx::query_as!(
+        Period,
+        r#"SELECT m.accessory_item_id, m.host_item_id, m.mounted_on, m.removed_on, m.note,
+                  u.shots AS "shots!", u.approximate AS "approximate!"
+           FROM mounts m
+           JOIN items a ON a.id = m.accessory_item_id AND a.deleted_at IS NULL
+           JOIN items h ON h.id = m.host_item_id AND h.deleted_at IS NULL
+           CROSS JOIN LATERAL (
+               SELECT coalesce(sum(v.shots), 0)::bigint AS shots,
+                      coalesce(bool_or(v.approximate), false) AS approximate
+               FROM mounted_lines v WHERE v.mount_id = m.id AND v.inventory_id = m.inventory_id
+           ) u
+           WHERE m.inventory_id = $1 AND (m.accessory_item_id = $2 OR m.host_item_id = $2)
+           ORDER BY m.mounted_on DESC, m.created_at DESC, m.id DESC"#,
+        scope.get(),
+        item,
+    )
+    .fetch_all(executor)
+    .await
+}
+
 /// Active accessories without an assignment that shows: the open task "Zubehör zuordnen".
 pub async fn unassigned_count(
     executor: impl PgExecutor<'_>,

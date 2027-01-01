@@ -58,7 +58,7 @@ async fn the_count_is_the_starting_value_and_the_sessions_of_the_item(pool: PgPo
         json!({
             "round_count_start": 1000, "history_unknown": true, "shots_recorded": 0,
             "round_count": 1000, "approximate": false, "last_used": null,
-            "years": [], "sessions": [],
+            "years": [], "sessions": [], "periods": [],
         })
     );
 

@@ -17,6 +17,7 @@
 	import AccessorySection from '#lib/items/AccessorySection.svelte';
 	import { lastDeleted } from '#lib/items/deleted.svelte.ts';
 	import DisposalForm from '#lib/items/DisposalForm.svelte';
+	import MountHistory from '#lib/items/MountHistory.svelte';
 	import MountSection from '#lib/items/MountSection.svelte';
 	import SensitiveValue from '#lib/items/SensitiveValue.svelte';
 	import UsageSection from '#lib/items/UsageSection.svelte';
@@ -36,11 +37,13 @@
 	let item = $state<Item | null>(null);
 	let lists = $state<Lists | null>(null);
 	let duplicates = $state<Item[]>([]);
-	/** A weapon: its accessories and the free ones. An accessory: the weapons. */
+	/** A weapon: its accessories and the free ones. An accessory: the active weapons. */
 	let assigned = $state<ItemAccessories | null>(null);
 	let free = $state<Item[]>([]);
 	let weapons = $state<Item[]>([]);
-	/** A weapon: how much and when it was used. */
+	/** The possible other ends of an assignment, also disposed ones: the history names them. */
+	let others = $state<Item[]>([]);
+	/** A weapon or an accessory: how much and when it was used, and what was on what. */
 	let usage = $state<ItemUsage | null>(null);
 	let message = $state('');
 	let notice = $state('');
@@ -58,18 +61,21 @@
 	async function load(which: string = id) {
 		try {
 			const [found, all] = await Promise.all([api.item(which), api.lists()]);
-			const [on, unassigned, guns, used] = await Promise.all([
+			const other =
+				found.kind === 'shooting' ? 'accessory' : found.kind === 'accessory' ? 'shooting' : null;
+			const [on, counterparts, used] = await Promise.all([
 				found.kind === 'shooting' ? api.accessories(which) : null,
-				found.kind === 'shooting' ? api.items({ kind: 'accessory', unassigned: true }) : null,
-				found.kind === 'accessory' ? api.items({ kind: 'shooting' }) : null,
-				found.kind === 'shooting' ? api.itemUsage(which) : null
+				other ? api.items({ kind: other, status: 'all' }) : null,
+				other ? api.itemUsage(which) : null
 			]);
 			if (which !== id) return;
 			item = found;
 			lists = all;
 			assigned = on;
-			free = unassigned?.items ?? [];
-			weapons = guns?.items ?? [];
+			others = counterparts?.items ?? [];
+			const active = others.filter((o) => o.status === 'active');
+			free = found.kind === 'shooting' ? active.filter((o) => !o.mount) : [];
+			weapons = found.kind === 'accessory' ? active : [];
 			usage = used;
 			message = '';
 			duplicates = await Promise.all(found.serial_duplicates.slice(0, 5).map((o) => api.item(o)));
@@ -235,7 +241,15 @@
 
 		{#if usage}
 			{#key item.id}
-				<UsageSection {usage} {lists} />
+				<UsageSection {usage} {lists} accessory={item.kind === 'accessory'} />
+				{#if usage.periods.length > 0}
+					<MountHistory
+						periods={usage.periods}
+						items={others}
+						{lists}
+						accessory={item.kind === 'accessory'}
+					/>
+				{/if}
 			{/key}
 		{/if}
 

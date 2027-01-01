@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id AS session_id, s.date, s.place_id, s.facility_id,\n                  sum(l.shots)::bigint AS \"shots!\", bool_or(l.approximate) AS \"approximate!\"\n           FROM session_lines l\n           JOIN range_sessions s ON s.id = l.session_id\n           WHERE l.inventory_id = $1 AND s.inventory_id = $1 AND l.item_id = $2\n             AND s.deleted_at IS NULL\n           GROUP BY s.id\n           ORDER BY s.date DESC, s.created_at DESC, s.id DESC",
+  "query": "SELECT s.id AS session_id, s.date, s.place_id, s.facility_id,\n                  sum(x.shots)::bigint AS \"shots!\", bool_or(x.approximate) AS \"approximate!\"\n           FROM (SELECT l.session_id, l.shots, l.approximate FROM session_lines l\n                 WHERE l.inventory_id = $1 AND l.item_id = $2\n                 UNION ALL\n                 SELECT a.session_id, a.shots, a.approximate FROM mounted_lines a\n                 WHERE a.inventory_id = $1 AND a.accessory_item_id = $2) x\n           JOIN range_sessions s ON s.id = x.session_id\n           WHERE s.inventory_id = $1 AND s.deleted_at IS NULL\n           GROUP BY s.id\n           ORDER BY s.date DESC, s.created_at DESC, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -75,5 +75,5 @@
       null
     ]
   },
-  "hash": "7272f9c5dc15b1897e320b8c36fec5c27623c08fd418026a44061092713663b1"
+  "hash": "de47b2bc52775516b32f65416066ff5e306b12e91c24da48163b8c8c8d030e4c"
 }

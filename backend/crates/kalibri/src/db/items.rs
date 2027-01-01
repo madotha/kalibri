@@ -163,10 +163,11 @@ pub struct Item {
     /// cleared when the item is saved.
     pub to_complete: bool,
     /// Known shots: the starting value and the shots of its sessions (not those in the trash).
+    /// For an accessory: the shots of the weapons it was on, while it was on them.
     pub round_count: i64,
     /// One of those sessions has a line marked "approximately".
     pub rounds_approximate: bool,
-    /// Date of the newest session that names it.
+    /// Date of the newest session that names it (an accessory: that counts for it).
     #[serde(with = "iso_date::option")]
     #[schema(value_type = Option<String>, format = Date)]
     pub last_used: Option<Date>,
@@ -359,6 +360,7 @@ impl From<Row> for Item {
 
 /// Items of the inventory as the API shows them, by manufacturer and model (the trash: the
 /// last deleted first).
+#[allow(clippy::too_many_lines)] // one query and the bindings of its filter
 pub async fn select(
     executor: impl PgExecutor<'_>,
     scope: InventoryId,
@@ -394,7 +396,8 @@ pub async fn select(
                   i.list_price_rappen, i.paid_price_rappen, i.purchase_date, i.vendor_id,
                   i.purchase_url, i.article_no, i.condition AS "condition: Condition",
                   i.round_count_start, i.history_unknown, i.to_complete, i.prep_rate_rappen,
-                  i.round_count_start + u.shots AS "round_count!",
+                  CASE WHEN c.kind = 'accessory' THEN 0 ELSE i.round_count_start END
+                      + u.shots AS "round_count!",
                   u.approximate AS "rounds_approximate!", u.last_used AS "last_used?",
                   i.status AS "status: ItemStatus",
                   i.disposal_kind AS "disposal_kind: DisposalKind", i.disposal_date,
@@ -416,12 +419,16 @@ pub async fn select(
                WHERE x.accessory_item_id = i.id AND x.removed_on IS NULL
            ) mo ON true
            CROSS JOIN LATERAL (
-               SELECT coalesce(sum(l.shots), 0)::bigint AS shots,
-                      coalesce(bool_or(l.approximate), false) AS approximate,
-                      max(s.date) AS last_used
-               FROM session_lines l
-               JOIN range_sessions s ON s.id = l.session_id AND s.deleted_at IS NULL
-               WHERE l.item_id = i.id AND l.inventory_id = i.inventory_id
+               SELECT coalesce(sum(x.shots), 0)::bigint AS shots,
+                      coalesce(bool_or(x.approximate), false) AS approximate,
+                      max(x.date) AS last_used
+               FROM (SELECT l.shots, l.approximate, s.date
+                     FROM session_lines l
+                     JOIN range_sessions s ON s.id = l.session_id AND s.deleted_at IS NULL
+                     WHERE l.item_id = i.id AND l.inventory_id = i.inventory_id
+                     UNION ALL
+                     SELECT a.shots, a.approximate, a.date FROM mounted_lines a
+                     WHERE a.accessory_item_id = i.id AND a.inventory_id = i.inventory_id) x
            ) u
            WHERE i.inventory_id = $1
              AND ($2::uuid IS NULL OR i.id = $2)

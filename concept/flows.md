@@ -220,6 +220,11 @@ On the weapon's page the section "Zubehör" lists what is assigned now, with the
 with "ändern" (pick another weapon; the old assignment ends that day) and "entfernen". The dates are stored; a view
 of the history comes later.
 
+Built in M4.2: the pages of a weapon and of an accessory have "Verlauf der Zuordnungen", newest first: the other
+item (a link), from and to (or "seit"), the shots in that time and the remark, with the rule for the day below. An
+accessory's page also has "Verwendung" (5.4) with the count since its first assignment. Disposed items keep their
+history; discreet mode hides the counts.
+
 Built in M1.7: assigning, moving and removing ask for the day (today unless changed), assigning also for an optional
 remark. "+ Neues Zubehör" opens the form with the Art "Zubehör" and the weapon chosen, and returns to the weapon.
 The open task "Zubehör zuordnen (N)" stands on the overview (M1.14) and above the inventory list, and narrows the
@@ -257,7 +262,8 @@ The page of a weapon (also a borrowed or disposed one) has the section "Verwendu
 "ca." when a counted line is "ungefähr"; with an unknown history "N Schuss seit Erfassung (Vorgeschichte
 unbekannt)"), what is known from before the app, "Zuletzt benutzt am", a table of the shots per year and month and
 the sessions, newest first, each a link to the session (the first 10, the rest on a tap). Discreet mode hides the
-counts. Built in M2.5; accessories get their count with M4.2.
+counts. Built in M2.5. Since M4.2 an accessory has the section too: the shots of the weapons it was on while it was
+on them ([data-model.md](data-model.md) 3), and inventory list sorting by use shows its numbers like a weapon's.
 
 ## 6. Import of the existing file (R-39)
 

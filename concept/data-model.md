@@ -136,6 +136,22 @@ Built in M1.7 (`mounts`, `api/mounts.rs`):
 Derived per item: round count = `round_count_start` + sum of `shots` of its session lines; last used; shots per
 year; value as configured = own paid price + paid price of the accessories assigned now.
 
+Built in M4.2 (accessory history; computed when read, the rule for the day in the view `mounted_lines`):
+- An accessory has no session lines. The lines of the weapon it was on count for it, when the session's date is in a
+  period of the assignment. It has no starting value: a `round_count_start` stored on an accessory is not counted,
+  and "Vorgeschichte unbekannt" does not apply.
+- A period counts from `mounted_on` to `removed_on`, both days included. A day that two periods of one accessory
+  cover (it moved that day) belongs to the one that started last: no shot counts twice, and a period that ends the
+  day it began counts nothing once another one follows that day.
+- An open period has no end: like the weapon's count it takes every session from its first day, also one dated
+  after today. A disposal ends the period on its date, which counts.
+- Sessions in the trash count for nothing. A period whose weapon or accessory is in the trash neither shows nor
+  counts (the assignment counts as none, as in M1.7); restoring brings it back.
+- Several accessories on one weapon each count all its shots; the quantity of an accessory does not divide them.
+- `GET /api/v1/items/{id}/usage` answers for a weapon and an accessory, with `periods` (the other item, dates,
+  remark, shots), newest first. The item's `round_count`, `rounds_approximate` and `last_used` are the same
+  numbers.
+
 Built in M2.5 (computed when read, never stored; no migration):
 - A session line counts when its session is not in the trash, whatever it books: stock, foreign ammunition and
   imported history alike. A line with a foreign weapon counts for no item.
