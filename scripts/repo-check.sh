@@ -15,7 +15,8 @@
 #     a) a field or CSV column named like a serial number is empty or starts with `DEMO-`;
 #     b) no value looks like a serial number: 1 to 4 capitals followed by 4 or more digits.
 #  5. The last commits carry the identity of the local git config, if one is set.
-#  6. Workflows: actions pinned by commit SHA, top-level `permissions:`, no `pull_request_target`.
+#  6. Workflows: actions pinned by commit SHA, top-level `permissions: {}` (rights per job), no
+#     `pull_request_target`.
 #  7. Released migrations unchanged (compared with the newest `v*` tag, if any).
 #  8. Every Docker network has an explicit subnet: an automatic one can take the range of the
 #     machine's own network and cut all its containers off.
@@ -24,6 +25,10 @@
 # 10. Versions in backend/Cargo.toml, frontend/package.json and CHANGELOG.md agree.
 # 11. Every operation of backend/openapi.json has a name of its own (`operationId`): the generated
 #     TypeScript types are keyed by it.
+# 12. Images from elsewhere are pinned by digest (T10): every `FROM` and base-image `ARG` of the
+#     Dockerfiles, every `image:` of the compose files but this app's own (by version) and the
+#     tool images built here, and the tool images of ./dev.
+# 13. Every link of the frontend that opens a new tab has `rel="noopener noreferrer"` (T9).
 #
 # A line that must stay despite matching a pattern can carry the marker `repo-check: allow`.
 set -eu
@@ -159,7 +164,7 @@ fi
 # 6. Workflows
 for w in .github/workflows/*.yml .github/workflows/*.yaml; do
   [ -f "$w" ] || continue
-  grep -q '^permissions:' "$w" || fail "$w: no top-level 'permissions:' (use 'permissions: {}' and grant per job)"
+  grep -q '^permissions: {}[[:space:]]*$' "$w" || fail "$w: no top-level 'permissions: {}' (grant rights per job)"
   ! grep -q 'pull_request_target' "$w" || fail "$w: pull_request_target is not allowed"
   loose="$(grep -E '^[[:space:]]*-?[[:space:]]*uses:' "$w" \
     | grep -v -E 'uses:[[:space:]]*(\./|docker://[^ ]*@sha256:[0-9a-f]{64})' \
@@ -214,6 +219,22 @@ if [ -f backend/openapi.json ]; then
   twice="$(grep -o '"operationId": "[^"]*"' backend/openapi.json | sort | uniq -d || true)"
   [ -z "$twice" ] || fail "operations with the same name (set operation_id in #[utoipa::path]): $twice"
 fi
+
+# 12. Images by digest
+unpinned="$( {
+  grep -H -n -E '^(FROM|ARG [A-Z_]*BASE=)' deploy/docker/*Dockerfile | grep -v -E '^[^:]*:[0-9]+:FROM \$\{[A-Z_]+\}' || true
+  grep -H -n -E '^[[:space:]]*image:' deploy/compose*.yaml \
+    | grep -v -E 'image:[[:space:]]*(\*backup-image|&backup-image \$\{KALIBRI_BACKUP_IMAGE|\$\{KALIBRI_IMAGE|kalibri-dev-)' || true
+  # The tool images of ./dev from a registry (the images of this app are built here or released by version).
+  grep -H -n -E '^[A-Z_]+_IMAGE=[^ ]*/' dev | grep -v -E ':RELEASE_IMAGE=' || true
+} | grep -v -E '@sha256:[0-9a-f]{64}' || true)"
+[ -z "$unpinned" ] || fail "image not pinned by digest:
+$unpinned"
+
+# 13. New tabs without the referrer
+blank="$(grep -rn --include='*.svelte' 'target="_blank"' frontend/src | grep -v 'rel="noopener noreferrer"' || true)"
+[ -z "$blank" ] || fail "a link opens a new tab without rel=\"noopener noreferrer\":
+$blank"
 
 if [ "$failed" -ne 0 ]; then
   echo "repo-check: FAILED" >&2

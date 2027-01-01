@@ -57,6 +57,13 @@ test('sign-in code, security, administration, invitation and second factor', asy
 		const off = page.getByRole('button', { name: 'Ausschalten', exact: true });
 		await expect(off).toBeVisible();
 		await expect(page.getByRole('group', { name: /verlangen/ })).toBeVisible();
+		// The signed-in devices (this one only) and the own log and the instance's, newest first.
+		await expect(page.getByText('Dieses Gerät', { exact: true })).toBeVisible();
+		await expect(page.getByText('Auf keinem anderen Gerät angemeldet.')).toBeVisible();
+		const own = page.getByRole('region', { name: 'Protokoll', exact: true });
+		await expect(own.getByRole('listitem').first()).toContainText('Angemeldet');
+		const instance = page.getByRole('region', { name: 'Protokoll der Instanz' });
+		await expect(instance.getByRole('listitem').first()).toContainText('admin');
 		await checkPage(page);
 		await off.click();
 		await expect(

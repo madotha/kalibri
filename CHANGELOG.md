@@ -16,9 +16,23 @@ Statistics (M4.1; the entries marked so can be released on their own): cost per 
 calibre and month, the price per round over time and the reach of the stock.
 Accessory history (M4.2): which accessory was on which weapon when, and how many shots it has seen.
 Wiki and demo (M4.4): the wiki covers installation shapes, VPN, backup, restore, update and privacy, with screenshots.
+Security review (M4.3): every defence of the threat model has its test; your own log and your signed-in devices on
+the security page; `./dev migrate-check` checks an update on a copy of your own dump.
 
 ### Added
 
+- Security review (M4.3): start page → Sicherheit lists the devices you are signed in on, with "Abmelden" for one and
+  "Alle anderen abmelden", and your own log (sign-ins, failed sign-ins, changes of your account, exports and imports),
+  newest first with the address; admins also see the log of the instance (accounts and settings of everyone, never what
+  others do with their inventory). In the API: `GET /api/v1/me/audit` and `GET /api/v1/admin/audit`.
+- Security review (M4.3): `./dev migrate-check <dump> < key` restores one of your encrypted dumps into a throwaway
+  database, starts this version on it and checks that the update keeps every row and rule, without printing a value
+  (wiki: Updates). `./dev restore-check` runs it on its own dump.
+- Security review (M4.3): tests for every defence of the threat model (concept: security-and-privacy 2.1): one API
+  test tries every route of the inventory with a second user, the routes that ask for a fresh sign-in are a fixed
+  list, every page the browser tests check has the title "Kalibri", a link is a link only with `http(s)`; the
+  repository check wants `permissions: {}` in every workflow, every image from elsewhere by digest and
+  `rel="noopener noreferrer"` on every new tab.
 - Wiki and demo (M4.4): new wiki pages on the inventory, the ammunition and privacy; installation with HTTPS for a
   local name, access through a VPN and single sign-on; updating from older 0.x releases; screenshots of the demo data,
   taken with `./dev pictures`.
@@ -57,6 +71,10 @@ Wiki and demo (M4.4): the wiki covers installation shapes, VPN, backup, restore,
 
 ### Fixed
 
+- Security review (M4.3): entries of the audit log are deleted after 400 days, as promised (the network of the address
+  was already kept after 30 days); with every new entry and at each start.
+- Security review (M4.3): the message for a closed data key, the command-line tools and the API document named "Mehr →
+  Sicherheit"; the page is start page → Sicherheit ("Übersicht → Sicherheit").
 - The wiki's trial restore says to give the copied dump and `secret_key` to the containers' users; without that they
   could not be read.
 

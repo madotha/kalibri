@@ -81,7 +81,7 @@ Commands
       the app is stopped: docker compose stop app, then
       docker compose run --rm --no-deps app admin rotate-data-key, then
       docker compose up -d. The recovery kit opens the old data key only, so
-      it is removed: make a new one in the app (Mehr → Sicherheit).
+      it is removed: make a new one in the app (Übersicht → Sicherheit).
   replace-lost-data-key --confirm
       Only when neither the key file nor the recovery code opens the data key
       any more: makes a new one. The sensitive fields stored so far stay
@@ -176,7 +176,7 @@ pub enum Error {
     KeyFileDoesNotOpen,
     #[error("the key file opens the data key: nothing is lost, nothing was changed")]
     DataKeyNotLost,
-    #[error("there is no recovery kit: make one in the app (Mehr → Sicherheit)")]
+    #[error("there is no recovery kit: make one in the app (Übersicht → Sicherheit)")]
     NoRecoveryKit,
     #[error("no recovery code on standard input")]
     NoCode,
@@ -363,7 +363,7 @@ pub async fn key_status(
     };
     let _ = writeln!(out, "Data key: {line}");
     let kit = match key_slots::recovery(pool).await? {
-        None => "none; make one in the app (Mehr → Sicherheit)".to_owned(),
+        None => "none; make one in the app (Übersicht → Sicherheit)".to_owned(),
         Some(slot) => format!(
             "made {} (UTC), {}",
             slot.created_at.to_offset(UtcOffset::UTC).date(),
@@ -792,7 +792,7 @@ pub async fn run(
                 out,
                 "Made a new data key ({removed} old slot(s) removed). Sensitive fields stored before \
                  cannot be read any more; type them again. The old recovery kit is void: make a new \
-                 one in the app (Mehr → Sicherheit)."
+                 one in the app (Übersicht → Sicherheit)."
             );
         }
         Command::DemoSeed { user } => {
@@ -878,7 +878,7 @@ fn print_rotated(out: &mut impl Write, rotated: Rotated) {
         let _ = writeln!(
             out,
             "The recovery kit opened the old data key only and was removed: make a new one \
-             in the app (Mehr → Sicherheit) and destroy the old one."
+             in the app (Übersicht → Sicherheit) and destroy the old one."
         );
     }
     let _ = writeln!(out, "Start the app again: docker compose up -d");

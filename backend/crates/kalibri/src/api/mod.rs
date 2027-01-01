@@ -20,6 +20,7 @@ use crate::{
 mod admin;
 pub mod ammo;
 pub mod ammo_boxes;
+pub mod audit;
 mod auth_routes;
 pub mod events;
 pub mod export;
@@ -66,7 +67,7 @@ const BODY_LIMIT: usize = 64 * 1024;
     tags(
         (name = "instance", description = "Public information about this instance"),
         (name = "auth", description = "Sign-in (password, its second step, single sign-on) and sign-out"),
-        (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"),
+        (name = "me", description = "The signed-in user's account, password, second factor, single sign-on, step-up, sessions and audit log"),
         (name = "inventory", description = "The signed-in user's inventory, the scope of all domain data, and the overview of it"),
         (name = "items", description = "Items of the inventory (weapons, blades, tools, accessories): list with totals, details, the sensitive fields of one item, disposal, the trash"),
         (name = "ammo", description = "Ammunition of the inventory: products with their stock, purchases of N boxes with consecutive numbers, boxes oldest first, the ledger of movements, the stock count, the stock per calibre"),
@@ -77,7 +78,7 @@ const BODY_LIMIT: usize = 64 * 1024;
         (name = "trash", description = "Items, ammunition boxes, shooting sessions and events in the trash (30 days), and deleting them for good (a step-up first; audited)"),
         (name = "lists", description = "The lists of the inventory: categories, subcategories, manufacturers, vendors, calibres, places, facilities"),
         (name = "invitations", description = "The invitation page: checking and accepting an invitation link (public)"),
-        (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit"),
+        (name = "admin", description = "Instance administration (instance admins only): settings, users, invitations, the recovery kit, the audit log"),
     )
 )]
 struct ApiDoc;
@@ -125,6 +126,7 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(me::sessions))
         .routes(routes!(me::end_other_sessions))
         .routes(routes!(me::revoke_session))
+        .routes(routes!(audit::own))
         .routes(routes!(inventories::current))
         .routes(routes!(inventories::get))
         .routes(routes!(overview::get))
@@ -233,6 +235,7 @@ fn admin() -> OpenApiRouter<AppState> {
         .routes(routes!(users::set_admin))
         .routes(routes!(users::reset_password))
         .routes(routes!(users::reset_totp))
+        .routes(routes!(audit::instance))
 }
 
 /// (method, full route template) of every operation in a document.

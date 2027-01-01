@@ -29,16 +29,82 @@ are the same.
 | T1 | Stolen backup, or a backup in a cloud that leaks | Encrypted dump files | Backups are encrypted to a key that need not be on the server (section 5); class A is encrypted again inside | Nothing readable without the key |
 | T2 | Leaked database (dump without the keys, SQL injection, a copied database folder) | Tables | Class A is ciphertext; the key is not in the database. Queries are parameterised and compile-time checked | Class B is readable |
 | T3 | Stolen server, powered off | Disk with database and `secrets/` | Disk encryption of the server: the install guide asks for it and the go-live checklist ticks it. It covers classes A, B and C alike | Without disk encryption: everything. Said plainly in the install guide. Vault mode (B-19) would protect class A alone and is not planned |
-| T4 | Compromised account (phished or reused password, stolen unlocked phone) | A signed-in session | Second factor required for password accounts; short sessions; step-up sign-in for export, import, revealing all serial numbers, sign-in settings and deleting; serial numbers come one at a time from a rate-limited endpoint; session list with "sign out everywhere"; audit log shown to the user | What the screens show to a signed-in user, one item at a time |
+| T4 | Compromised account (phished or reused password, stolen unlocked phone) | A signed-in session | Second factor required for password accounts; short sessions; step-up sign-in for export, import, the recovery kit and recovery codes, sign-in settings, deleting for good and admin actions on accounts; serial numbers come one at a time from a rate-limited endpoint (all of them only in an export, with step-up and audit); session list with "sign out all others"; audit log shown to the user | What the screens show to a signed-in user, one item at a time |
 | T5 | Another account on the same instance | Their own account | Not expected (one user), but not left open: every query is bound to the user's inventory; unknown and foreign IDs answer the same `404`; a test tries every route with a second user | Nothing |
-| T6 | Someone else operating the server | Root on the host | Does not apply to the friend's instance. For anyone who lets another person host: the operator can read everything; the "about this instance" page and the wiki say so | Trust in the operator |
-| T7 | Shoulder-surfing at the range, a phone handed to someone | A look at the screen | Masked serial numbers, discreet mode, no values in the page title or notifications, a neutral name and icon are possible (design) | What the user opens on purpose |
+| T6 | Someone else operating the server | Root on the host | Does not apply to the friend's instance. For anyone who lets another person host: the operator can read everything; the wiki says so (Privacy; the app has no "about this instance" page, M4.3) | Trust in the operator |
+| T7 | Shoulder-surfing at the range, a phone handed to someone | A look at the screen | Masked serial numbers, discreet mode, the page title is always "Kalibri" and the app sends no notifications, a neutral name and icon are possible (design) | What the user opens on purpose |
 | T8 | Network attacker | Traffic | Not reachable from the internet by default; HTTPS required for anything but localhost and, set on purpose, a private IP address ("Without HTTPS" in 4.1); HSTS; cookies `Secure`, `HttpOnly`, `SameSite=Strict` | |
 | T9 | Malicious content (import file, pasted text, a link in "Kaufort") | Input | Strict CSP without inline scripts; output escaping by the framework; links only `http(s)`, opened with `noopener noreferrer`; import limits; formula neutralising in exports | |
 | T10 | Supply chain | A dependency or an action | Lock files, `cargo deny`, `npm audit`, the npm licence check, actions pinned by SHA, image by digest, weekly rebuild, no script from a CDN; workflows with `permissions: {}` and per-job rights, no `pull_request_target`, no secret but the built-in token; released images carry provenance and SBOM attestations; Dependabot alerts, secret scanning with push protection | |
 | T11 | Data loss (disk failure, wrong update, lost key) | | Nightly backups with retention, a restore that is tested in CI, the recovery kit, updates that can be taken back | A lost recovery kit together with a lost server means class A is gone; said in the wizard |
 | T12 | The public repository | The code and its history | No personal data, no real inventory, no hostnames; repo checks and the push hook ([repo-and-process.md](repo-and-process.md)) | |
 | T13 | A draft left on a shared or lost device | The browser's storage | Drafts hold no class A and never a password; they are deleted on save, discard and sign-out; the phone's own lock is the protection | Lines of an unsaved session (weapon, product, counts) |
+
+### 2.1 How each defence is tested (M4.3)
+
+The review of M4.3 walked through T1 to T13 and named, for each defence, the check that fails when it breaks. API tests
+are in `backend/crates/kalibri/tests/server/` (file::test), unit tests next to their code, browser tests in
+`frontend/tests/`, the install and backup checks in `dev` (`./dev e2e`, `restore-check`, `upgrade-check`,
+`migrate-check`; each prints its `ok` lines) and the repository checks in `scripts/repo-check.sh` (numbered).
+
+| # | Defence | Test |
+|---|---|---|
+| T1 | Dumps only encrypted, never in clear on a disk; another or no key opens nothing | `restore-check`: "it starts with the age header", "no PostgreSQL archive header, SQL or stored value in clear", "no key: age refuses", "another key: refused", "a restore with another key is refused", "every file in the backup folder is age-encrypted; no partial file", "a private key given as recipient is refused"; `e2e`: "the dump is age-encrypted", "the backup container cannot read secrets/…" |
+| T1 | Class A encrypted again inside the dump | `restore-check`: "the item's serial number and note are not in the database in clear"; after a restore without the data key `upgrade-api.sh data-key-closed` |
+| T2 | Class A is ciphertext, bound to its place; the key is not in the database | `items.rs::class_a_is_never_in_lists_details_or_logs`; `crypto/src/field.rs::a_value_moved_to_another_row_column_table_or_inventory_does_not_open`, `::another_data_key_does_not_open_a_value`, `::a_tampered_value_does_not_open`, `::nothing_prints_a_key`; `sensitive.rs::a_value_opens_only_in_its_place`; `database.rs::key_slots_take_only_wrapped_keys_of_the_two_kinds`; `items.rs::every_sealed_column_is_known_to_the_data_key_rotation` |
+| T2 | The serial index is a keyed hash only | `crypto/src/field.rs::serial_numbers_match_after_normalising_only_under_the_same_key`; `items.rs::duplicate_serial_numbers_are_a_hint_through_the_keyed_hash` |
+| T2 | Parameterised, compile-time checked queries | `./dev check` (`sqlx prepare --check`); `db/items.rs::search_text_is_taken_literally`; `database.rs::a_database_error_for_the_log_quotes_no_values` |
+| T3 | Disk encryption asked for | Not automatable: the install guide (Installation) and the go-live checklist ask for it; Privacy says what it covers |
+| T4 | Second factor required by default | `config.rs::require_second_factor_can_only_be_switched_off`; `second_factor.rs::while_required_a_password_account_must_set_up_its_second_factor_first`; `access.rs::a_session_that_must_set_up_its_second_factor_can_do_nothing_else` |
+| T4 | Short sessions (7 days idle, 30 at most) | `sessions.rs::sessions_end_after_seven_idle_days`, `::use_extends_the_idle_time_but_never_past_thirty_days`, `::sessions_end_after_thirty_days_even_when_used` |
+| T4 | Step-up on exactly the sign-in-sensitive routes | `access.rs::exactly_the_sign_in_sensitive_routes_need_a_fresh_sign_in` (new: the fixed list `STEP_UP`); `access.rs` unit `step_up_is_fresh_for_ten_minutes`; the per-area tests (`export.rs::every_export_needs_the_step_up_and_is_audited_without_values`, `import.rs::every_step_but_discarding_and_the_list_needs_the_step_up`, `admin_users.rs::every_change_needs_the_step_up`, `trash.rs::one_item_or_box_is_deleted_for_good_only_with_a_fresh_sign_in`, …); `frontend/src/lib/step-up.test.ts` |
+| T4 | One serial number at a time, rate-limited | `items.rs::the_sensitive_values_are_limited_to_30_a_minute_per_user`; `frontend/src/lib/items/reveal.test.ts` |
+| T4 | Session list, sign out one or all others | `sessions.rs::users_list_and_end_only_their_own_sessions`, `::ending_all_other_sessions_keeps_this_one_and_other_users`; `pages.spec.ts` step "/security" (new: the page) |
+| T4 | A change of password or second factor ends the sessions | `password_change.rs::a_password_change_ends_all_own_sessions_and_rotates_the_current_one`; `second_factor.rs::enrolment_shows_the_secret_once_and_starts_with_a_confirmed_code`; `admin_users.rs::disabling_ends_the_sessions_and_the_sign_in` |
+| T4 | Audit log shown to the user, kept 400 days | `audit.rs::each_user_sees_their_own_entries_only`, `::an_admin_sees_account_entries_of_everyone_but_no_inventory_actions_of_others`, `::entries_are_deleted_after_400_days`, `::the_list_comes_in_pages_of_fifty` (new); `sign_in.rs::audit_addresses_are_shortened_after_thirty_days`; `frontend/src/lib/security/audit.test.ts` (every action has a name); `pages.spec.ts` step "/security" |
+| T5 | Every domain route is bound to the inventory; foreign IDs answer `404` | `isolation.rs::a_second_user_gets_nothing_of_the_first_on_any_domain_route` (new: every domain route of the API document with the first user's IDs, lists checked for her IDs, her data unchanged); the per-area tests `items.rs`, `ammo.rs`, `mounts.rs`, `events.rs`, `range_sessions.rs::another_inventory_answers_404_on_every_…_route`, `lists.rs::a_second_user_gets_404_for_the_first_users_entries`, `trash.rs::another_inventory_neither_sees_nor_deletes_the_trash`, `import.rs::another_users_or_sessions_upload_and_batch_answer_404`, `export.rs::another_inventory_never_appears_in_an_export` (her IDs in his bodies) |
+| T5 | Deny by default; the public and half-signed-in lists are fixed | `access.rs::the_public_list_is_exactly_this`, `::every_route_outside_the_public_list_answers_401_without_a_session`, `::admin_routes_answer_403_to_everyone_but_admins`, `::the_guard_closes_admin_routes_without_the_extractor`, `::a_session_that_must_change_its_password_can_do_nothing_else`, `::a_password_step_waiting_for_its_code_can_reach_nothing_else` |
+| T6 | The operator can read everything, said plainly | Not automatable: wiki Privacy ("Whoever runs the server") |
+| T7 | Masked serial numbers, dropped after 30 s and when hidden | `frontend/src/lib/items/reveal.test.ts`; `items.spec.ts` step "the serial number: masked, revealed, masked again, never kept" |
+| T7 | Discreet mode | `frontend/src/lib/items/view.test.ts`; `items.spec.ts`, `overview.spec.ts`, `statistics.spec.ts` |
+| T7 | No item in the page title | `fixtures.ts` `checkPage` (new: every page the browser tests check has the title "Kalibri") |
+| T8 | HTTPS except loopback and a private address set on purpose | `config.rs::public_url_rules`, `::plain_http_only_at_an_ip_address_of_a_private_network`; `origin.rs::plain_http_only_on_loopback`; `plain_http.rs`; `e2e` plain-HTTP part |
+| T8 | HSTS; cookies `Secure`, `HttpOnly`, `SameSite=Strict`; CSRF | `static_app.rs::hsts_only_for_https_origins`; `sign_in.rs::sign_in_sets_a_host_only_secure_strict_session_cookie`, `::cross_site_requests_with_the_cookie_are_refused`, `::the_origin_is_compared_parsed_not_as_text`; `csrf.rs` unit tests |
+| T8 | Not reachable from outside by default | `e2e`: "the port is published on 127.0.0.1:8080 only" |
+| T9 | Strict CSP, nothing inline, no other origin | `security.rs::no_other_origin_and_nothing_inline_is_allowed`, `::every_header_is_pinned`; `static_app.rs::security_headers_are_on_api_and_static_responses`; the guard of `fixtures.ts` (CSP violations, other origins) and `first-run.spec.ts` "the guards notice …" |
+| T9 | Links only `http(s)`, opened with `noopener noreferrer` | Server: `lists.rs::bad_values_are_refused_field_by_field`, `ammo.rs::a_product_is_checked_and_changed_with_its_version`; page: `frontend/src/lib/links.test.ts` (new); `repo-check.sh` 13 (new: every `target="_blank"` has the `rel`) |
+| T9 | Import limits; formulas neither evaluated nor exported live | `import.rs::a_file_beyond_a_limit_is_refused_with_its_code`, `::text_that_starts_like_a_formula_stays_text`; `import/read.rs::every_limit_refuses_the_file`, `::a_file_that_unpacks_too_large_is_refused_before_it_is_parsed`; `export.rs::text_that_starts_like_a_formula_is_inert` |
+| T10 | Dependencies audited, licences checked | `./dev audit` (cargo deny with `backend/deny.toml`, npm audit, `scripts/npm-licences.mjs`), a step of `./dev ci` |
+| T10 | Actions by SHA, `permissions: {}`, no `pull_request_target`; images by digest | `repo-check.sh` 6 (now `permissions: {}` exactly) and 12 (new: every image from elsewhere by digest); actionlint in `./dev check` |
+| T10 | No script from a CDN | The third-party guard of `fixtures.ts`; the CSP tests |
+| T11 | Nightly backups with retention; restore tested | `restore-check`: retention, health, restore into an empty database (same contents by hash), `--replace`, a big dump |
+| T11 | Recovery kit | `recovery_kit.rs`; `restore-check`: "the recovery code of the kit opens the data key"; `frontend/src/lib/recovery-kit/kit-file.test.ts` |
+| T11 | Updates that can be taken back; a real dump is checked before an update | `upgrade-check` (the previous release on the updated database); `migrate-check` (new; `restore-check` runs it on its dump) — on the owner's own dump: open, see below |
+| T12 | No personal data, hosts or real inventory in the repository | `repo-check.sh` 1 to 5; `scripts/hooks/pre-push` |
+| T13 | Drafts hold no class A and no password; deleted on save, discard, sign-out | `frontend/src/lib/draft.test.ts`, `draft.svelte.test.ts`; `items.spec.ts` step "a draft survives a reload, the serial number does not" |
+
+Findings of the review (all closed in M4.3 unless marked open):
+
+- Built: the audit log for users and admins and its 400-day deletion (9); the signed-in devices on Übersicht →
+  Sicherheit (4.1); one test that walks every domain route with a second user (T5); the fixed list of step-up routes
+  (T4); the page-title check (T7); the link check of the pages as a function with a test, and `rel` in the repository
+  check (T9); `permissions: {}` and images by digest in the repository check (T10); `./dev migrate-check` (T11).
+- Fixed: the message for a closed data key and several texts pointed to "Mehr → Sicherheit"; the page is reached from
+  the start page (Übersicht → Sicherheit).
+- The concept said more than the app does, corrected here (decision log, for the owner to confirm): no "show all
+  serial numbers" (the export is that way), no route that deletes an inventory or account, no "about this instance"
+  page (the wiki says it), the page title is always "Kalibri".
+- Deleting an unused product (`DELETE /ammo/types/{id}`) or list entry needs no step-up, as decided for the lists
+  (2026-12-28): only what nothing uses can go, so no inventory data is lost.
+- `RUSTSEC-2023-0071` (rsa, Marvin attack) stays ignored until 2027-03-31: `rsa` is in the server only through
+  `openidconnect`, which verifies signatures with the provider's public keys (no private-key operation, which is what
+  leaks timing); private keys exist only in the test provider. `rsa` 0.10.0 fixes it, but `openidconnect` 4.1, the
+  newest stable release (5.0 is an alpha), still needs `rsa` 0.9; the review date stays. `RUSTSEC-2026-0543` (chrono,
+  unmaintained, through `openidconnect` too) likewise. Otherwise the audit is clean: no advisory, no licence outside
+  the list, npm audit without findings (312 packages, licences ok).
+- Open, for the owner's friend and not for an agent: `./dev migrate-check` on a copy of his real dump, on his machine,
+  and a full restore of his backup on a second machine (wiki: Backups, "Try a restore once"; Updates, "Check an update on
+  your own data").
 
 ## 3. Encryption at rest
 
@@ -136,7 +202,7 @@ Decided in M1.1 (new; nothing like it in Gefuel):
 | Single sign-on | OIDC optional (off unless configured); accounts through it only with an invitation; the provider proves identity, the app decides access | Optional for whoever has a provider |
 | Break-glass | With OIDC on, an admin can limit the password form to admins; they keep password + TOTP, everyone else signs in through the provider | The provider may be down |
 | Sessions | Random token in a `__Host-` cookie, stored hashed; ends after 7 days without use and after 30 days in any case; list of sessions with sign-out; all sessions end on password or second-factor change | Shorter than Gefuel on purpose |
-| Step-up | A fresh sign-in (password + second factor, or the provider with `max_age=0`) not older than 10 minutes for: export, import, revealing all serial numbers, recovery kit, sign-in settings, deleting an inventory or account, deleting rows of the trash for good (M1.14), admin actions on users | Limits what a stolen session can do (T4) |
+| Step-up | A fresh sign-in (password + second factor, or the provider with `max_age=0`) not older than 10 minutes for: export, import, recovery kit, new recovery codes, sign-in settings, deleting rows of the trash for good (M1.14), admin actions on users. The routes are a fixed list pinned by a test (M4.3). There is no route that reveals all serial numbers at once (the export with sensitive fields is that way) and none that deletes an inventory or account (an account is disabled; M4.3) | Limits what a stolen session can do (T4) |
 | Throttling | Sign-in pauses per account and per address, rate limits per route group, enumeration-safe answers | As in Gefuel |
 | CSRF | `SameSite=Strict`, an `Origin` check on every changing request, JSON bodies only | As in Gefuel |
 | API tokens | None | Every token is one more secret to lose |
@@ -466,7 +532,7 @@ Decided in M1.2 (new; Gefuel has no inventory):
 - List and detail responses never contain class A. They say only whether a value exists.
 - `GET /api/v1/items/{id}/sensitive` returns the values of one item: `no-store`, rate-limited (30 per minute and
   user), never cached by the service worker, never part of a draft.
-- "Show all serial numbers" and every export are bulk actions: step-up and an audit entry.
+- Every export is a bulk action: step-up and an audit entry. There is no "show all serial numbers" on a page (M4.3): the export with sensitive fields is the one way to all of them at once.
 - The browser keeps revealed values in memory only and drops them after 30 seconds or on leaving the page.
 
 Decided in M1.5 (new; Gefuel has no encrypted fields):
@@ -705,7 +771,7 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 |---|---|
 | Masking | Class A is masked until tapped (section 4.3) |
 | Discreet mode | A switch that hides counts, values and totals and shortens weapon names to their label or model; remembered per device. Built in M1.6: the switch is in the header of every page that shows values (the items pages for now; the top bar takes it when the navigation comes), stored in the browser's storage as a setting of the device (not of the account, so signing out leaves it). It hides prices, the totals, the counts of the groups and the round counts, and names every item by its label or model. Forms are not masked (what is typed stays visible), and a class A value can still be revealed with a tap |
-| Page titles | The browser tab and the task switcher show the section ("Inventar"), never an item |
+| Page titles | The browser tab and the task switcher show "Kalibri" on every page, never a section or an item (checked on every page the browser tests visit, M4.3) |
 | Service worker | Caches the app's own files only (`index.html`, the build's files, icons, manifest; fetched when a version is installed); never a response of `/api`, none marked `no-store` or `private`, and it answers no request to `/api`. There is no offline copy of any data. Without a connection a page that is loaded again keeps the account in memory only, never stored |
 | Drafts | An unsaved form is kept in the browser's storage of that device: the fields as typed, without class A (a serial number or note typed into a new item is held in memory only and must be typed again after a reload). Deleted on save, discard, sign-out, an ended session and another account signing in |
 | Clipboard | The settlement text is copied only on a tap and contains a first name, shots and amounts; no weapon, no serial number |
@@ -761,8 +827,20 @@ Decided in M0.15 (new; Gefuel's backup service ported as the base and encrypted)
 | Disposal of an item and its undo, emptying the trash, deleting an inventory (M1.5: `item_disposed` with the kind and whether it changed a disposal, `item_disposal_undone`; M1.14: `trash_emptied` for one row or the whole trash deleted for good, with the counts of items and boxes and whether it was all) | Ordinary edits (the stock ledger is the history of the stock), the buyer and remark of a disposal |
 | Data key rotated (M1.5: `data_key_rotated`, with counts), `/sensitive` refused for its rate limit (`sensitive_rate_limited`, at most once a minute and user) | Single reveals of one item |
 
-Each user sees their own entries (Mehr → Sicherheit), an admin the account and instance entries of everyone, never
+Each user sees their own entries (Übersicht → Sicherheit), an admin the account and instance entries of everyone, never
 inventory actions of others. Entries are kept 400 days.
+
+Decided in M4.3 (the threat-model review found the list and the deletion missing):
+
+- `GET /api/v1/me/audit`: the user's own entries, newest first, 50 a page (`before` cursor): what they did, the failed
+  sign-ins on their account and what an admin or the host did to it (the target is the account). `GET
+  /api/v1/admin/audit` (admins): every entry except the inventory actions of other users (`item_disposed`,
+  `item_disposal_undone`, `sensitive_rate_limited`, `data_exported`, `data_imported`, `import_uploaded`,
+  `import_undone`, `trash_emptied`), with the acting username. An entry shows when, what and the address as stored
+  (full for 30 days, then its network); never its details or target. Reading the log is not audited. Both lists are on
+  Übersicht → Sicherheit, with the signed-in devices ("Abmelden", "Alle anderen abmelden") of 4.1.
+- Entries older than 400 days are deleted with every new entry (like the shortening of the address) and at each start,
+  so an instance that was idle for a long time is cleaned up too. No new column; nothing new is stored.
 
 Client address (decided in M0.8): an entry made for a request keeps the **full** client address for 30 days,
 then only its network (IPv4 /24, IPv6 /48). *Why: failed sign-ins from outside are exactly what the owner wants

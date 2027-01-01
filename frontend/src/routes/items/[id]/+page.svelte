@@ -22,6 +22,7 @@
 	import SensitiveValue from '#lib/items/SensitiveValue.svelte';
 	import UsageSection from '#lib/items/UsageSection.svelte';
 	import { disposalLabel, hasCalibres, itemName } from '#lib/items/view.ts';
+	import { safeUrl } from '#lib/links.ts';
 	import { formatDate, formatMoney, formatNumber } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
@@ -104,8 +105,6 @@
 		entries?.find((entry) => entry.id === key)?.name ?? '';
 	const money = (rappen: number | null | undefined) =>
 		rappen == null ? '' : discreet.on ? HIDDEN : formatMoney(rappen);
-	const safeUrl = (url: string | null | undefined) =>
-		url && /^https?:\/\//i.test(url) ? url : null;
 
 	async function act(action: () => Promise<Item>, said: string) {
 		busy = true;

@@ -5,7 +5,7 @@
 //! - The list shows facts about the accounts only, never anything of their
 //!   inventories (R-49).
 //! - Every change needs the admin's step-up and is audited.
-//! - An admin changes other accounts only; their own goes through Mehr →
+//! - An admin changes other accounts only; their own goes through Übersicht →
 //!   Sicherheit. Removing one's own admin role is the exception: allowed while
 //!   another enabled admin remains.
 //! - Never: no enabled admin left, or (while the password form is limited to
@@ -350,7 +350,7 @@ impl std::fmt::Debug for OneTimePassword {
 /// password for another user, which they must change at the next sign-in;
 /// ends all their sessions, lifts their sign-in pauses and revokes their open
 /// invitations. Their second factor stays (reset it separately if the phone
-/// is lost). Not one's own (`409 own_account`: use Mehr → Sicherheit), not
+/// is lost). Not one's own (`409 own_account`: use Übersicht → Sicherheit), not
 /// another enabled admin's (`409 target_is_admin`: remove the role first;
 /// `kalibri admin reset-password` on the host stays the way back), and not
 /// for an account that signs in through single sign-on only (`409
@@ -365,7 +365,7 @@ impl std::fmt::Debug for OneTimePassword {
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 403, description = "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: no such user", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 409, description = "`own_account`: change your own password in Mehr → Sicherheit; `target_is_admin`: remove the admin role first; `single_sign_on_only`: the account has no password", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`own_account`: change your own password in Übersicht → Sicherheit; `target_is_admin`: remove the admin role first; `single_sign_on_only`: the account has no password", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 503, description = "`busy`: too many password checks at once; see `Retry-After`", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
@@ -418,7 +418,7 @@ pub async fn reset_password(
 /// (lost phone and no recovery codes left), ends all their sessions and
 /// revokes their open invitations. The user signs in with the password alone
 /// until they set it up again (at once, while the instance requires it).
-/// Audited. An admin's own second factor is switched off in Mehr →
+/// Audited. An admin's own second factor is switched off in Übersicht →
 /// Sicherheit, so a borrowed admin session cannot remove it here (`409
 /// own_account`); another enabled admin's is refused too (`409
 /// target_is_admin`: remove the role first, or use `kalibri admin reset-totp`
@@ -433,7 +433,7 @@ pub async fn reset_password(
         (status = 401, description = "`unauthorized`: not signed in", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 403, description = "`forbidden`: not an instance admin; `step_up_required`: confirm the sign-in first; `password_change_required`; `second_factor_required`", body = ProblemDoc, content_type = "application/problem+json"),
         (status = 404, description = "`not_found`: no such user", body = ProblemDoc, content_type = "application/problem+json"),
-        (status = 409, description = "`own_account`: use Mehr → Sicherheit for your own second factor; `target_is_admin`: remove the admin role first", body = ProblemDoc, content_type = "application/problem+json"),
+        (status = 409, description = "`own_account`: use Übersicht → Sicherheit for your own second factor; `target_is_admin`: remove the admin role first", body = ProblemDoc, content_type = "application/problem+json"),
     )
 )]
 pub async fn reset_totp(

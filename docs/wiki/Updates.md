@@ -34,6 +34,29 @@ database changes in order when it starts. Replace `compose.yaml` as [below](#upd
 | 0.1.0, 0.1.1 or 0.1.2 | At its first start the new version makes `secrets/data_key`: add it to the copies you keep with the dumps. Make the recovery kit (start page → Sicherheit, as an admin), store it away from the server, then remove `secrets/backup_identity` if it is still there ([Backups](Backups.md#the-recovery-kit)). Before 0.1.2, `check` and `restore` refused all but very small dumps: restore with the new backup image; the old dumps are fine |
 | 0.2.0, 0.3.0 | Nothing |
 
+## Check an update on your own data
+
+Every release is checked with invented data. Before a big update (1.0.0, say) you can also check it on a copy of
+**your** data, on your own computer, without touching the server: `./dev migrate-check` of the repository restores one
+of your dumps into a throwaway database, starts the new version on it, which updates the database as it would on the
+server, and checks that no rows went missing, every rule of the database holds and each account still has its
+inventory. It prints no row and no value, opens no encrypted field (it does not have your key file) and removes
+everything at the end. It needs Docker and a clone of the repository at the version to check:
+
+```
+git clone https://github.com/madotha/kalibri.git && cd kalibri
+git checkout v1.0.0            # the version you want to update to
+sudo cp /path/to/compose-folder/backup/daily/kalibri-YYYY-MM-DD.dump.age ~/kalibri-check.dump.age
+sudo chown "$USER" ~/kalibri-check.dump.age
+./dev migrate-check ~/kalibri-check.dump.age < recovery-kit-kalibri-YYYY-MM-DD.txt
+```
+
+The recovery kit (or `kalibri-backup-key.txt`) is read on standard input and kept in memory only. The first run builds
+the images of that version, which takes a while; `./dev migrate-check <dump> ghcr.io/madotha/kalibri:1.0.0
+ghcr.io/madotha/kalibri-backup:1.0.0` uses the released images instead. It ends with `migrate-check: passed`; on
+`FAILED`, do not update, and [report it](https://github.com/madotha/kalibri/issues) with the lines marked `FAIL` (they
+name tables, never values). Delete the copy of the dump afterwards.
+
 ## Update compose.yaml too
 
 `docker compose pull` brings a new app, not a new `compose.yaml`. That file is part of the release as well: new

@@ -66,6 +66,41 @@ const PENDING: &[(&str, &str)] = &[
     ("POST", "/api/v1/auth/logout"),
 ];
 
+/// The routes that need a fresh sign-in (`StepUp`, CLAUDE.md "Sign-in-sensitive routes";
+/// `concept/security-and-privacy.md` 4.1): export, import, revealing secrets (the recovery
+/// kit, new recovery codes), sign-in settings, deleting for good, admin actions on users.
+/// Adding or dropping one is a visible, reviewed change to this list.
+const STEP_UP: &[(&str, &str)] = &[
+    ("PUT", "/api/v1/admin/instance/password-login"),
+    ("PUT", "/api/v1/admin/instance/second-factor"),
+    ("POST", "/api/v1/admin/invitations"),
+    ("POST", "/api/v1/admin/recovery-kit"),
+    ("PUT", "/api/v1/admin/users/{id}/admin"),
+    ("PUT", "/api/v1/admin/users/{id}/disabled"),
+    ("POST", "/api/v1/admin/users/{id}/password-reset"),
+    ("DELETE", "/api/v1/admin/users/{id}/totp"),
+    ("POST", "/api/v1/export/all"),
+    ("POST", "/api/v1/export/ammo-boxes"),
+    ("POST", "/api/v1/export/items"),
+    ("POST", "/api/v1/export/movements"),
+    ("POST", "/api/v1/export/range-sessions"),
+    ("POST", "/api/v1/import/batches/{id}/undo"),
+    ("POST", "/api/v1/import/uploads"),
+    ("POST", "/api/v1/import/uploads/{id}/commit"),
+    ("POST", "/api/v1/import/uploads/{id}/preview"),
+    ("POST", "/api/v1/me/oidc/link"),
+    ("DELETE", "/api/v1/me/oidc/{id}"),
+    ("POST", "/api/v1/me/totp/confirm"),
+    ("POST", "/api/v1/me/totp/disable"),
+    ("POST", "/api/v1/me/totp/recovery-codes"),
+    ("POST", "/api/v1/me/totp/setup"),
+    ("DELETE", "/api/v1/trash"),
+    ("DELETE", "/api/v1/trash/boxes/{id}"),
+    ("DELETE", "/api/v1/trash/events/{id}"),
+    ("DELETE", "/api/v1/trash/items/{id}"),
+    ("DELETE", "/api/v1/trash/sessions/{id}"),
+];
+
 /// Every (method, route template) in the generated document. Sign-out comes
 /// last, so walking the list with one session does not end it half way.
 fn operations() -> Vec<(String, String)> {
@@ -362,4 +397,35 @@ async fn the_guard_closes_admin_routes_without_the_extractor(pool: PgPool) {
         .send(&probe)
         .await
         .assert(StatusCode::OK);
+}
+
+/// Exactly the routes of [`STEP_UP`] refuse a sign-in older than 10 minutes with
+/// `403 step_up_required`, before they look at anything else; every other route does not ask.
+#[sqlx::test(migrator = "kalibri::db::MIGRATOR")]
+async fn exactly_the_sign_in_sensitive_routes_need_a_fresh_sign_in(pool: PgPool) {
+    create_user(&pool, "admin", PASSWORD).await;
+    make_admin(&pool, "admin").await;
+    let app = auth_app(pool.clone());
+    let token = login(&app, "admin", PASSWORD).await;
+    sqlx::query("UPDATE sessions SET authenticated_at = now() - interval '11 minutes'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut asking = BTreeSet::new();
+    for (method, path) in operations() {
+        if listed(PUBLIC, &method, &path) {
+            continue;
+        }
+        let reply = hit(&app, &method, &path, Some(&token)).await;
+        assert_ne!(reply.status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        if reply.code() == "step_up_required" {
+            assert_eq!(reply.status, StatusCode::FORBIDDEN, "{method} {path}");
+            asking.insert((method, path));
+        }
+    }
+    assert_eq!(
+        asking,
+        set(STEP_UP),
+        "routes that asked for a fresh sign-in"
+    );
 }

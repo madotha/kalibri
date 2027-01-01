@@ -209,6 +209,9 @@ impl Action {
 /// How long the full client address is kept (keep in step with the SQL below).
 pub const FULL_IP_DAYS: i64 = 30;
 
+/// How long an entry is kept at all (keep in step with the SQL below).
+pub const RETENTION_DAYS: i64 = 400;
+
 /// One entry. `details` must be a JSON object without secrets (no passwords,
 /// tokens or typed usernames). `target`: what was acted on, as (`kind`, ID).
 pub async fn record(
@@ -231,7 +234,8 @@ pub async fn record(
     )
     .execute(&mut *conn)
     .await?;
-    shorten_old_addresses(&mut *conn).await
+    shorten_old_addresses(&mut *conn).await?;
+    delete_expired(&mut *conn).await
 }
 
 /// Shortens the addresses of entries older than [`FULL_IP_DAYS`] to their network.
@@ -247,4 +251,94 @@ pub async fn shorten_old_addresses(executor: impl PgExecutor<'_>) -> Result<(), 
     .execute(executor)
     .await?;
     Ok(())
+}
+
+/// Deletes the entries older than [`RETENTION_DAYS`]. Runs with every new entry, like
+/// [`shorten_old_addresses`] (the index on `at` finds the few that crossed the line), and
+/// at each start, so an instance that was idle for a long time is cleaned up too.
+pub async fn delete_expired(executor: impl PgExecutor<'_>) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM audit_log WHERE at < now() - interval '400 days'")
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// Actions about the data of an inventory. An admin's list of the instance leaves out
+/// those of other users (`concept/security-and-privacy.md` 9); each user sees their own.
+pub const INVENTORY_ACTIONS: &[Action] = &[
+    Action::ItemDisposed,
+    Action::ItemDisposalUndone,
+    Action::SensitiveRateLimited,
+    Action::DataExported,
+    Action::DataImported,
+    Action::ImportUploaded,
+    Action::ImportUndone,
+    Action::TrashEmptied,
+];
+
+/// Entries per page of the lists.
+pub const PAGE: i64 = 50;
+
+/// One entry of a list: never its details (they are for an investigation on the host,
+/// and the lists stay simple), never a target's ID.
+#[derive(Debug)]
+pub struct Listed {
+    pub id: Uuid,
+    pub at: time::OffsetDateTime,
+    pub action: String,
+    pub ip: Option<ipnet::IpNet>,
+    /// The acting account's username (admin list only).
+    pub username: Option<String>,
+}
+
+/// The entries of one user, newest first, [`PAGE`] of them (one more tells whether there are
+/// more): what they did, what failed on their account (a failed sign-in names the account),
+/// and what an admin or the host did to it (the target is the account).
+pub async fn list_of_user(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+    before: Option<Uuid>,
+) -> Result<Vec<Listed>, sqlx::Error> {
+    let target = format!("user:{user_id}");
+    sqlx::query_as!(
+        Listed,
+        r#"SELECT id, at, action, ip AS "ip: ipnet::IpNet", NULL::text AS username
+         FROM audit_log
+         WHERE (user_id = $1 OR target = $2) AND ($3::uuid IS NULL OR id < $3)
+         ORDER BY id DESC
+         LIMIT $4"#,
+        user_id,
+        target,
+        before,
+        PAGE + 1,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+/// The entries of the instance for an admin, newest first: every account and instance action of
+/// everyone, inventory actions only of the admin's own.
+pub async fn list_of_instance(
+    executor: impl PgExecutor<'_>,
+    admin_id: Uuid,
+    before: Option<Uuid>,
+) -> Result<Vec<Listed>, sqlx::Error> {
+    let inventory: Vec<String> = INVENTORY_ACTIONS
+        .iter()
+        .map(|action| action.as_str().to_owned())
+        .collect();
+    sqlx::query_as!(
+        Listed,
+        r#"SELECT a.id, a.at, a.action, a.ip AS "ip: ipnet::IpNet", u.username AS "username?"
+         FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+         WHERE (a.action <> ALL($1) OR a.user_id = $2) AND ($3::uuid IS NULL OR a.id < $3)
+         ORDER BY a.id DESC
+         LIMIT $4"#,
+        &inventory,
+        admin_id,
+        before,
+        PAGE + 1,
+    )
+    .fetch_all(executor)
+    .await
 }

@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/api/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /admin/audit`: the instance's entries for admins, newest first, 50 a page: every
+         *     account and instance action of everyone; inventory actions (exports, imports, disposals,
+         *     the trash) only of the admin's own.
+         */
+        get: operations["instance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/instance": {
         parameters: {
             query?: never;
@@ -262,7 +283,7 @@ export interface paths {
          *     password for another user, which they must change at the next sign-in;
          *     ends all their sessions, lifts their sign-in pauses and revokes their open
          *     invitations. Their second factor stays (reset it separately if the phone
-         *     is lost). Not one's own (`409 own_account`: use Mehr → Sicherheit), not
+         *     is lost). Not one's own (`409 own_account`: use Übersicht → Sicherheit), not
          *     another enabled admin's (`409 target_is_admin`: remove the role first;
          *     `kalibri admin reset-password` on the host stays the way back), and not
          *     for an account that signs in through single sign-on only (`409
@@ -290,7 +311,7 @@ export interface paths {
          *     (lost phone and no recovery codes left), ends all their sessions and
          *     revokes their open invitations. The user signs in with the password alone
          *     until they set it up again (at once, while the instance requires it).
-         *     Audited. An admin's own second factor is switched off in Mehr →
+         *     Audited. An admin's own second factor is switched off in Übersicht →
          *     Sicherheit, so a borrowed admin session cannot remove it here (`409
          *     own_account`); another enabled admin's is refused too (`409
          *     target_is_admin`: remove the role first, or use `kalibri admin reset-totp`
@@ -1691,6 +1712,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /me/audit`: the user's own entries, newest first, 50 a page: what they did, the
+         *     failed sign-ins on their account, and what an admin or the host did to it.
+         */
+        get: operations["own"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/oidc": {
         parameters: {
             query?: never;
@@ -2488,6 +2529,28 @@ export interface components {
              * @description Required for an update (the version that was read); not for a new product.
              */
             version?: number | null;
+        };
+        /** @description One entry of the audit log. */
+        AuditEntry: {
+            /** @description The stable action string, e.g. `login_succeeded`. */
+            action: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description The client address: in full for 30 days, then its network (`203.0.113.0/24`). */
+            ip?: string | null;
+            /** @description Who acted (the admin list only; `null` in the own list and for nobody signed in). */
+            username?: string | null;
+        };
+        AuditPage: {
+            /** @description Newest first, at most 50. */
+            entries: components["schemas"]["AuditEntry"][];
+            /**
+             * Format: uuid
+             * @description Pass as `before` for the next page; `null` on the last page.
+             */
+            next_cursor?: string | null;
         };
         /** @description Where to send the browser: the provider's sign-in page. */
         AuthorizationRedirect: {
@@ -5863,6 +5926,56 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    instance: {
+        parameters: {
+            query?: {
+                /** @description Cursor: the `next_cursor` of the previous page. */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: not an instance admin; `password_change_required`; `second_factor_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `query`: `invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     instance_settings: {
         parameters: {
             query?: never;
@@ -6617,7 +6730,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `own_account`: change your own password in Mehr → Sicherheit; `target_is_admin`: remove the admin role first; `single_sign_on_only`: the account has no password */
+            /** @description `own_account`: change your own password in Übersicht → Sicherheit; `target_is_admin`: remove the admin role first; `single_sign_on_only`: the account has no password */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6683,7 +6796,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `own_account`: use Mehr → Sicherheit for your own second factor; `target_is_admin`: remove the admin role first */
+            /** @description `own_account`: use Übersicht → Sicherheit for your own second factor; `target_is_admin`: remove the admin role first */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10869,6 +10982,56 @@ export interface operations {
             };
             /** @description `password_change_required` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    own: {
+        parameters: {
+            query?: {
+                /** @description Cursor: the `next_cursor` of the previous page. */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `password_change_required`; `second_factor_required` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `query`: `invalid` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

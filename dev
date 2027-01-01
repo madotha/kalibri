@@ -107,6 +107,17 @@ Checks
                   refused, --replace keeps the state before (encrypted). Builds the
                   images first unless given;
                   removes everything at the end, also on Ctrl-C
+  migrate-check <dump> [app image] [backup image] < key
+                  Does this version update my data? For the owner of an instance, on
+                  their own machine, before an update: one of their encrypted dumps
+                  (copied out of backup/daily/, readable by you), the backup private key
+                  or the recovery kit on standard input. Restores it into a throwaway
+                  database (as upgrade-check: no network, no port, a volume that goes with it),
+                  starts this checkout's image on it (built first unless given), which
+                  applies its migrations, and checks that no rows went missing, every
+                  constraint holds, each account has its inventory and the app answers.
+                  Prints no row and no value; the data key stays closed. Removes
+                  everything at the end. restore-check runs it on its own dump
   upgrade-check [version] [image]
                   Is the update from the previous release safe? Starts the image of that
                   release (default: the newest vX.Y.Z tag in this history that is not the
@@ -1021,6 +1032,89 @@ upgrade_check_baseline() { # <new image>
   return "$failed"
 }
 
+# --- Migration check on a real dump (migrate-check) ---------------------------------
+# For the owner of an instance, before an update, on their own machine: their dump, restored
+# into the throwaway database of upgrade-check (no network, no port, in a container's volume
+# that goes with it), then this checkout's image (or the one given) started on it, which
+# applies its migrations. Only facts about the schema are printed: the number of tables and
+# migrations, tables whose number of rows changed, constraints, the smoke checks. Never a row,
+# a value, a count of rows of a table that did not change, or the key. The dump reaches the
+# backup container through a pipe and stays encrypted there (in memory); the private key
+# lives in this script's memory and reaches the container through a pipe. The app gets keys
+# made for the run: the data key of the dump stays closed, so no class A value is ever opened.
+
+# ./dev migrate-check <dump> [app image] [backup image] < key: see the help.
+migrate_check() {
+  local dump="${1:-}" app_image="${2:-}" backup_image="${3:-}" identity failed=0 started=$SECONDS
+  if [[ -z "$dump" || ! -f "$dump" || ! -r "$dump" ]]; then
+    echo "migrate-check: give a readable dump file, e.g. ./dev migrate-check ~/kalibri-check.dump.age < recovery-kit.txt" >&2
+    return 2
+  fi
+  if [[ -t 0 ]]; then
+    echo "migrate-check: give the backup private key (or the recovery kit) on standard input: ... < recovery-kit.txt" >&2
+    return 2
+  fi
+  identity="$(cat)"
+  if [[ "$identity" != *AGE-SECRET-KEY-1* && "$identity" != *AGE-SECRET-KEY-PQ-1* ]]; then
+    echo "migrate-check: standard input holds no age private key (a line AGE-SECRET-KEY-...)" >&2
+    return 2
+  fi
+  if [[ "$(head -c 21 "$dump")" != age-encryption.org/v1 ]]; then
+    echo "migrate-check: $dump is not an age-encrypted dump of the backup" >&2
+    return 2
+  fi
+  if [[ -z "$app_image" ]]; then
+    image_build || return 1
+    app_image="$DEV_IMAGE"
+  fi
+  backup_image="${backup_image:-$DEV_BACKUP_IMAGE}"
+  migrate_check_run "$dump" "$app_image" "$backup_image" "$identity" || failed=1
+  identity=
+  throwaway_remove
+  [[ $failed -eq 0 ]] || { echo "migrate-check: FAILED ($((SECONDS - started)) s)" >&2; return 1; }
+  echo "migrate-check: passed ($((SECONDS - started)) s)"
+}
+
+migrate_check_run() { # <dump> <app image> <backup image> <identity>
+  local failed=0 url=http://localhost:8080 size out rows_before rows_after done_before done_after
+  echo "==> migrate-check: the dump restored into a throwaway database ($3)"
+  throwaway_start migrate-check || return 1
+  export DB_PASSWORD="$POSTGRES_PASSWORD"
+  # Room for the encrypted dump in memory, and a little more.
+  size="$(wc -c <"$1" | tr -d ' ')"
+  docker run -d --name "$THROWAWAY-backup" --network "container:$THROWAWAY-db" --log-driver none \
+    --user 70:70 --read-only --cap-drop ALL --security-opt no-new-privileges:true --ulimit core=0 \
+    --memory 512m --pids-limit 64 --tmpfs /tmp:size=8m,mode=1777 \
+    --tmpfs /var/lib/postgresql:size=1m,uid=70,gid=70,mode=0700 \
+    --tmpfs "/backup:size=$(( size / 1048576 + 16 ))m,uid=70,gid=70,mode=0700" \
+    -e PGHOST=127.0.0.1 -e PGUSER=kalibri -e PGDATABASE=kalibri -e DB_PASSWORD \
+    --entrypoint sleep "$3" infinity >/dev/null || return 1
+  docker exec -i "$THROWAWAY-backup" sh -c 'cat > /backup/migrate-check.dump.age' <"$1" || return 1
+  if out="$(printf '%s\n' "$4" | docker exec -i "$THROWAWAY-backup" kalibri-backup restore migrate-check.dump.age 2>&1)"; then
+    echo "  ok   $(tail -n 1 <<<"$out" | sed 's/^backup: //; s/\. Start.*//')"
+  else
+    echo "  FAIL the restore failed:" >&2
+    hide_values <<<"$out" >&2
+    return 1
+  fi
+  docker rm -f "$THROWAWAY-backup" >/dev/null 2>&1 || true
+  { rows_before="$(row_counts)" && done_before="$(applied_migrations)"; } || return 1
+  echo "  ok   $(count_lines "$rows_before") tables, $(count_lines "$done_before") migrations applied (newest $(tail -n 1 <<<"$done_before"))"
+
+  echo "==> migrate-check: this version on it ($2)"
+  if ! throwaway_app "$2"; then
+    printf '%s\n' "  FAIL the app does not start on this data:" "$APP_ERROR" >&2
+    return 1
+  fi
+  { rows_after="$(row_counts)" && done_after="$(applied_migrations)"; } || return 1
+  echo "  ok   healthy; $(( $(count_lines "$done_after") - $(count_lines "$done_before") )) migrations applied now"
+  compare_counts "$rows_before" "$rows_after" "$done_before" || failed=1
+  check_constraints || failed=1
+  check_inventories || failed=1
+  throwaway_check smoke.sh "$url" || failed=1
+  return "$failed"
+}
+
 # --- Restore check (restore-check) --------------------------------------------------
 # The throwaway instance of upgrade-check (one network namespace, no network, no port),
 # plus the backup container, hardened as in compose.yaml, with its backup folder in
@@ -1048,8 +1142,17 @@ restore_check() {
     app_image="$DEV_IMAGE"
   fi
   backup_image="${backup_image:-$DEV_BACKUP_IMAGE}"
+  MIGRATE_CHECK_DUMP="$(mktemp)"
+  MIGRATE_CHECK_IDENTITY=
   restore_check_run "$app_image" "$backup_image" || failed=1
   throwaway_remove
+  # The tool for a real dump (./dev migrate-check) on the dump of this run.
+  if [[ $failed -eq 0 ]]; then
+    migrate_check_run "$MIGRATE_CHECK_DUMP" "$app_image" "$backup_image" "$MIGRATE_CHECK_IDENTITY" || failed=1
+    throwaway_remove
+  fi
+  rm -f "$MIGRATE_CHECK_DUMP"
+  MIGRATE_CHECK_IDENTITY=
   [[ $failed -eq 0 ]] || { echo "restore-check: FAILED ($((SECONDS - started)) s)" >&2; return 1; }
   echo "restore-check: passed ($((SECONDS - started)) s)"
 }
@@ -1267,6 +1370,9 @@ restore_check_run() { # <app image> <backup image>
   else
     bad "could not make the big dump"
   fi
+  # For the run of migrate-check that follows: the first dump (encrypted, made-up data) and its key.
+  in_backup -- cat "$dump" >"$MIGRATE_CHECK_DUMP" || bad "could not copy the dump for migrate-check"
+  MIGRATE_CHECK_IDENTITY="$identity"
   return "$failed"
 }
 
@@ -1586,7 +1692,7 @@ lock_paths
 # Heavy commands run in a child process while this one holds the lock, so a command's
 # own traps cannot remove the lock's release.
 case "$cmd" in
-  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|image|e2e|pictures|upgrade-check|restore-check|ci)
+  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|image|e2e|pictures|upgrade-check|restore-check|migrate-check|ci)
     if [[ -z "${KALIBRI_NO_LOCK:-}" && -z "${KALIBRI_HEAVY_LOCK_HELD:-}" ]]; then
       if [[ "$cmd" == fmt ]] && fmt_ready; then
         # A lock of this checkout only: two fmt runs must not rewrite the same files.
@@ -1658,6 +1764,7 @@ case "$cmd" in
   pictures) pictures_all ;;
   upgrade-check) upgrade_check "$@" ;;
   restore-check) restore_check "$@" ;;
+  migrate-check) migrate_check "$@" ;;
   help|-h|--help) usage ;;
   *)      echo "Unknown command: $cmd" >&2; echo >&2; usage >&2; exit 1 ;;
 esac

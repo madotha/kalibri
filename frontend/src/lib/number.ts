@@ -147,6 +147,19 @@ export function formatMonthShort(
 	}).format(new Date(Date.UTC(2000, month - 1, 1)));
 }
 
+/**
+ * An RFC 3339 timestamp from the server as a local day and time to the minute: "26.12.2026, 14:05" in German,
+ * "26 Dec 2026, 14:05" in English.
+ */
+export function formatDateTime(timestamp: string, language: string = getLocale()): string {
+	const at = new Date(timestamp);
+	if (Number.isNaN(at.getTime())) throw new RangeError(`not a timestamp: ${timestamp}`);
+	return new Intl.DateTimeFormat(DATES[language] ?? DATES.de, {
+		dateStyle: 'medium',
+		timeStyle: 'short'
+	}).format(at);
+}
+
 /** The local calendar day (`YYYY-MM-DD`) of an RFC 3339 timestamp from the server, for `formatDate`. */
 export function dayOf(timestamp: string): string {
 	const at = new Date(timestamp);

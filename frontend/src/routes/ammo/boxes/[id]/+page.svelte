@@ -12,6 +12,7 @@
 	import MovementForm from '#lib/ammo/MovementForm.svelte';
 	import { calibreName, productName, reasonLabel, remainingOf } from '#lib/ammo/view.ts';
 	import { discreet, HIDDEN } from '#lib/discreet.svelte.ts';
+	import { safeUrl } from '#lib/links.ts';
 	import { formatCount, formatDate, formatMoney, formatPerRound } from '#lib/number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
@@ -59,7 +60,7 @@
 	onPullRefresh(() => load());
 
 	const box = $derived(detail?.box ?? null);
-	const safeUrl = $derived(box?.url && /^https?:\/\//i.test(box.url) ? box.url : null);
+	const link = $derived(safeUrl(box?.url));
 	const money = (rappen: number) => (discreet.on ? HIDDEN : formatMoney(rappen));
 	const signed = (rounds: number) =>
 		rounds > 0 ? `+${formatCount(rounds)}` : `−${formatCount(-rounds)}`;
@@ -131,11 +132,11 @@
 				{@render row(m.items_f_vendor(), lists.vendors.find((v) => v.id === box.vendor_id)?.name)}
 				{@render row(m.ammo_f_lot(), box.lot_no)}
 				{@render row(m.items_f_article_no(), box.article_no)}
-				{#if safeUrl}
+				{#if link}
 					<dt>{m.items_f_url()}</dt>
 					<dd>
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another site, http(s) only -->
-						<a href={safeUrl} target="_blank" rel="noopener noreferrer">{safeUrl}</a>
+						<a href={link} target="_blank" rel="noopener noreferrer">{link}</a>
 					</dd>
 				{/if}
 				{@render row(m.items_disposal_remark(), box.note)}

@@ -227,10 +227,12 @@ async function expectAccessible(page: Page): Promise<void> {
 }
 
 /**
- * The checks every visited page goes through: axe, 44 px targets, 16 px fields, nothing wider than the window. They
+ * The checks every visited page goes through: the page title, axe, 44 px targets, 16 px fields, nothing wider than the window. They
  * are soft, so one run names every problem of every page. The page must be fully there: wait for its content first.
  */
 export async function checkPage(page: Page): Promise<void> {
+	// T7 (shoulder-surfing): the tab and the task switcher name the app, never an item or a value.
+	expect.soft(await page.title(), `${page.url()}: page title`).toBe('Kalibri');
 	await expectAccessible(page);
 	await expectTapTargets(page);
 	await expectInputText(page);

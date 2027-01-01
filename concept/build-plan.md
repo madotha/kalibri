@@ -110,6 +110,17 @@ M4.1 and M4.2 can be released on their own (0.4.x) once done.
 | M4.4 | Wiki and demo | Complete wiki (install shapes, VPN, backup, restore, update, privacy), screenshots from the demo seed, `README.md` | `wiki.sh check` | | R-47, R-48 |
 | M4.5 | 1.0.0 | Changelog, upgrade path from every 0.x release checked, tag | `./dev ci --full` green for the tagged commit | `v1.0.0` | |
 
+M4.3, state after the review (2027-01-01): every defence of T1 to T13 names its test in
+[security-and-privacy.md](security-and-privacy.md) 2.1; the findings are built or corrected there, the corrections
+wait for the owner's confirmation in the decision log. Two points stay **open** and are not an agent's to do, because
+only the friend handles his real data:
+
+- `./dev migrate-check <his dump> < his recovery kit`, run by him (or with him) on his machine, with the version to be
+  released; it prints no data. How: wiki, Updates, "Check an update on your own data".
+- A full restore of his backup on a second machine, as the wiki's Backups, "Try a restore once" describes.
+
+M4.5 waits for both.
+
 ## Coverage
 
 Every requirement and the steps that deliver it.

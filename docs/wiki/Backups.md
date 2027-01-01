@@ -304,7 +304,8 @@ after losing the server.
    inventory).
 
 Both instances use the same network ranges; run the trial on another machine, or stop the real one meanwhile.
-`./dev restore-check` of the repository does the same with invented data on every release.
+`./dev restore-check` of the repository does the same with invented data on every release. To check that a new
+version updates one of your dumps, without a second install, see [Updates](Updates.md#check-an-update-on-your-own-data).
 
 ## The export in the app is not a backup
 

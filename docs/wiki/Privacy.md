@@ -47,7 +47,8 @@ they need to be: a first name is enough for an event.
 - The app keeps its own files on the phone, never data from the server. A form you have not saved is kept as a draft
   on the device, without serial numbers, private notes or passwords, and removed when you save, discard or sign out.
   The import also remembers there which column you mapped to which field.
-- A sign-in ends after 7 days without use and after 30 days at the latest.
+- A sign-in ends after 7 days without use and after 30 days at the latest. Start page → Sicherheit lists the devices
+  you are signed in on; sign out a lost phone there, or all others at once.
 
 ## Files you make
 
@@ -59,7 +60,9 @@ recovery kit, or delete it. An uploaded import file is kept in memory only, for 
 
 The app keeps a record of sign-ins, failed sign-ins and sensitive actions (exports, imports, the recovery kit, account
 changes) in its database, without field values, passwords or keys. The client address in it is kept in full for 30
-days, then only its network. The container logs (`docker compose logs`) stay on your server and can hold the client
+days, then only its network; an entry is deleted after 400 days. You see your own entries on start page → Sicherheit,
+"Protokoll": a sign-in you do not know is a reason to change your password and sign out the other devices. An admin
+also sees the sign-ins and account changes of every account there, but never what others do with their inventory. The container logs (`docker compose logs`) stay on your server and can hold the client
 address of a failed sign-in.
 
 ## Deleting

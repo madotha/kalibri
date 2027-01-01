@@ -10,6 +10,69 @@
     "version": "1"
   },
   "paths": {
+    "/api/v1/admin/audit": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "`GET /admin/audit`: the instance's entries for admins, newest first, 50 a page: every\naccount and instance action of everyone; inventory actions (exports, imports, disposals,\nthe trash) only of the admin's own.",
+        "operationId": "instance",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor: the `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not an instance admin; `password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`query`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/instance": {
       "get": {
         "tags": [
@@ -832,7 +895,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "`POST /admin/users/{id}/password-reset`: sets a new, generated one-time\npassword for another user, which they must change at the next sign-in;\nends all their sessions, lifts their sign-in pauses and revokes their open\ninvitations. Their second factor stays (reset it separately if the phone\nis lost). Not one's own (`409 own_account`: use Mehr → Sicherheit), not\nanother enabled admin's (`409 target_is_admin`: remove the role first;\n`kalibri admin reset-password` on the host stays the way back), and not\nfor an account that signs in through single sign-on only (`409\nsingle_sign_on_only`). Needs the step-up; audited (never the password).",
+        "summary": "`POST /admin/users/{id}/password-reset`: sets a new, generated one-time\npassword for another user, which they must change at the next sign-in;\nends all their sessions, lifts their sign-in pauses and revokes their open\ninvitations. Their second factor stays (reset it separately if the phone\nis lost). Not one's own (`409 own_account`: use Übersicht → Sicherheit), not\nanother enabled admin's (`409 target_is_admin`: remove the role first;\n`kalibri admin reset-password` on the host stays the way back), and not\nfor an account that signs in through single sign-on only (`409\nsingle_sign_on_only`). Needs the step-up; audited (never the password).",
         "operationId": "reset_password",
         "parameters": [
           {
@@ -888,7 +951,7 @@
             }
           },
           "409": {
-            "description": "`own_account`: change your own password in Mehr → Sicherheit; `target_is_admin`: remove the admin role first; `single_sign_on_only`: the account has no password",
+            "description": "`own_account`: change your own password in Übersicht → Sicherheit; `target_is_admin`: remove the admin role first; `single_sign_on_only`: the account has no password",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -915,7 +978,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "`DELETE /admin/users/{id}/totp`: removes another user's second factor\n(lost phone and no recovery codes left), ends all their sessions and\nrevokes their open invitations. The user signs in with the password alone\nuntil they set it up again (at once, while the instance requires it).\nAudited. An admin's own second factor is switched off in Mehr →\nSicherheit, so a borrowed admin session cannot remove it here (`409\nown_account`); another enabled admin's is refused too (`409\ntarget_is_admin`: remove the role first, or use `kalibri admin reset-totp`\non the host). Needs the step-up.",
+        "summary": "`DELETE /admin/users/{id}/totp`: removes another user's second factor\n(lost phone and no recovery codes left), ends all their sessions and\nrevokes their open invitations. The user signs in with the password alone\nuntil they set it up again (at once, while the instance requires it).\nAudited. An admin's own second factor is switched off in Übersicht →\nSicherheit, so a borrowed admin session cannot remove it here (`409\nown_account`); another enabled admin's is refused too (`409\ntarget_is_admin`: remove the role first, or use `kalibri admin reset-totp`\non the host). Needs the step-up.",
         "operationId": "reset_totp",
         "parameters": [
           {
@@ -964,7 +1027,7 @@
             }
           },
           "409": {
-            "description": "`own_account`: use Mehr → Sicherheit for your own second factor; `target_is_admin`: remove the admin role first",
+            "description": "`own_account`: use Übersicht → Sicherheit for your own second factor; `target_is_admin`: remove the admin role first",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6272,6 +6335,69 @@
         }
       }
     },
+    "/api/v1/me/audit": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "`GET /me/audit`: the user's own entries, newest first, 50 a page: what they did, the\nfailed sign-ins on their account, and what an admin or the host did to it.",
+        "operationId": "own",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor: the `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required`; `second_factor_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`query`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/oidc": {
       "get": {
         "tags": [
@@ -8547,6 +8673,66 @@
           }
         },
         "additionalProperties": false
+      },
+      "AuditEntry": {
+        "type": "object",
+        "description": "One entry of the audit log.",
+        "required": [
+          "id",
+          "at",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "The stable action string, e.g. `login_succeeded`."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The client address: in full for 30 days, then its network (`203.0.113.0/24`)."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who acted (the admin list only; `null` in the own list and for nobody signed in)."
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "description": "Newest first, at most 50."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Pass as `before` for the next page; `null` on the last page."
+          }
+        }
       },
       "AuthorizationRedirect": {
         "type": "object",
@@ -16673,7 +16859,7 @@
     },
     {
       "name": "me",
-      "description": "The signed-in user's account, password, second factor, single sign-on, step-up and sessions"
+      "description": "The signed-in user's account, password, second factor, single sign-on, step-up, sessions and audit log"
     },
     {
       "name": "inventory",
@@ -16717,7 +16903,7 @@
     },
     {
       "name": "admin",
-      "description": "Instance administration (instance admins only): settings, users, invitations, the recovery kit"
+      "description": "Instance administration (instance admins only): settings, users, invitations, the recovery kit, the audit log"
     }
   ]
 }

@@ -8,6 +8,7 @@ import {
 	fitsDecimals,
 	formatAmount,
 	formatDate,
+	formatDateTime,
 	formatMillis,
 	formatMonth,
 	formatMonthShort,
@@ -131,6 +132,15 @@ describe('formatDate', () => {
 		expect(formatDate('2028-02-29', 'de')).toBe('29.02.2028');
 		// The default is the language of the texts, German where nothing is chosen.
 		expect(formatDate('2027-01-01')).toMatch(/^(01\.01\.2027|1 Jan 2027)$/);
+	});
+});
+
+describe('formatDateTime', () => {
+	it('shows the local day and time to the minute', () => {
+		const at = new Date(2026, 11, 26, 14, 5, 30);
+		expect(formatDateTime(at.toISOString(), 'de')).toBe('26.12.2026, 14:05');
+		expect(formatDateTime(at.toISOString(), 'en')).toBe('26 Dec 2026, 14:05');
+		expect(() => formatDateTime('yesterday')).toThrow(RangeError);
 	});
 });
 

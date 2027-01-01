@@ -134,6 +134,9 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error + Sen
     let bind_addr = config.bind_addr;
     db::migrate(&pool).await?;
     tracing::info!("database ready, migrations applied");
+    // The audit log's retention also for an instance that wrote no entry for a long time.
+    db::audit::shorten_old_addresses(&pool).await?;
+    db::audit::delete_expired(&pool).await?;
     let state = AppState::new(config, pool);
     crate::import::store::start_sweeper(&state.imports);
     let outcome = first_run::ensure_admin(

@@ -880,7 +880,7 @@ pub async fn status(
 #[derive(Debug, Clone, Copy, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OidcReturn {
-    /// Mehr → Sicherheit.
+    /// Übersicht → Sicherheit.
     #[default]
     Security,
     /// The first-run wizard.

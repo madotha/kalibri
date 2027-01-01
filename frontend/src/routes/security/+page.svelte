@@ -17,6 +17,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { onPullRefresh } from '#lib/pwa/refresh.ts';
 	import RecoveryKit from '#lib/recovery-kit/RecoveryKit.svelte';
+	import AuditLog from '#lib/security/AuditLog.svelte';
+	import SignedInDevices from '#lib/security/SignedInDevices.svelte';
 	import { withStepUp } from '#lib/step-up.svelte.ts';
 	import RecoveryCodeList from '#lib/totp/RecoveryCodeList.svelte';
 	import TotpEnrol from '#lib/totp/TotpEnrol.svelte';
@@ -25,8 +27,9 @@
 	let { data } = $props();
 
 	/**
-	 * Mehr → Sicherheit: the second factor (set up, new recovery codes, switch off), single sign-on (connect,
-	 * disconnect) when the server has a provider, and, for admins, the instance settings "second factor required" and
+	 * Übersicht → Sicherheit: the second factor (set up, new recovery codes, switch off), single sign-on (connect,
+	 * disconnect) when the server has a provider, the signed-in devices (sign out one or all others), the own audit log,
+	 * and, for admins, the log of the instance, the instance settings "second factor required" and
 	 * who may use the password form, and the recovery kit of the instance (made again after a step-up). Every change asks for a step-up when the last full sign-in is older than 10
 	 * minutes. Recovery codes are shown once and kept in memory only. The provider sends the browser back here with
 	 * `?oidc=linked|step_up` or `?oidc_error=<code>`.
@@ -314,6 +317,27 @@
 		<section aria-labelledby="kit-title">
 			<h2 id="kit-title">{m.recovery_kit_title()}</h2>
 			<RecoveryKit />
+		</section>
+	{/if}
+
+	{#if phase === 'status'}
+		<section aria-labelledby="devices-title">
+			<h2 id="devices-title">{m.security_devices_title()}</h2>
+			<SignedInDevices />
+		</section>
+
+		<section aria-labelledby="log-title">
+			<h2 id="log-title">{m.security_log_title()}</h2>
+			<p class="intro">{m.security_log_intro()}</p>
+			<AuditLog scope="own" />
+		</section>
+	{/if}
+
+	{#if data.me?.is_admin && phase === 'status'}
+		<section aria-labelledby="instance-log-title">
+			<h2 id="instance-log-title">{m.security_log_instance_title()}</h2>
+			<p class="intro">{m.security_log_instance_intro()}</p>
+			<AuditLog scope="instance" />
 		</section>
 	{/if}
 

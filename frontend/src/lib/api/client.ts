@@ -32,6 +32,8 @@ export type UpdateInstanceSettings = Schemas['UpdateInstanceSettings'];
 /** One of the user's sessions. */
 export type SessionInfo = Schemas['SessionInfo'];
 export type EndedSessions = Schemas['EndedSessions'];
+export type AuditEntry = Schemas['AuditEntry'];
+export type AuditPage = Schemas['AuditPage'];
 export type FieldError = Schemas['FieldError'];
 /** What the sign-in page offers (public): the provider's button, who may use the password form. */
 export type SignInOptions = Schemas['SignInOptions'];
@@ -437,6 +439,7 @@ export function needsSecondFactor(
 }
 
 const sessionPath = (id: string) => `/api/v1/me/sessions/${encodeURIComponent(id)}` as const;
+const auditQuery = (before?: string) => (before ? `?before=${encodeURIComponent(before)}` : '');
 const identityPath = (id: string) => `/api/v1/me/oidc/${encodeURIComponent(id)}` as const;
 const invitationPath = (id: string) =>
 	`/api/v1/admin/invitations/${encodeURIComponent(id)}` as const;
@@ -483,6 +486,11 @@ export const api = {
 	sessions: () => request<SessionInfo[]>('GET', '/api/v1/me/sessions'),
 	endSession: (id: string) => request<void>('DELETE', sessionPath(id)),
 	endOtherSessions: () => request<EndedSessions>('POST', '/api/v1/me/sessions/end-others'),
+	/** The own audit log, newest first, 50 a page; `before` is the `next_cursor` of the page before. */
+	ownAudit: (before?: string) => request<AuditPage>('GET', `/api/v1/me/audit${auditQuery(before)}`),
+	/** The instance's audit log for admins (account and instance entries of everyone). */
+	instanceAudit: (before?: string) =>
+		request<AuditPage>('GET', `/api/v1/admin/audit${auditQuery(before)}`),
 	/** Ends every session of the account and answers with the cookie of a new one for this browser. */
 	changePassword: (body: ChangePassword) => request<void>('POST', '/api/v1/me/password', body),
 	/** Confirms the sign-in for the next 10 minutes (password, and a code when a second factor is set up). */
