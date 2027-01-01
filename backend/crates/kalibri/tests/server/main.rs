@@ -34,6 +34,7 @@ mod second_factor;
 mod sessions;
 mod sign_in;
 mod static_app;
+mod statistics;
 mod throttle;
 mod trash;
 mod usage;

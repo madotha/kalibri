@@ -480,14 +480,14 @@ struct LedgerRow {
     rounds: Vec<i32>,
 }
 
-/// The cost of every movement in the boxes a session took from (by its place in the box's
-/// ledger, `calc::ledger_costs`; `None` without a price) and the number of each box.
-async fn ledger_costs(
+/// The cost of every movement in the given boxes (by its place in the box's ledger,
+/// `calc::ledger_costs`; `None` without a price) and the number of each box. The one cost rule
+/// of a session's rounds (O-20): its page, the overview and the statistics read it here.
+pub async fn movement_costs(
     conn: &mut PgConnection,
     scope: InventoryId,
-    own: &[Taken],
+    box_ids: &[Uuid],
 ) -> Result<(HashMap<Uuid, Option<i64>>, HashMap<Uuid, i32>), ApiError> {
-    let box_ids: Vec<Uuid> = own.iter().map(|t| t.box_id).collect();
     let ledgers = sqlx::query_as!(
         LedgerRow,
         r#"SELECT b.id AS box_id, b.box_no, b.rounds_initial, b.price_rappen,
@@ -497,7 +497,7 @@ async fn ledger_costs(
                         ORDER BY m.date, m.created_at, m.id) AS "rounds!"
            FROM ammo_boxes b WHERE b.inventory_id = $1 AND b.id = ANY($2)"#,
         scope.get(),
-        &box_ids,
+        box_ids,
     )
     .fetch_all(&mut *conn)
     .await?;
@@ -592,7 +592,8 @@ pub async fn detail(
     let rows = line_rows(&mut *conn, scope, id).await?;
     let own = taken(&mut *conn, scope, id).await?;
     let chosen = choices(&mut *conn, scope, id).await?;
-    let (costs, numbers) = ledger_costs(&mut *conn, scope, &own).await?;
+    let box_ids: Vec<Uuid> = own.iter().map(|t| t.box_id).collect();
+    let (costs, numbers) = movement_costs(&mut *conn, scope, &box_ids).await?;
     // The hint for chosen boxes, against the stock as the session sees it.
     let stock = if row.deleted_at.is_none() {
         chosen_stock(&mut *conn, scope, &rows, &chosen, &own).await?

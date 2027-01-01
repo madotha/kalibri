@@ -643,7 +643,7 @@ which largest remainder avoids.
 | Inventory value | Sum of paid prices of active, own items; borrowed and disposed items are left out |
 | Round count | Section 3 |
 | Cost of a session | Sum of the cost of its movements by their place in the box (7.1); lines without price are named |
-| Reach (M4) | Stock per calibre ÷ average consumption per month of the last 12 months |
+| Reach (M4.1) | Stock per calibre ÷ average consumption per month of the last 12 months (7.6) |
 
 ### 7.5 Allocation of a session (M2.2)
 
@@ -662,6 +662,30 @@ which largest remainder avoids.
   sum above the largest count too (`rounds`).
 - The hint for a chosen box (`calc::older_box`, `testdata/calc/older-box.json`): the first box of the product, oldest
   first, that holds rounds, is not chosen in the line and comes before it. It never blocks (F-3).
+
+### 7.6 Statistics (M4.1)
+
+`GET /api/v1/statistics` (`api/statistics.rs`, `db/statistics.rs`) answers the statistics page in one answer, computed
+when read and never stored; the rules with a vector are in `calc` (`statistics.rs`): `testdata/calc/cost-per-shot.json`,
+`purchase-price.json`, `reach.json`. Only the server computes them; the browser formats and draws.
+
+| Number | Definition |
+|---|---|
+| Period | A calendar year, or the 12 months up to today (this month and the 11 before, from the 1st). "Today" is the browser's day, sent with the request (the server's UTC day if not sent), so the page and the window agree around midnight |
+| Sessions counted | Live sessions dated in the period, all lines, also the lines of other participants at an event (the session's shots and cost, as on its page). Sessions in the trash count for nothing |
+| Cost of a session | The one rule of 7.1 and 7.4 (O-20): its `session` movements by their place in the box's ledger, read through the same function as the session's page and the overview (`db::range_sessions::movement_costs`). `null` when it took from no box. "Unvollständig" when a movement's box has no price or rounds are unallocated. It is the cost of the stock used, not the user's share of an event's settlement |
+| Stock shots | Shots of the lines that book stock (`books_stock`: a product of the stock, not imported history) |
+| Cost per shot (**for the owner to confirm**) | `round_half_up(cost × 10 / stock shots)` thousandths of a franc (shown like a price per round, `CHF 0.297`), per session, per period; none without stock shots. Defective rounds are in the cost (they leave the box) and not among the shots, so a bad batch makes a shot dearer. Foreign ammunition (no cost outside an event's settlement) and imported history (no boxes) are left out on both sides. A box without price counts 0 and marks the number incomplete |
+| Cost per month | Sum of the costs of the month's sessions (`calc::total`); incomplete when one of them is |
+| Shots per calibre and month | Sum of `shots` of all lines (foreign ammunition and history included; defective rounds are no shots) per month of the session's date and calibre: the product's, or the one named for foreign ammunition; foreign ammunition without a calibre is "Kaliber unbekannt". One chart per calibre, all on one scale. Shots per weapon per year and month stay on the item page (5.4 of flows, M2.5) |
+| Price per round over time | Per product, one point per purchase: the live boxes of the product in that purchase with a price, `round_half_up(Σ price × 10 / Σ rounds)` thousandths of a franc (`calc::purchase_price_per_round`; for boxes of one price the box's price per round of 7.1). All purchases, not only the period's; boxes without price do not count, a purchase without one has no point |
+| Pace (**for the owner to confirm**) | Rounds of the inventory's products consumed (`consumed`: defective and unallocated rounds included) by the live sessions of the last 12 months up to today (from the day after the same day a year before), per calibre of the product, imported history included; foreign ammunition not (it never was in the stock). Average per month `round_half_up(consumed / 12)` |
+| Reach (**for the owner to confirm**) | Stock per calibre (7.4) and the pace: `floor(stock × 12 / consumed)` whole months that the stock lasts at least; none when nothing was consumed ("kein Verbrauch in den letzten 12 Monaten"). Calibres with rounds left or consumed, the shortest reach first. Shown as "weniger als 1 Monat", "N Monate", from 24 months on "über N Jahre", "aufgebraucht" at 0 rounds; below 3 months it is marked (word and colour) |
+
+Bounds: counts of a sum (shots of a year, the stock of a calibre) 0 to 2^53 − 1, the window 1 to 2^31 − 1 months;
+amounts as in 7.2. No class A value and no name in the answer: IDs, dates, counts and amounts (the page names
+calibres, products and places from the lists it loads anyway); `no-store` like every answer, never cached by the
+service worker. Discreet mode hides the whole page.
 
 ## 8. Other tables
 

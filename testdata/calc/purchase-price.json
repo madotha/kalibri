@@ -1,0 +1,15 @@
+[
+	{"name": "one box: the box's price per round", "boxes": [[1725, 50]], "perRound": 345},
+	{"name": "ten boxes of one price", "boxes": [[1425, 50], [1425, 50], [1425, 50], [1425, 50], [1425, 50], [1425, 50], [1425, 50], [1425, 50], [1425, 50], [1425, 50]], "perRound": 285},
+	{"name": "a total split over three boxes: 10.00 as 3.34, 3.33, 3.33 for 3 × 20", "boxes": [[334, 20], [333, 20], [333, 20]], "perRound": 167},
+	{"name": "boxes of two sizes weigh by their rounds", "boxes": [[1000, 50], [3000, 100]], "perRound": 267},
+	{"name": "a half thousandth goes up", "boxes": [[1, 4]], "perRound": 3},
+	{"name": "a price of 0", "boxes": [[0, 50], [0, 50]], "perRound": 0},
+	{"name": "the largest price over 10 rounds", "boxes": [[9007199254740991, 10]], "perRound": 9007199254740991},
+	{"name": "no box", "boxes": [], "error": "box_size"},
+	{"name": "a box of 0", "boxes": [[100, 0]], "error": "box_size"},
+	{"name": "a box above the largest count", "boxes": [[100, 2147483648]], "error": "box_size"},
+	{"name": "a negative price", "boxes": [[-1, 50]], "error": "amount"},
+	{"name": "prices that add up above the largest amount", "boxes": [[9007199254740991, 50], [1, 50]], "error": "amount"},
+	{"name": "a result above the largest amount", "boxes": [[9007199254740991, 9]], "error": "amount"}
+]

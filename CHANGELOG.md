@@ -12,8 +12,19 @@ section is `[Unreleased]`; a release replaces `-dev` and renames that section to
 
 Events and settlements (milestone M3): an event with its participants, the shots per person, the preparation, rent
 and other costs, and what each one owes, calculated to the Rappen, finalised, copied as text and ticked off as paid.
+Statistics (M4.1; the entries marked so can be released on their own): cost per session and per shot, shots per
+calibre and month, the price per round over time and the reach of the stock.
 
 ### Added
+
+- Statistics (M4.1): a page (start page → Statistik) for the last 12 months or a year: cost per month, per session
+  and per shot (defective rounds cost but are no shots; foreign ammunition and imported sessions have no cost),
+  shots per calibre and month, the price per round of every purchase of a product, and how many months the stock of
+  each calibre lasts at the pace of the last 12 months. The charts are drawn by the app; each has a description and
+  its values as a table. Discreet mode hides the page. Wiki page on statistics.
+- Statistics (M4.1) in the API: `GET /api/v1/statistics` (`year`, or the 12 months up to `today`), with the cost of a
+  session by the same rule as its page; the cost per shot, the price per round of a purchase and the reach are
+  calculations of their own with test vectors.
 
 - Event pages (start page → Anlässe): participants, the shots per participant (a table on the computer, cards on the
   phone), preparation with "mich einbeziehen", rent and other costs, prices for boxes without one, the settlement

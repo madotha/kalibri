@@ -29,6 +29,7 @@ pub mod mounts;
 pub mod oidc;
 pub mod range_sessions;
 pub mod sessions;
+pub mod statistics;
 pub mod totp;
 pub mod trash;
 pub mod usage;

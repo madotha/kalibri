@@ -349,6 +349,7 @@
 			<Button href={resolve('/events')}>{m.ev_title()}</Button>
 			<Button href={resolve('/items')}>{m.items_title()}</Button>
 			<Button href={resolve('/ammo')}>{m.ammo_title()}</Button>
+			<Button variant="tinted" href={resolve('/statistics')}>{m.stats_title()}</Button>
 			<Button variant="tinted" href={resolve('/lists')}>{m.lists_title()}</Button>
 			<Button variant="tinted" href={resolve('/import')}>{m.imp_title()}</Button>
 			<Button variant="tinted" href={resolve('/export')}>{m.home_export()}</Button>

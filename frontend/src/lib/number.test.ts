@@ -6,10 +6,15 @@ import {
 	dayOf,
 	decimalText,
 	fitsDecimals,
+	formatAmount,
 	formatDate,
+	formatMillis,
 	formatMonth,
+	formatMonthShort,
 	formatMoney,
 	formatNumber,
+	formatPerRound,
+	formatYearMonth,
 	rappenOf,
 	rappenText
 } from './number.ts';
@@ -77,6 +82,15 @@ describe('money', () => {
 		expect(formatMoney(0)).toBe('CHF\u00a00.00');
 		expect(() => formatMoney(1.5)).toThrow(RangeError);
 	});
+
+	it('leaves out the currency where a chart names it once', () => {
+		expect(formatAmount(123450)).toBe("1'234.50");
+		expect(formatAmount(0)).toBe('0.00');
+		expect(formatMillis(285)).toBe('0.285');
+		expect(formatMillis(12345)).toBe('12.345');
+		expect(formatPerRound(285)).toBe('CHF\u00a00.285');
+		expect(() => formatAmount(0.5)).toThrow(RangeError);
+	});
 });
 
 describe('formatNumber', () => {
@@ -99,6 +113,14 @@ describe('formatMonth', () => {
 	it('names a month in the language', () => {
 		expect(formatMonth(3, 'de')).toBe('März');
 		expect(formatMonth(12, 'en')).toBe('December');
+	});
+
+	it('names a month of a year, and a month on an axis', () => {
+		expect(formatYearMonth(2026, 3, 'de')).toBe('März 2026');
+		expect(formatYearMonth(2026, 12, 'en')).toBe('December 2026');
+		expect(formatMonthShort(3, false, 'en')).toBe('Mar');
+		expect(formatMonthShort(3, true, 'de')).toBe('M');
+		expect(formatMonthShort(1, true, 'en')).toBe('J');
 	});
 });
 

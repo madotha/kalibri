@@ -65,5 +65,6 @@ yet.
   ("Rückgängig", or on the Papierkorb page), which books it again.
 - A box that a session took rounds from cannot be deleted; correct it with a booking instead.
 - A weapon's page shows its round count and its sessions ("Verwendung").
+- Cost per shot, shots per calibre and month and the reach of the stock: see [Statistics](Statistics.md).
 
 Sessions of the past can be brought in from a spreadsheet: see [Import](Import.md). Imported sessions book no stock.

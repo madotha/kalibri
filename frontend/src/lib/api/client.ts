@@ -139,6 +139,10 @@ export type LineInput = Schemas['LineInput'];
 /** The start page's numbers (M1.14): counts, values, stock per calibre, open tasks, the trash. No class A, no names. */
 export type Overview = Schemas['Overview'];
 export type KindCount = Schemas['KindCount'];
+/** The statistics page (M4.1): cost per session and shot, shots per calibre and month, prices, reach. No names. */
+export type Statistics = Schemas['Statistics'];
+export type PricePoint = Schemas['PricePoint'];
+export type CalibreReach = Schemas['CalibreReach'];
 /** The items, boxes and sessions in the trash, the last deleted first. */
 export type Trash = Schemas['Trash'];
 export type TrashEmptied = Schemas['TrashEmptied'];
@@ -653,6 +657,12 @@ export const api = {
 	bookMovement: (id: string, body: MovementInput) =>
 		request<BoxDetail>('POST', boxPath(id, '/movements'), body),
 	overview: () => request<Overview>('GET', '/api/v1/overview'),
+	/** A year, or the 12 months up to `today` (the browser's day, which the reach ends on too). */
+	statistics: (query: { year?: number; today: string }) => {
+		const params = new URLSearchParams({ today: query.today });
+		if (query.year !== undefined) params.set('year', String(query.year));
+		return request<Statistics>('GET', `/api/v1/statistics?${params}`);
+	},
 	/** Events, newest first. */
 	events: () => request<EventSummary[]>('GET', '/api/v1/events'),
 	event: (id: string) => request<Event>('GET', eventPath(id)),

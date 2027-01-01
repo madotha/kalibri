@@ -1,9 +1,11 @@
-//! The vectors of `testdata/calc/`, which the browser's copy runs too (`frontend/src/lib/calc/money.test.ts`).
+//! The vectors of `testdata/calc/`, which the browser's copy runs too (`frontend/src/lib/calc/money.test.ts`);
+//! those of the statistics only here (the browser computes none of them).
 
 use kalibri_calc::{
-    AmmoSource, CalcError, CostLine, Event, LineAllocation, LineDemand, Section, Settlement,
+    AmmoSource, CalcError, CostLine, Event, LineAllocation, LineDemand, Reach, Section, Settlement,
     SettlementBox, Shares, ShotLine, Split, StockBox, Sum, allocate, box_price, consumed,
-    cost_of_rounds, ledger_costs, older_box, price_per_round, settle, split, total,
+    cost_of_rounds, cost_per_shot, ledger_costs, older_box, price_per_round,
+    purchase_price_per_round, reach, settle, split, total,
 };
 use serde_json::{Value, json};
 
@@ -440,5 +442,55 @@ fn every_line_of_a_settlement_adds_up() {
                 }
             }
         }
+    }
+}
+
+fn optional(vector: &Value, key: &str) -> Option<i64> {
+    let value = &vector[key];
+    (!value.is_null()).then(|| int(vector, key))
+}
+
+#[test]
+fn cost_per_shot_follows_the_vectors() {
+    for v in read("cost-per-shot") {
+        let got = cost_per_shot(int(&v, "cost"), int(&v, "shots"));
+        check(&v, got, || optional(&v, "perShot"));
+    }
+}
+
+#[test]
+fn purchase_price_per_round_follows_the_vectors() {
+    for v in read("purchase-price") {
+        let boxes: Vec<(i64, i64)> = v["boxes"]
+            .as_array()
+            .expect("a list of boxes")
+            .iter()
+            .map(|b| {
+                let pair = ints(b);
+                (pair[0], pair[1])
+            })
+            .collect();
+        let got = purchase_price_per_round(&boxes);
+        check(&v, got, || int(&v, "perRound"));
+    }
+}
+
+#[test]
+fn a_purchase_of_one_price_has_the_price_per_round_of_its_box() {
+    for (price, size) in [(1725, 50), (100, 3), (1, 4), (1999, 1)] {
+        let one = price_per_round(price, size);
+        assert_eq!(purchase_price_per_round(&[(price, size)]), one);
+        assert_eq!(purchase_price_per_round(&[(price, size); 7]), one);
+    }
+}
+
+#[test]
+fn reach_follows_the_vectors() {
+    for v in read("reach") {
+        let got = reach(int(&v, "stock"), int(&v, "consumed"), int(&v, "months"));
+        check(&v, got, || Reach {
+            per_month: int(&v, "perMonth"),
+            months: optional(&v, "reach"),
+        });
     }
 }

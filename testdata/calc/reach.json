@@ -1,0 +1,17 @@
+[
+	{"name": "600 rounds in 12 months, 250 left: 5 months", "stock": 250, "consumed": 600, "months": 12, "perMonth": 50, "reach": 5},
+	{"name": "the months are whole ones the stock lasts at least", "stock": 299, "consumed": 600, "months": 12, "perMonth": 50, "reach": 5},
+	{"name": "just enough for one more month", "stock": 300, "consumed": 600, "months": 12, "perMonth": 50, "reach": 6},
+	{"name": "less than a month", "stock": 20, "consumed": 600, "months": 12, "perMonth": 50, "reach": 0},
+	{"name": "nothing left", "stock": 0, "consumed": 120, "months": 12, "perMonth": 10, "reach": 0},
+	{"name": "a half round per month goes up", "stock": 100, "consumed": 6, "months": 12, "perMonth": 1, "reach": 200},
+	{"name": "just below a half round per month goes down", "stock": 100, "consumed": 5, "months": 12, "perMonth": 0, "reach": 240},
+	{"name": "nothing consumed: no pace, no reach", "stock": 500, "consumed": 0, "months": 12, "perMonth": 0, "reach": null},
+	{"name": "nothing at all", "stock": 0, "consumed": 0, "months": 12, "perMonth": 0, "reach": null},
+	{"name": "a window of one month", "stock": 1000, "consumed": 300, "months": 1, "perMonth": 300, "reach": 3},
+	{"name": "sums above one integer column", "stock": 9007199254740991, "consumed": 4294967296, "months": 12, "perMonth": 357913941, "reach": 25165823},
+	{"name": "a reach above the largest count of a sum", "stock": 9007199254740991, "consumed": 1, "months": 12, "error": "amount"},
+	{"name": "a negative stock", "stock": -1, "consumed": 10, "months": 12, "error": "rounds"},
+	{"name": "a negative consumption", "stock": 10, "consumed": -1, "months": 12, "error": "rounds"},
+	{"name": "a window of 0 months", "stock": 10, "consumed": 10, "months": 0, "error": "weight"}
+]

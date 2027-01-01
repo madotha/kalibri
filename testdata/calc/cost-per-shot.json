@@ -1,0 +1,16 @@
+[
+	{"name": "24.50 for 70 shots", "cost": 2450, "shots": 70, "perShot": 350},
+	{"name": "a third of a Rappen per shot goes down", "cost": 100, "shots": 3, "perShot": 333},
+	{"name": "two thirds go up", "cost": 200, "shots": 3, "perShot": 667},
+	{"name": "a half thousandth goes up", "cost": 1, "shots": 4, "perShot": 3},
+	{"name": "just below a half goes down", "cost": 1, "shots": 21, "perShot": 0},
+	{"name": "defective rounds cost but are no shots: 50 rounds for 10.00, 48 shots", "cost": 1000, "shots": 48, "perShot": 208},
+	{"name": "nothing cost, with shots", "cost": 0, "shots": 25, "perShot": 0},
+	{"name": "no shots: nothing to divide by", "cost": 980, "shots": 0, "perShot": null},
+	{"name": "a count above one integer column", "cost": 9007199254740991, "shots": 4294967296, "perShot": 20971520},
+	{"name": "the largest amount for ten shots", "cost": 9007199254740991, "shots": 10, "perShot": 9007199254740991},
+	{"name": "a result above the largest amount", "cost": 9007199254740991, "shots": 9, "error": "amount"},
+	{"name": "a negative cost", "cost": -1, "shots": 10, "error": "amount"},
+	{"name": "negative shots", "cost": 100, "shots": -1, "error": "rounds"},
+	{"name": "shots above the largest count of a sum", "cost": 100, "shots": 9007199254740992, "error": "rounds"}
+]

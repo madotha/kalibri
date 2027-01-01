@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT extract(year FROM date)::int4 AS \"year!\"\n           FROM range_sessions\n           WHERE inventory_id = $1 AND deleted_at IS NULL\n           ORDER BY 1 DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "year!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "392ab0b5242fafb1f6fc5573dc02ebd36c2af085e447bce5e27f1ea2d3856420"
+}

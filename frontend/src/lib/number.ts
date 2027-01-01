@@ -58,8 +58,7 @@ export function millisText(millis: number): string {
 }
 
 /** A price per round (thousandths of a franc) as "CHF 0.285". */
-export const formatPerRound = (millis: number): string =>
-	`CHF\u00a0${formatNumber(millisText(millis), 3)}`;
+export const formatPerRound = (millis: number): string => `CHF\u00a0${formatMillis(millis)}`;
 
 /** A whole number (rounds, boxes) for the screen: "1'000". */
 export const formatCount = (count: number): string => formatNumber(String(count), 0);
@@ -94,12 +93,18 @@ export function rappenText(rappen: number | null | undefined): string {
 }
 
 /** Whole Rappen as "CHF 1'234.50", not broken between currency and amount. */
-export function formatMoney(rappen: number): string {
+export const formatMoney = (rappen: number): string => `CHF\u00a0${formatAmount(rappen)}`;
+
+/** Whole Rappen without the currency, where it is said once (a chart's scale): "1'234.50". */
+export function formatAmount(rappen: number): string {
 	if (!Number.isSafeInteger(rappen)) throw new RangeError(`not whole Rappen: ${rappen}`);
 	const digits = String(Math.abs(rappen)).padStart(3, '0');
 	const sign = rappen < 0 ? '-' : '';
-	return `CHF\u00a0${formatNumber(`${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`, 2)}`;
+	return formatNumber(`${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`, 2);
 }
+
+/** A price per round (thousandths of a franc) without the currency: "0.285". */
+export const formatMillis = (millis: number): string => formatNumber(millisText(millis), 3);
 
 /** An ISO date (`YYYY-MM-DD`) for the screen: "26.12.2026" in German, "26 Dec 2026" in English. */
 export function formatDate(value: string, language: string = getLocale()): string {
@@ -113,6 +118,31 @@ export function formatDate(value: string, language: string = getLocale()): strin
 export function formatMonth(month: number, language: string = getLocale()): string {
 	return new Intl.DateTimeFormat(DATES[language] ?? DATES.de, {
 		month: 'long',
+		timeZone: 'UTC'
+	}).format(new Date(Date.UTC(2000, month - 1, 1)));
+}
+
+/** A month of a year: "März 2026", "March 2026". */
+export function formatYearMonth(
+	year: number,
+	month: number,
+	language: string = getLocale()
+): string {
+	return new Intl.DateTimeFormat(DATES[language] ?? DATES.de, {
+		month: 'long',
+		year: 'numeric',
+		timeZone: 'UTC'
+	}).format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+/** A month (1 to 12) on a chart's axis: "Jan." or "Jan"; `narrow`: "J". */
+export function formatMonthShort(
+	month: number,
+	narrow = false,
+	language: string = getLocale()
+): string {
+	return new Intl.DateTimeFormat(DATES[language] ?? DATES.de, {
+		month: narrow ? 'narrow' : 'short',
 		timeZone: 'UTC'
 	}).format(new Date(Date.UTC(2000, month - 1, 1)));
 }

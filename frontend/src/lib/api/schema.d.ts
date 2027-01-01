@@ -2086,6 +2086,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /statistics`: cost per session and shot, shots per calibre and month, prices per round over time, reach. */
+        get: operations["get_statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trash": {
         parameters: {
             query?: never;
@@ -2580,6 +2597,46 @@ export interface components {
             note?: string | null;
             /** Format: int32 */
             version: number;
+        };
+        /** @description How long the stock of a calibre lasts. */
+        CalibreReach: {
+            /** Format: uuid */
+            calibre_id: string;
+            /**
+             * Format: int64
+             * @description Rounds of the calibre's products the sessions of the pace's months consumed.
+             */
+            consumed: number;
+            /**
+             * Format: int64
+             * @description Whole months the rounds last at least at that pace (`calc::reach`); `null`: nothing consumed.
+             */
+            months?: number | null;
+            /**
+             * Format: int64
+             * @description Rounds per month on average.
+             */
+            per_month: number;
+            /**
+             * Format: int64
+             * @description Rounds left, as `GET /ammo/stock`.
+             */
+            rounds: number;
+        };
+        /** @description The shots of one calibre in the months of the period. */
+        CalibreShots: {
+            /**
+             * Format: uuid
+             * @description `null`: foreign ammunition without a calibre.
+             */
+            calibre_id?: string | null;
+            /** @description Per month, in the order of `months`. */
+            months: number[];
+            /**
+             * Format: int64
+             * @description All of the period.
+             */
+            shots: number;
         };
         /** @description The stock of one calibre (`concept/data-model.md` 7.4). */
         CalibreStock: {
@@ -4149,6 +4206,35 @@ export interface components {
              */
             into_id: string;
         };
+        /** @description One month of the period. */
+        MonthStats: {
+            /** @description Some rounds are not in the cost: a box without a price, or unallocated rounds. */
+            cost_incomplete: boolean;
+            /**
+             * Format: int64
+             * @description What the sessions' rounds from boxes with a price cost.
+             */
+            cost_rappen: number;
+            /**
+             * Format: int32
+             * @description 1 to 12.
+             */
+            month: number;
+            /** Format: int64 */
+            sessions: number;
+            /**
+             * Format: int64
+             * @description Shots of all lines.
+             */
+            shots: number;
+            /**
+             * Format: int64
+             * @description Shots of the lines that took rounds from the stock: what `cost_rappen` paid for.
+             */
+            stock_shots: number;
+            /** Format: int32 */
+            year: number;
+        };
         /** @description The assignment of an accessory to a weapon, as it is now. */
         Mount: {
             /**
@@ -4368,6 +4454,18 @@ export interface components {
          * @enum {string}
          */
         PasswordLoginMode: "all" | "break_glass";
+        /** @description The period the sessions are counted in: a calendar year, or the 12 months up to today. */
+        Period: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until: string;
+            /**
+             * Format: int32
+             * @description The year asked for; `null`: the 12 months up to `until`.
+             */
+            year?: number | null;
+        };
         /** @description The Ort where sessions happen. */
         Place: {
             hidden: boolean;
@@ -4428,6 +4526,33 @@ export interface components {
             sheets: components["schemas"]["SheetPreview"][];
             /** @description The weapons of the usage rows to import, with what becomes of each. */
             weapons: components["schemas"]["WeaponPreview"][];
+        };
+        /** @description The price per round of one purchase of a product. */
+        PricePoint: {
+            /**
+             * Format: int64
+             * @description Boxes of the product with a price in the purchase.
+             */
+            boxes: number;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: int64
+             * @description `calc::purchase_price_per_round`, in thousandths of a franc.
+             */
+            per_round_millis: number;
+            /**
+             * Format: int64
+             * @description Their prices added up.
+             */
+            price_rappen: number;
+            /** Format: uuid */
+            purchase_id: string;
+            /**
+             * Format: int64
+             * @description Their rounds.
+             */
+            rounds: number;
         };
         /**
          * @description The shape of every error answer, for the `OpenAPI` document. The answers
@@ -4510,6 +4635,13 @@ export interface components {
              *     description (`boxes[].description`).
              */
             spellings: string[];
+        };
+        /** @description The prices of one product over time. */
+        ProductPrices: {
+            /** Format: uuid */
+            ammo_type_id: string;
+            /** @description Oldest first. */
+            points: components["schemas"]["PricePoint"][];
         };
         /** @description A purchase as its result screen shows it. */
         Purchase: {
@@ -4922,6 +5054,45 @@ export interface components {
             /** @description A box the line took from has no price. */
             without_price: boolean;
         };
+        /** @description A session of the period with what it cost. */
+        SessionStats: {
+            /** @description Some rounds are not in `cost_rappen`: a box without a price, or unallocated rounds. */
+            cost_incomplete: boolean;
+            /**
+             * Format: int64
+             * @description `cost_rappen` per stock shot, in thousandths of a franc (`calc::cost_per_shot`); `null` without cost or
+             *     stock shots.
+             */
+            cost_per_shot_millis?: number | null;
+            /**
+             * Format: int64
+             * @description As on the session's page; `null`: it took from no box (imported, foreign ammunition only).
+             */
+            cost_rappen?: number | null;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: int64
+             * @description Defective rounds of all lines: in the cost, not among the shots.
+             */
+            defective: number;
+            /** Format: uuid */
+            facility_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            place_id?: string | null;
+            /**
+             * Format: int64
+             * @description Shots of all lines.
+             */
+            shots: number;
+            /**
+             * Format: int64
+             * @description Shots of the lines that took rounds from the stock.
+             */
+            stock_shots: number;
+        };
         /** @description A session as lists show it, without its lines. */
         SessionSummary: {
             /** @description The products of the stock that the lines name, each once. */
@@ -5198,6 +5369,40 @@ export interface components {
             /** @description Default `security`. */
             return_to?: components["schemas"]["OidcReturn"];
         };
+        Statistics: {
+            /** @description Shots per calibre and month; calibres with shots in the period only, the most shots first. */
+            calibres: components["schemas"]["CalibreShots"][];
+            /** @description Every month of the period, oldest first. */
+            months: components["schemas"]["MonthStats"][];
+            period: components["schemas"]["Period"];
+            /** @description Per product with a price, the price per round of each purchase (all time, not only the period). */
+            prices: components["schemas"]["ProductPrices"][];
+            reach: components["schemas"]["StockReach"];
+            /** @description The sessions of the period, newest first. */
+            sessions: components["schemas"]["SessionStats"][];
+            totals: components["schemas"]["StatsTotals"];
+            /** @description The years with sessions, newest first. */
+            years: number[];
+        };
+        /** @description The sessions of the period added up. */
+        StatsTotals: {
+            cost_incomplete: boolean;
+            /**
+             * Format: int64
+             * @description `cost_rappen` per stock shot, in thousandths of a franc; `null` without stock shots.
+             */
+            cost_per_shot_millis?: number | null;
+            /** Format: int64 */
+            cost_rappen: number;
+            /** Format: int64 */
+            defective: number;
+            /** Format: int64 */
+            sessions: number;
+            /** Format: int64 */
+            shots: number;
+            /** Format: int64 */
+            stock_shots: number;
+        };
         /**
          * @description The status filter of the list: pickers ask for the default, so a disposed item is never
          *     offered by mistake.
@@ -5228,6 +5433,18 @@ export interface components {
          * @enum {string}
          */
         StockFilter: "stock" | "empty" | "all";
+        /** @description The reach of the stock. */
+        StockReach: {
+            /** @description The calibres with rounds left or consumed, the shortest reach first, then those without a pace. */
+            calibres: components["schemas"]["CalibreReach"][];
+            /**
+             * Format: date
+             * @description The pace is taken from the sessions dated `from` to `until`: the last 12 months.
+             */
+            from: string;
+            /** Format: date */
+            until: string;
+        };
         /** @description The Unterklasse. */
         Subcategory: {
             /** Format: uuid */
@@ -11727,6 +11944,52 @@ export interface operations {
             };
             /** @description `event_final`: its event is final; `event_in_trash`: its event is in the trash (restore that first) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_statistics: {
+        parameters: {
+            query?: {
+                /** @description A calendar year (1 to 9999). Without: the 12 months up to `today`, this month included. */
+                year?: number;
+                /**
+                 * @description The browser's day (`YYYY-MM-DD`), which the last 12 months and the reach end on; the server's (UTC) if not
+                 *     named.
+                 */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statistics of the inventory for a year or the last 12 months; no class A value, no names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Statistics"];
+                };
+            };
+            /** @description `unauthorized`: not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `year`: `invalid`; `query`: `invalid` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

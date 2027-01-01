@@ -455,6 +455,11 @@ Decided in M1.2 (new; Gefuel has no inventory):
   audited; deleting an event for good from the trash is (`trash_emptied`, with the count of events). The JSON export
   (M3.4) holds all of them and the sessions table names event and participant, with and without the sensitive
   fields like other class B; the export needs step-up and is audited as before, never with a name.
+- Statistics (M4.1): no new column and no new class A field. `GET /statistics` takes `CurrentInventory` and binds
+  every query (sessions, lines, movements, boxes, purchases, products) to its ID, so another inventory's sessions
+  and boxes never count and its IDs never appear (tested with `common::two_users`). The answer is class B (dates,
+  counts, amounts, IDs of sessions, places, calibres, products and purchases), has no name and no class A value, is
+  `no-store` and never cached; discreet mode hides the page. Reading it is not audited, like the overview.
 
 ### 4.3 Class A on the way to the screen
 

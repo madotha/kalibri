@@ -7546,6 +7546,69 @@
         }
       }
     },
+    "/api/v1/statistics": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "`GET /statistics`: cost per session and shot, shots per calibre and month, prices per round over time, reach.",
+        "operationId": "get_statistics",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "description": "A calendar year (1 to 9999). Without: the 12 months up to `today`, this month included.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The browser's day (`YYYY-MM-DD`), which the last 12 months and the reach end on; the server's (UTC) if not\nnamed.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The statistics of the inventory for a year or the last 12 months; no class A value, no names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Statistics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`: not signed in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`year`: `invalid`; `query`: `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/trash": {
       "get": {
         "tags": [
@@ -8747,6 +8810,76 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CalibreReach": {
+        "type": "object",
+        "description": "How long the stock of a calibre lasts.",
+        "required": [
+          "calibre_id",
+          "rounds",
+          "consumed",
+          "per_month"
+        ],
+        "properties": {
+          "calibre_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "consumed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rounds of the calibre's products the sessions of the pace's months consumed."
+          },
+          "months": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Whole months the rounds last at least at that pace (`calc::reach`); `null`: nothing consumed."
+          },
+          "per_month": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rounds per month on average."
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rounds left, as `GET /ammo/stock`."
+          }
+        }
+      },
+      "CalibreShots": {
+        "type": "object",
+        "description": "The shots of one calibre in the months of the period.",
+        "required": [
+          "shots",
+          "months"
+        ],
+        "properties": {
+          "calibre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null`: foreign ammunition without a calibre."
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Per month, in the order of `months`."
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All of the period."
           }
         }
       },
@@ -12571,6 +12704,54 @@
         },
         "additionalProperties": false
       },
+      "MonthStats": {
+        "type": "object",
+        "description": "One month of the period.",
+        "required": [
+          "year",
+          "month",
+          "sessions",
+          "shots",
+          "stock_shots",
+          "cost_rappen",
+          "cost_incomplete"
+        ],
+        "properties": {
+          "cost_incomplete": {
+            "type": "boolean",
+            "description": "Some rounds are not in the cost: a box without a price, or unallocated rounds."
+          },
+          "cost_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the sessions' rounds from boxes with a price cost."
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 12.",
+            "minimum": 0
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots of all lines."
+          },
+          "stock_shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots of the lines that took rounds from the stock: what `cost_rappen` paid for."
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Mount": {
         "type": "object",
         "description": "The assignment of an accessory to a weapon, as it is now.",
@@ -13128,6 +13309,32 @@
           "break_glass"
         ]
       },
+      "Period": {
+        "type": "object",
+        "description": "The period the sessions are counted in: a calendar year, or the 12 months up to today.",
+        "required": [
+          "from",
+          "until"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "until": {
+            "type": "string",
+            "format": "date"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The year asked for; `null`: the 12 months up to `until`."
+          }
+        }
+      },
       "Place": {
         "type": "object",
         "description": "The Ort where sessions happen.",
@@ -13284,6 +13491,48 @@
               "$ref": "#/components/schemas/WeaponPreview"
             },
             "description": "The weapons of the usage rows to import, with what becomes of each."
+          }
+        }
+      },
+      "PricePoint": {
+        "type": "object",
+        "description": "The price per round of one purchase of a product.",
+        "required": [
+          "purchase_id",
+          "date",
+          "boxes",
+          "rounds",
+          "price_rappen",
+          "per_round_millis"
+        ],
+        "properties": {
+          "boxes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Boxes of the product with a price in the purchase."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "per_round_millis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`calc::purchase_price_per_round`, in thousandths of a franc."
+          },
+          "price_rappen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their prices added up."
+          },
+          "purchase_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their rounds."
           }
         }
       },
@@ -13465,6 +13714,27 @@
               "type": "string"
             },
             "description": "Other spellings of the description in the file that are taken as this product (they\ndiffer only in case, spaces or punctuation). To keep one apart, give its boxes another\ndescription (`boxes[].description`)."
+          }
+        }
+      },
+      "ProductPrices": {
+        "type": "object",
+        "description": "The prices of one product over time.",
+        "required": [
+          "ammo_type_id",
+          "points"
+        ],
+        "properties": {
+          "ammo_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PricePoint"
+            },
+            "description": "Oldest first."
           }
         }
       },
@@ -14409,6 +14679,77 @@
           }
         }
       },
+      "SessionStats": {
+        "type": "object",
+        "description": "A session of the period with what it cost.",
+        "required": [
+          "id",
+          "date",
+          "shots",
+          "stock_shots",
+          "defective",
+          "cost_incomplete"
+        ],
+        "properties": {
+          "cost_incomplete": {
+            "type": "boolean",
+            "description": "Some rounds are not in `cost_rappen`: a box without a price, or unallocated rounds."
+          },
+          "cost_per_shot_millis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`cost_rappen` per stock shot, in thousandths of a franc (`calc::cost_per_shot`); `null` without cost or\nstock shots."
+          },
+          "cost_rappen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "As on the session's page; `null`: it took from no box (imported, foreign ammunition only)."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "defective": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Defective rounds of all lines: in the cost, not among the shots."
+          },
+          "facility_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "place_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots of all lines."
+          },
+          "stock_shots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shots of the lines that took rounds from the stock."
+          }
+        }
+      },
       "SessionSummary": {
         "type": "object",
         "description": "A session as lists show it, without its lines.",
@@ -15082,6 +15423,111 @@
         },
         "additionalProperties": false
       },
+      "Statistics": {
+        "type": "object",
+        "required": [
+          "period",
+          "years",
+          "months",
+          "calibres",
+          "sessions",
+          "totals",
+          "prices",
+          "reach"
+        ],
+        "properties": {
+          "calibres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibreShots"
+            },
+            "description": "Shots per calibre and month; calibres with shots in the period only, the most shots first."
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthStats"
+            },
+            "description": "Every month of the period, oldest first."
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPrices"
+            },
+            "description": "Per product with a price, the price per round of each purchase (all time, not only the period)."
+          },
+          "reach": {
+            "$ref": "#/components/schemas/StockReach"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionStats"
+            },
+            "description": "The sessions of the period, newest first."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StatsTotals"
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The years with sessions, newest first."
+          }
+        }
+      },
+      "StatsTotals": {
+        "type": "object",
+        "description": "The sessions of the period added up.",
+        "required": [
+          "sessions",
+          "shots",
+          "stock_shots",
+          "defective",
+          "cost_rappen",
+          "cost_incomplete"
+        ],
+        "properties": {
+          "cost_incomplete": {
+            "type": "boolean"
+          },
+          "cost_per_shot_millis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`cost_rappen` per stock shot, in thousandths of a franc; `null` without stock shots."
+          },
+          "cost_rappen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "defective": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shots": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stock_shots": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "StatusFilter": {
         "type": "string",
         "description": "The status filter of the list: pickers ask for the default, so a disposed item is never\noffered by mistake.",
@@ -15149,6 +15595,33 @@
           "empty",
           "all"
         ]
+      },
+      "StockReach": {
+        "type": "object",
+        "description": "The reach of the stock.",
+        "required": [
+          "from",
+          "until",
+          "calibres"
+        ],
+        "properties": {
+          "calibres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibreReach"
+            },
+            "description": "The calibres with rounds left or consumed, the shortest reach first, then those without a pace."
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "The pace is taken from the sessions dated `from` to `until`: the last 12 months."
+          },
+          "until": {
+            "type": "string",
+            "format": "date"
+          }
+        }
       },
       "Subcategory": {
         "type": "object",

@@ -37,6 +37,7 @@ pub mod overview;
 pub mod places;
 pub mod range_sessions;
 pub mod recovery_kit;
+pub mod statistics;
 pub mod totp;
 pub mod trash;
 mod users;
@@ -127,6 +128,7 @@ fn authenticated() -> OpenApiRouter<AppState> {
         .routes(routes!(inventories::current))
         .routes(routes!(inventories::get))
         .routes(routes!(overview::get))
+        .routes(routes!(statistics::get))
         .routes(routes!(trash::list, trash::empty))
         .routes(routes!(trash::delete_item))
         .routes(routes!(trash::delete_box))

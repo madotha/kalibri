@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.calibre_id, sum(l.consumed)::int8 AS \"consumed!\"\n           FROM session_lines l\n           JOIN range_sessions s ON s.id = l.session_id\n           JOIN ammo_types t ON t.id = l.ammo_type_id\n           WHERE l.inventory_id = $1 AND s.inventory_id = $1 AND t.inventory_id = $1\n             AND s.deleted_at IS NULL AND s.date BETWEEN $2 AND $3\n           GROUP BY t.calibre_id\n           HAVING sum(l.consumed) > 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "calibre_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ammo_types",
+            "name": "calibre_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "consumed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "53b7f54d13c108492f3408d65a2435fe8a917c4eb5228f67fd386d9e2be1f172"
+}
