@@ -128,7 +128,7 @@ sudo rm secrets/backup_identity
 The kit file is a valid age key file: the backup restore takes it as it is (`< recovery-kit-kalibri-YYYY-MM-DD.txt`),
 and so does `recover-data-key` below.
 
-A new kit can be made at any time under Mehr → Sicherheit (instance admins, after confirming the sign-in). It replaces
+A new kit can be made at any time under start page → Sicherheit (admins, after confirming the sign-in). It replaces
 the old one: the old recovery key opens nothing afterwards, so store the new kit and destroy the old one. A new kit no
 longer contains the backup private key once you removed it from the server: keep the kit that has it.
 
@@ -243,10 +243,13 @@ empty and says which file in `before-restore/` holds the state from before.
 
 ### On a new machine
 
-1. Follow [Installation](Installation.md) up to `docker compose up -d`, but do not run it yet.
+1. Follow [Installation](Installation.md) up to `docker compose up -d`, but do not run it yet. Encrypt the disk of
+   this machine too.
 2. Next to `compose.yaml`, put your `.env` (if you had one), the folder `secrets/` from the old machine (at least
    `secret_key`, `data_key` and `backup_recipient`) and the folder `backup/` with the dumps. Copy them with `sudo rsync -a` (or
-   `sudo cp -a`), which keeps their owners: the backup container (user 70) must be able to read the dumps.
+   `sudo cp -a`), which keeps their owners: the backup container (user 70) must be able to read the dumps. Where the
+   owners got lost on the way (a USB stick, a cloud folder), set them again: `sudo chown 70:70` on the dumps, and
+   `sudo chown 65532:65532` and `sudo chmod 600` on `secrets/secret_key` and `secrets/data_key`.
 3. Start only the database, restore into it, then start everything:
 
    ```
@@ -256,7 +259,7 @@ empty and says which file in `before-restore/` holds the state from before.
    ```
 
 Without the old `backup_recipient`, `init` makes a new key pair, and the new dumps need the new private key: make a
-new recovery kit (Mehr → Sicherheit) and keep it. Without the old `data_key`, the app makes a new key file and the
+new recovery kit (start page → Sicherheit) and keep it. Without the old `data_key`, the app makes a new key file and the
 encrypted fields stay closed until `recover-data-key` with the recovery kit (see [The recovery kit](#the-recovery-kit)).
 
 *Why only into an empty database: an older dump does not know the tables of a newer version; left standing, they would
@@ -271,7 +274,15 @@ after losing the server.
 1. On the other machine, in an empty folder, put the `compose.yaml` of your release, your `.env` without `PUBLIC_URL`
    and `KALIBRI_BIND` (if you have one), and **one** dump copied from your copies of `backup/` (not from the server)
    into `backup/daily/`. Also copy `secrets/secret_key` from where you keep it into `secrets/`, so that the second
-   factor works: `sudo mkdir -p secrets && sudo cp secret_key secrets/`.
+   factor works. The containers run as their own users, so give both files to them, or they cannot be read:
+
+   ```
+   mkdir -p backup/daily secrets
+   cp /path/to/your/copies/kalibri-YYYY-MM-DD.dump.age backup/daily/
+   sudo cp /path/to/your/copies/secret_key secrets/secret_key
+   sudo chown 70:70 backup/daily/kalibri-YYYY-MM-DD.dump.age
+   sudo chown 65532:65532 secrets/secret_key && sudo chmod 600 secrets/secret_key
+   ```
 2. Start only the database and restore with the **recovery kit** as the key:
 
    ```

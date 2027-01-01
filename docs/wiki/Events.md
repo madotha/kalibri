@@ -36,6 +36,8 @@ The settlement below the form follows what you type ("Vorschau") and shows the s
 amounts of a line always add up to the line, to the Rappen, so the "Kontrollsumme" is 0.00. A line that nobody would
 carry (split by shots with no shots, or nobody ticked) is marked; choose another split.
 
+![The settlement of an event on the computer: a column per participant (demo data)](images/event.png)
+
 ## Finalising and paying
 
 "Abschliessen" freezes the settlement: a later price correction does not change it, and the event and its sessions can

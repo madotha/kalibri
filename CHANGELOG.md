@@ -15,9 +15,13 @@ and other costs, and what each one owes, calculated to the Rappen, finalised, co
 Statistics (M4.1; the entries marked so can be released on their own): cost per session and per shot, shots per
 calibre and month, the price per round over time and the reach of the stock.
 Accessory history (M4.2): which accessory was on which weapon when, and how many shots it has seen.
+Wiki and demo (M4.4): the wiki covers installation shapes, VPN, backup, restore, update and privacy, with screenshots.
 
 ### Added
 
+- Wiki and demo (M4.4): new wiki pages on the inventory, the ammunition and privacy; installation with HTTPS for a
+  local name, access through a VPN and single sign-on; updating from older 0.x releases; screenshots of the demo data,
+  taken with `./dev pictures`.
 - Statistics (M4.1): a page (start page → Statistik) for the last 12 months or a year: cost per month, per session
   and per shot (defective rounds cost but are no shots; foreign ammunition and imported sessions have no cost),
   shots per calibre and month, the price per round of every purchase of a product, and how many months the stock of
@@ -50,6 +54,11 @@ Accessory history (M4.2): which accessory was on which weapon when, and how many
   typed box prices and the frozen settlement of a finalised one, the trash included; sessions name their event and
   each line its participant and the price of foreign ammunition. The file cannot be imported; to move or restore an
   installation use the backup.
+
+### Fixed
+
+- The wiki's trial restore says to give the copied dump and `secret_key` to the containers' users; without that they
+  could not be read.
 
 ### Changed
 

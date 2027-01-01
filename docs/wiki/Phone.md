@@ -45,20 +45,21 @@ nothing.
 
 - **Pull down** on a list or the overview to load it again, also in the installed app.
 - **Diskretmodus** (the eye at the top) hides counts, prices and totals and shows weapons by their label or model
-  only, against looks over the shoulder at the range. It stays on, on this phone, until you switch it off.
+  only and hides the statistics, against looks over the shoulder at the range. It stays on, on this phone, until you switch it off.
 - Serial numbers and private notes stay hidden until tapped.
 - Forms keep what you typed on the phone if the page is closed before saving, never a password or a serial number.
 - After an update of the server the app offers **Neu laden**.
 
 ## A lost phone
 
-End every session of the account, so the phone is signed out, and give it a new password: an admin does both with
-Verwaltung → Benutzer → «Passwort zurücksetzen», or on the server
+End every session of the account, so the phone is signed out, and give it a new password. For someone else's account an
+admin does both with start page → Verwaltung → Benutzer → «Passwort zurücksetzen». For your own account (the app does
+not offer that for yourself) use the server:
 
 ```
 docker compose exec app /app/kalibri admin reset-password <username>
 ```
 
 The authenticator app went with the phone: sign in with one of your recovery codes and set up the second factor
-again, or have it reset (Verwaltung → Benutzer → «Zwei-Faktor-Anmeldung zurücksetzen», or
+again, or have it reset (for another account: Verwaltung → Benutzer → «Zwei-Faktor-Anmeldung zurücksetzen»; or
 `docker compose exec app /app/kalibri admin reset-totp <username>`).

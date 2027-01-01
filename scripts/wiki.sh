@@ -4,17 +4,20 @@
 #   check                  dead links in README.md and docs/wiki/ (part of scripts/repo-check.sh; no
 #                          network): relative links, anchors, page names, full addresses into this
 #                          repo or its wiki, pages missing in the sidebar
-#   build <empty dir>      the pages as GitHub's wiki wants them (links without .md) and the footer
+#   build <empty dir>      the pages as GitHub's wiki wants them (links without .md), their pictures and
+#                          the footer
 #   publish <git address>  replaces everything in that wiki repository with the pages; pushes only
 #                          when something changed. Run by .github/workflows/wiki.yml
 #
 # In docs/wiki/ a link to another page is written `Page.md#heading`, so it works in the repo too. A
-# link to a file of the repo is its full address on GitHub. Ported from Gefuel.
+# link to a file of the repo is its full address on GitHub. A picture of the wiki lies in docs/wiki/images/
+# and is written `images/name.png` (./dev pictures makes them). Ported from Gefuel.
 set -eu
 cd "$(dirname "$0")/.."
 
 PAGES=docs/wiki
 PROJECT=https://github.com/madotha/kalibri
+PICTURES=https://raw.githubusercontent.com/wiki/madotha/kalibri/images
 
 die() { echo "wiki: $*" >&2; exit 1; }
 
@@ -62,6 +65,7 @@ problem() {
       case "$file" in
         "$PAGES"/*)
           case "$path" in
+            images/*.png) ;;
             */* | *[!A-Za-z0-9-]*.md) echo "not a page of the wiki (use the full address for a file of the repo)"; return 0 ;;
             *.md) ;;
             *) echo "write a page as Page.md"; return 0 ;;
@@ -105,8 +109,11 @@ cmd_build() {
   mkdir -p "$out"
   for f in "$PAGES"/*.md; do
     # Page.md and Page.md#heading become Page and Page#heading; addresses with a scheme stay.
-    sed -E 's/\]\(([A-Za-z0-9-]+)\.md(#[^)]*)?\)/](\1\2)/g' "$f" > "$out/${f##*/}"
+    # A picture gets its full address: a relative one breaks on the wiki's start page.
+    sed -E -e 's/\]\(([A-Za-z0-9-]+)\.md(#[^)]*)?\)/](\1\2)/g' \
+      -e "s#(src=\"|\]\()images/#\1$PICTURES/#g" "$f" > "$out/${f##*/}"
   done
+  [ ! -d "$PAGES/images" ] || cp -R "$PAGES/images" "$out/images"
   cat > "$out/_Footer.md" <<EOF
 These pages are a copy and are replaced with every release. Please do not edit them here: they are kept in
 [docs/wiki]($PROJECT/tree/main/$PAGES) of the repository.

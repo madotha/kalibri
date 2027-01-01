@@ -13,7 +13,7 @@ in screenshots, not in an issue, not in a commit message.
 | Real serial numbers, the friend's Excel files or anything copied from them, real purchase data, the names of the shops and ranges he uses | Invented demo data in `testdata/`; serial numbers of the form `DEMO-0001`; invented vendors and places ("Musterwaffen AG", "Schiessanlage Beispiel") |
 | Secrets: keys, passwords, tokens, the recovery kit | `secrets/` and `.env`, both ignored |
 | Database dumps, backups, exports, import files | Ignored patterns below; real dumps are tried outside the checkout |
-| Screenshots with real data | `scripts/readme-pictures` takes them from the demo seed (`kalibri admin demo-seed <user>`, M1.14) |
+| Screenshots with real data | `./dev pictures` (M4.4, `frontend/tests/pictures.shots.ts`) takes them from the demo seed (`kalibri admin demo-seed <user>`, M1.14) into `docs/wiki/images/` |
 
 The friend's sample files are analysed outside the repository; his real file never leaves his own instance. The
 import tests use files generated from invented data by a script (`scripts/make-import-fixtures`), with the same
@@ -50,10 +50,9 @@ deploy/
   docker/             Dockerfile, backup.Dockerfile with backup.sh, rust.dev.Dockerfile, node.dev.Dockerfile
 .github/              actionlint.yaml, ISSUE_TEMPLATE/; workflows/: checks, image, release, rebuild, wiki
 concept/              this concept (source of truth)
-docs/                 logos; wiki/: the pages of the GitHub wiki; screenshots/
+docs/                 logos; wiki/: the pages of the GitHub wiki, their screenshots in images/
 scripts/              repo-check.sh, hooks/pre-push, release-gate.sh, smoke.sh, browser-tests.sh,
-                      upgrade-api.sh, wiki.sh, ci-volumes.sh, npm-licences.mjs, make-import-fixtures,
-                      readme-pictures
+                      upgrade-api.sh, wiki.sh, ci-volumes.sh, npm-licences.mjs, make-import-fixtures
 dev                   the one helper script
 .env.example          every development setting, with comments
 CHANGELOG.md  CLAUDE.md  LICENSE  NOTICE  README.md  SECURITY.md

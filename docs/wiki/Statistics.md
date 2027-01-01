@@ -3,6 +3,8 @@
 Start page → "Statistik". The page counts what your sessions and purchases already say; you type nothing here.
 Discreet mode hides the whole page.
 
+<img src="images/statistics.png" width="320" alt="The statistics page with cost per month and per shot (demo data)">
+
 ## The period
 
 "Zeitraum" is the last 12 months (this month and the 11 before) or a calendar year in which you have sessions. It

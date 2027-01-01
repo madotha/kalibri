@@ -18,6 +18,8 @@ one. "Wie letztes Mal" takes over the weapons and ammunition of the last visit t
 4. "ungefähr" marks a count you are not sure of. "Zeile hinzufügen" adds the next weapon or ammunition.
 5. "Speichern".
 
+<img src="images/session.png" width="320" alt="A line of a new session on the phone with the box it takes from (demo data)">
+
 ## On the computer
 
 In a window of 1024 px or more the lines are a table for the keyboard. Type the date as `26.12.` (the last such day),

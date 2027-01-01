@@ -88,6 +88,10 @@ Checks
                   each file and project on a fresh database: all of them.
                   E2E_ONLY='<regex>' limits them to <file>:<project>, e.g. E2E_ONLY='^pages:'.
                   Removes everything at the end, also on failure or Ctrl-C
+  pictures        The screenshots of the wiki and the README into docs/wiki/images/:
+                  a new test install of this checkout (as ./dev e2e), filled by the demo
+                  seed only, photographed by frontend/tests/pictures.shots.ts. Look at the
+                  pictures before you commit them; everything in them must be invented
   restore-check [app image] [backup image]
                   Do the backups work? An instance of this checkout's images with
                   made-up data (as upgrade-check: no network, no port), a key pair made
@@ -667,6 +671,49 @@ e2e_browser_tests() { # <project of the install>
   E2E_PLAYWRIGHT=
   [[ $ran -gt 0 ]] || { echo "e2e: no browser test was selected" >&2; return 1; }
   return "$failed"
+}
+
+# --- Screenshots (pictures) ----------------------------------------------------------
+
+# ./dev pictures: the screenshots of the wiki and the README into docs/wiki/images/, from a
+# new test install of this checkout whose only inventory is the demo seed's (invented data).
+# The install is the one of ./dev e2e and is removed at the end.
+pictures_all() {
+  image_build
+  local project="${COMPOSE_PROJECT_NAME}-e2e" password status=0 out="$ROOT/docs/wiki/images"
+  ensure_node_modules
+  mkdir -p "$out" "$ROOT/frontend/test-results"
+  E2E_DIR="$(install_dir)"
+  cp deploy/compose.yaml "$E2E_DIR/compose.yaml"
+  E2E_COMPOSE=(env "KALIBRI_IMAGE=$DEV_IMAGE" "KALIBRI_BACKUP_IMAGE=$DEV_BACKUP_IMAGE" "KALIBRI_SUBNET=$E2E_SUBNET" "KALIBRI_INTERNAL_SUBNET=$E2E_INTERNAL_SUBNET"
+    docker compose --progress quiet -p "$project" --project-directory "$E2E_DIR"
+    -f "$E2E_DIR/compose.yaml" -f "$ROOT/deploy/compose.e2e.yaml")
+  trap e2e_cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  "${E2E_COMPOSE[@]}" up -d --wait --wait-timeout 180
+  password="$( { "${E2E_COMPOSE[@]}" logs app 2>&1 | grep "KALIBRI FIRST RUN" | grep -o 'with the password [A-Za-z0-9]*' || true; } | tail -n 1 | awk '{print $4}')"
+  [[ -n "$password" ]] || { echo "pictures: no generated admin password in the app log" >&2; return 1; }
+  "${E2E_COMPOSE[@]}" exec -T app /app/kalibri admin demo-seed admin
+  E2E_PLAYWRIGHT="$project-playwright"
+  docker run -d --name "$E2E_PLAYWRIGHT" --init --network "${project}_web" --shm-size 1g \
+    --cpus "$(env_value DEV_PLAYWRIGHT_CPUS 2)" --memory "$(env_value DEV_PLAYWRIGHT_MEMORY 2g)" \
+    --user "$HOST_UID:$HOST_GID" -e HOME=/tmp/home -e CI=1 --tmpfs /tmp:mode=1777,exec \
+    -v "${COMPOSE_PROJECT_NAME}_node-modules:/work/node_modules:ro" \
+    -v "$ROOT/frontend/package.json:/work/package.json:ro" \
+    -v "$ROOT/frontend/playwright.config.ts:/work/playwright.config.ts:ro" \
+    -v "$ROOT/frontend/playwright.pictures.config.ts:/work/playwright.pictures.config.ts:ro" \
+    -v "$ROOT/frontend/tests:/work/tests:ro" \
+    -v "$ROOT/frontend/test-results:/work/test-results" \
+    -v "$out:/work/pictures" \
+    -w /work "$PLAYWRIGHT_IMAGE" sleep infinity >/dev/null
+  (export E2E_ADMIN_PASSWORD="$password"; docker exec -e E2E_ADMIN_PASSWORD "$E2E_PLAYWRIGHT" \
+    npx --no-install playwright test --config=playwright.pictures.config.ts --output test-results/pictures) || status=1
+  docker rm -f "$E2E_PLAYWRIGHT" >/dev/null 2>&1 || true
+  E2E_PLAYWRIGHT=
+  e2e_cleanup
+  [[ $status -eq 0 ]] || { echo "pictures: FAILED" >&2; return 1; }
+  ls -l "$out"
 }
 
 # --- Update check (upgrade-check) -------------------------------------------------
@@ -1539,7 +1586,7 @@ lock_paths
 # Heavy commands run in a child process while this one holds the lock, so a command's
 # own traps cannot remove the lock's release.
 case "$cmd" in
-  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|image|e2e|upgrade-check|restore-check|ci)
+  build|cargo|npm|clean|prepare|openapi|fmt|check|test|audit|image|e2e|pictures|upgrade-check|restore-check|ci)
     if [[ -z "${KALIBRI_NO_LOCK:-}" && -z "${KALIBRI_HEAVY_LOCK_HELD:-}" ]]; then
       if [[ "$cmd" == fmt ]] && fmt_ready; then
         # A lock of this checkout only: two fmt runs must not rewrite the same files.
@@ -1608,6 +1655,7 @@ case "$cmd" in
   ci)     ci_all ;;
   image)  image_build ;;
   e2e)    e2e_all "$@" ;;
+  pictures) pictures_all ;;
   upgrade-check) upgrade_check "$@" ;;
   restore-check) restore_check "$@" ;;
   help|-h|--help) usage ;;

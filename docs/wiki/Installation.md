@@ -123,8 +123,8 @@ Kalibri speaks plain HTTP and does not handle certificates. Choose one of these:
 |---|---|---|
 | Local only (default) | Nothing to do: the port is on `127.0.0.1` | Nothing; only this machine |
 | Try it at home, without HTTPS | `PUBLIC_URL` and `KALIBRI_BIND` with the server's private IP address, see [above](#try-it-at-an-ip-address-without-https) | The sign-in page, unencrypted, to every device at home |
-| Home network | A reverse proxy with HTTPS and a certificate for a name in your network, `PUBLIC_URL` set to that address | The sign-in page, to every device at home |
-| VPN | As the home network; the phone reaches it through WireGuard or a similar VPN | The same, plus to whoever is in the VPN |
+| Home network | A reverse proxy with HTTPS and a certificate for a name in your network ([below](#https-for-a-name-in-your-network)), `PUBLIC_URL` set to that address | The sign-in page, to every device at home |
+| VPN | As the home network; the phone reaches it through a VPN ([below](#from-outside-only-through-a-vpn)) | The same, plus to whoever is in the VPN |
 | Internet | A reverse proxy with HTTPS, `PUBLIC_URL` set, the second factor required (the default) | The sign-in page, to everyone. Only if you really need it |
 
 The phone needs HTTPS to install Kalibri as an app. With it: on an iPhone open the address in Safari, then Share and
@@ -160,6 +160,56 @@ location / {
 ```
 
 To check the way through the proxy: `curl https://kalibri.example.com/api/v1/health` answers `{"status":"ok"}`.
+
+### HTTPS for a name in your network
+
+Pick a name and let your router or local DNS point it at the server; `kalibri.home.arpa` is a name reserved for home
+networks. A certificate for it comes from your own certificate authority, for example the one Caddy makes itself:
+
+```
+kalibri.home.arpa {
+	tls internal
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+Each device has to trust that authority once: copy Caddy's root certificate (`pki/authorities/local/root.crt` in
+Caddy's data folder) to the device and install it; on an iPhone also switch it on under Settings → General → About →
+Certificate Trust Settings. Then set `PUBLIC_URL=https://kalibri.home.arpa`. If you own a domain, a certificate from a
+public authority through a DNS check works too, and nothing needs to be installed on the devices.
+
+### From outside, only through a VPN
+
+To log a session at the range without opening Kalibri to the internet, connect the phone to your home network with a
+VPN (WireGuard, or the VPN many home routers have built in). Nothing changes in Kalibri: the phone opens the same
+address as at home.
+
+- Only the VPN's own port is open to the internet, never Kalibri's port or the proxy's.
+- The name in `PUBLIC_URL` must resolve through the VPN too: let the VPN use your home DNS.
+- Plain HTTP stays plain HTTP for the browser even inside a VPN (no installed app). Kalibri also accepts only private
+  addresses for it, not those from `100.64.x.x` to `100.127.x.x` that some VPN services hand out. Use HTTPS.
+- Without reception or a connection, type the session at home: the app has no offline booking.
+
+### From the internet
+
+Only if you must. A reverse proxy with HTTPS and a public name, `PUBLIC_URL` set to it, the second factor left
+required. Kalibri limits sign-in attempts per address; check that the proxy passes the client's address (above).
+
+## Single sign-on
+
+Optional, with an OpenID Connect provider you already run. Register `<PUBLIC_URL>/api/v1/auth/oidc/callback` as the
+redirect URI there, then set in `.env`:
+
+```
+OIDC_ISSUER=https://id.example.com
+OIDC_CLIENT_ID=kalibri
+OIDC_CLIENT_SECRET=...
+OIDC_NAME=Example ID
+```
+
+All of the first three must be set. The provider signs nobody up: accounts still come from invitations, and an existing
+account connects its identity under start page → Sicherheit. The provider is then responsible for the second factor of
+those sign-ins. It needs HTTPS (not available at a private address over plain HTTP).
 
 ## Networks
 

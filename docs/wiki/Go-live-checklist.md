@@ -11,7 +11,7 @@ open tasks on the overview of an admin until they are done.
 | ☐ | **The backup key is no longer on the server** (shown on the overview while `secrets/backup_identity` is there) | Who takes the server should not get the key to every backup too | [First steps](First-steps.md#delete-the-backup-key-from-the-server) |
 | ☐ | **The backups are copied elsewhere**, regularly | A backup on the same disk does not survive the disk | [Backups](Backups.md#copy-the-backups-elsewhere) |
 | ☐ | **A restore was tried once**, with the stored kit | Only a tried restore is a backup: it shows that the kit opens the dumps and the encrypted fields | [Backups](Backups.md#try-a-restore-once) |
-| ☐ | The second factor is on for every account that can sign in from outside your home | A password alone is guessed or phished | Mehr → Sicherheit; the instance requires it by default |
+| ☐ | The second factor is on for every account that can sign in from outside your home | A password alone is guessed or phished | Start page → Sicherheit; the instance requires it by default |
 | ☐ | Reaching it from the phone is decided: home network, VPN or the internet, and what that exposes | Every way in is a way in for others too | [Phone](Phone.md), [Installation](Installation.md#reach-it-from-other-devices) |
 
 Keep the kit, the copies of `backup/` and `secrets/secret_key` and `secrets/data_key` in different places: the kit

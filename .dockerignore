@@ -29,6 +29,7 @@ frontend/playwright-report
 # Browser tests: not part of the app
 frontend/tests
 frontend/playwright.config.ts
+frontend/playwright.pictures.config.ts
 # Not needed in the image (test installs of ./dev e2e among them)
 .e2e
 concept
