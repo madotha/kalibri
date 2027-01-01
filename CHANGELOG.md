@@ -75,6 +75,12 @@ the security page; `./dev migrate-check` checks an update on a copy of your own 
   was already kept after 30 days); with every new entry and at each start.
 - Security review (M4.3): the message for a closed data key, the command-line tools and the API document named "Mehr →
   Sicherheit"; the page is start page → Sicherheit ("Übersicht → Sicherheit").
+- Event settlement on the phone: an amount no longer breaks in the middle of the number; the label beside it wraps
+  instead. The same for the totals of the statistics.
+- The tables of the computer (Schiessen, event): the label of a button such as "defekt" no longer breaks inside the
+  word.
+- Security review (M4.3): every action of the audit log now has to say whether it is about an account or an
+  inventory, so a later one cannot show up in the admin's log by default. What admins see is unchanged.
 - The wiki's trial restore says to give the copied dump and `secret_key` to the containers' users; without that they
   could not be read.
 

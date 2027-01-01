@@ -103,6 +103,21 @@ test('an event on the phone', async ({ page }) => {
 		await expect(alex.getByRole('definition').last()).toHaveText('CHF 21.00');
 		await expect(page.getByText('Kontrollsumme: CHF 0.00')).toBeVisible();
 		await checkPage(page);
+		// An amount never breaks, on the narrowest phone and a common one. Loaded directly: the order of the style
+		// sheets differs from the one after a navigation inside the app.
+		await page.reload();
+		await expect(alex.getByRole('definition').last()).toHaveText('CHF 21.00');
+		for (const width of [390, 360]) {
+			await page.setViewportSize({ width, height: 640 });
+			const lines = await alex.getByRole('definition').evaluateAll((amounts) =>
+				amounts.map((amount) => {
+					const text = document.createRange();
+					text.selectNodeContents(amount);
+					return new Set([...text.getClientRects()].map((box) => Math.round(box.bottom))).size;
+				})
+			);
+			expect(lines, `lines per amount at ${width} px`).toEqual(lines.map(() => 1));
+		}
 	});
 
 	await test.step('finalised; without a clipboard the text is shown', async () => {

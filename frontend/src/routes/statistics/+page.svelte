@@ -210,7 +210,7 @@
 		<div class="sections">
 			<section class="card" aria-labelledby="cost-title">
 				<h2 id="cost-title">{m.stats_cost_title()}</h2>
-				<dl>
+				<dl class="amounts">
 					<dt>{m.stats_sessions()}</dt>
 					<dd>{formatCount(stats.totals.sessions)}</dd>
 					<dt>{m.stats_shots()}</dt>
@@ -372,9 +372,6 @@
 	}
 	.sections section {
 		margin-bottom: 0;
-	}
-	dl {
-		grid-template-columns: minmax(0, 1fr) auto;
 	}
 	dd {
 		margin: 0;

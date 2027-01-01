@@ -159,6 +159,12 @@ test('twenty lines typed with the keyboard alone', async ({ page }) => {
 		await expect(row(20).getByText(/^Aus: #/)).toBeVisible();
 		await expect(page.getByText(/^Total: 219 Schuss/)).toBeVisible();
 		await checkPage(page);
+		// No label breaks inside its word: every button of a row is one line high.
+		await page.setViewportSize({ width: 1200, height: 800 });
+		const heights = await row(1)
+			.getByRole('button')
+			.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+		for (const height of heights) expect(height).toBeLessThanOrEqual(46);
 	});
 
 	await test.step('arrows, "ungefähr", the boxes and removing a row', async () => {

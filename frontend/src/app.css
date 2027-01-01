@@ -177,6 +177,22 @@ input {
 	box-shadow: var(--shadow);
 }
 
+/* Labels and their amounts side by side. An amount never breaks ("CHF 19.5 / 5"; formatMoney binds the currency to
+   it): it takes the room it needs and the label beside it wraps. `:root`, so that a page's shared sheet (ammo.css)
+   does not undo this when it happens to load after the component's. */
+:root dl.amounts {
+	grid-template-columns: minmax(0, 1fr) auto;
+}
+:root dl.amounts dt {
+	overflow-wrap: break-word;
+}
+:root dl.amounts dd {
+	overflow-wrap: break-word;
+	white-space: normal;
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
 /* Present for assistive technology, invisible on screen. #svelte-announcer is SvelteKit's live region for page changes:
    it styles itself with an inline style attribute, which the CSP (style-src 'self') blocks, so the same rules are here. */
 .visually-hidden,

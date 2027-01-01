@@ -80,7 +80,7 @@
 		<section class="card" aria-label={name}>
 			<h3>{name}</h3>
 			<p class="muted">{m.ev_shots_count({ shots: count(table.shots[p] ?? 0) })}</p>
-			<dl>
+			<dl class="amounts">
 				{#each table.sections as section (section.kind)}
 					{#each section.rows as row (row.key)}
 						{#if row.shares[p] !== 0 || row.error}
@@ -135,12 +135,6 @@
 	}
 	.wrong {
 		color: var(--danger);
-	}
-	dl {
-		grid-template-columns: minmax(0, 1fr) auto;
-	}
-	dd {
-		text-align: end;
 	}
 	.sum,
 	.total {

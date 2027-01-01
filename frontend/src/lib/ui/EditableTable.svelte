@@ -168,7 +168,7 @@
 		width: 10%;
 	}
 	col.tools {
-		width: 10rem;
+		width: 12rem;
 	}
 	th {
 		padding: var(--space-2);
@@ -184,6 +184,11 @@
 		padding: var(--space-1);
 		vertical-align: top;
 		overflow-wrap: anywhere;
+	}
+	/* The label of a button in the last column never breaks inside its word ("defe / kt"). */
+	table :global(td[data-col='tools'] button) {
+		flex: none;
+		white-space: nowrap;
 	}
 	/* A focused field is not hidden behind the bar that sticks to the bottom. */
 	table :global(:is(input, button)) {
